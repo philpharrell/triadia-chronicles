@@ -1,0 +1,210 @@
+import { Fog, type GameController, type SimState, type TilePos } from '../core/contracts';
+import { tileToWorld } from '../core/iso';
+import { tileIndex, wrap } from '../core/torus';
+import { NATIONS } from '../data/nations';
+import { el, type HudPart } from './dom';
+import { createGroundLayer } from './minimapGround';
+import { isInsideMap, minimapAspect, minimapToTile, worldBounds, wrapShifts } from './minimapMath';
+
+const REDRAW_SECONDS = 1 / 6;
+const ANIMAL_COLOR = '#6b3f22';
+
+export function createMinimap(game: GameController): HudPart {
+  const element = el('section', 'hud-card hud-panel hud-map');
+  element.id = 'hud-panel-map';
+  element.setAttribute('aria-label', 'Übersichtskarte');
+  const canvas = el('canvas', 'hud-map-canvas');
+  canvas.setAttribute('role', 'img');
+  canvas.setAttribute('aria-label', 'Minimap. Tippen oder Ziehen bewegt die Kamera.');
+  element.append(canvas);
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Canvas 2D wird für die Minimap benötigt.');
+
+  const ground = createGroundLayer();
+  let cssWidth = 0;
+  let cssHeight = 0;
+  let scale = 1;
+  let originX = 0;
+  let sinceDraw = 0;
+
+  const adopt = (state: SimState): void => {
+    ground.setState(state);
+    canvas.style.aspectRatio = String(minimapAspect(state.map));
+  };
+
+  const fitBackingStore = (): void => {
+    const ratio = Math.min(3, window.devicePixelRatio || 1);
+    const width = Math.round(cssWidth * ratio);
+    const height = Math.round(cssHeight * ratio);
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+    const bounds = worldBounds(game.state.map);
+    scale = width / bounds.width;
+    originX = -bounds.left * scale;
+  };
+
+  const project = (x: number, y: number): TilePos => {
+    const world = tileToWorld(x, y);
+    return { x: originX + world.x * scale, y: world.y * scale };
+  };
+
+  /** Danach zeichnet der Kontext direkt in Kachelkoordinaten. */
+  const useTileSpace = (): void => {
+    const ax = tileToWorld(1, 0);
+    const ay = tileToWorld(0, 1);
+    context.setTransform(ax.x * scale, ax.y * scale, ay.x * scale, ay.y * scale, originX, 0);
+  };
+  const usePixelSpace = (): void => context.setTransform(1, 0, 0, 1, 0, 0);
+
+  const drawTerritory = (state: SimState, color: string, unit: number): void => {
+    const { map, settlement } = state;
+    const { center, territory: r } = settlement;
+    useTileSpace();
+    context.beginPath();
+    for (const sx of wrapShifts(center.x - r, center.x + r, map.width)) {
+      for (const sy of wrapShifts(center.y - r, center.y + r, map.height)) {
+        context.moveTo(center.x + sx + r, center.y + sy);
+        context.arc(center.x + sx, center.y + sy, r, 0, Math.PI * 2);
+      }
+    }
+    context.globalAlpha = 0.16;
+    context.fillStyle = color;
+    context.fill();
+    context.globalAlpha = 1;
+    usePixelSpace();
+    context.lineWidth = 1.5 * unit;
+    context.strokeStyle = color;
+    context.stroke();
+  };
+
+  const drawBuildings = (state: SimState, color: string): void => {
+    const { map, settlement } = state;
+    useTileSpace();
+    for (const pass of [0.45, 0]) {
+      context.fillStyle = pass > 0 ? '#fff6e2' : color;
+      for (const b of settlement.buildings) {
+        for (const sx of wrapShifts(b.x - pass, b.x + b.size + pass, map.width)) {
+          for (const sy of wrapShifts(b.y - pass, b.y + b.size + pass, map.height)) {
+            context.fillRect(b.x + sx - pass, b.y + sy - pass, b.size + pass * 2, b.size + pass * 2);
+          }
+        }
+      }
+    }
+    usePixelSpace();
+  };
+
+  const drawDots = (points: Iterable<TilePos>, color: string, radius: number, unit: number): void => {
+    context.beginPath();
+    for (const point of points) {
+      const p = project(point.x, point.y);
+      context.moveTo(p.x + radius * unit, p.y);
+      context.arc(p.x, p.y, radius * unit, 0, Math.PI * 2);
+    }
+    context.fillStyle = color;
+    context.fill();
+  };
+
+  const drawViewport = (state: SimState, unit: number): void => {
+    const { map } = state;
+    const corners = game.camera.corners();
+    const xs = corners.map((c) => c.x);
+    const ys = corners.map((c) => c.y);
+    context.beginPath();
+    for (const sx of wrapShifts(Math.min(...xs), Math.max(...xs), map.width)) {
+      for (const sy of wrapShifts(Math.min(...ys), Math.max(...ys), map.height)) {
+        corners.forEach((corner, index) => {
+          const p = project(corner.x + sx, corner.y + sy);
+          if (index === 0) context.moveTo(p.x, p.y);
+          else context.lineTo(p.x, p.y);
+        });
+        context.closePath();
+      }
+    }
+    context.lineJoin = 'round';
+    context.lineWidth = 3.5 * unit;
+    context.strokeStyle = 'rgba(38, 24, 14, 0.55)';
+    context.stroke();
+    context.lineWidth = 1.75 * unit;
+    context.strokeStyle = '#fffaf0';
+    context.stroke();
+  };
+
+  const draw = (dt: number): void => {
+    const { state } = game;
+    const { map, fog, animals, citizens, settlement } = state;
+    fitBackingStore();
+    ground.refresh(state, dt);
+    const unit = canvas.width / cssWidth;
+    const color = NATIONS[settlement.nation].colors.primary;
+
+    usePixelSpace();
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.save();
+    useTileSpace();
+    context.beginPath();
+    context.rect(0, 0, map.width, map.height);
+    context.clip();
+    context.drawImage(ground.canvas, 0, 0);
+    drawTerritory(state, color, unit);
+    drawBuildings(state, color);
+    const seen = animals.filter((a) => !fog.enabled || fog.values[tileIndex(map, a.x, a.y)] === Fog.Visible);
+    drawDots(seen, ANIMAL_COLOR, 1.3, unit);
+    drawDots(citizens, '#2b1d12', 1.9, unit);
+    drawDots(citizens, '#fffaf0', 1.2, unit);
+    drawViewport(state, unit);
+    context.restore();
+  };
+
+  const observer = new ResizeObserver(([entry]) => {
+    if (!entry) return;
+    cssWidth = entry.contentRect.width;
+    cssHeight = entry.contentRect.height;
+    sinceDraw = REDRAW_SECONDS;
+  });
+  observer.observe(canvas);
+
+  let dragPointer: number | null = null;
+  const tileUnder = (event: PointerEvent): TilePos => {
+    const box = canvas.getBoundingClientRect();
+    return minimapToTile(game.state.map, (event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height);
+  };
+  const moveCamera = (tile: TilePos): void => {
+    const { width, height } = game.state.map;
+    game.camera.focus({ x: wrap(tile.x, width), y: wrap(tile.y, height) });
+    sinceDraw = REDRAW_SECONDS;
+  };
+  const release = (event: PointerEvent): void => {
+    if (event.pointerId === dragPointer) dragPointer = null;
+  };
+  canvas.addEventListener('pointerdown', (event) => {
+    if (dragPointer !== null || event.button !== 0) return;
+    const tile = tileUnder(event);
+    if (!isInsideMap(game.state.map, tile)) return;
+    dragPointer = event.pointerId;
+    canvas.setPointerCapture(event.pointerId);
+    moveCamera(tile);
+  });
+  canvas.addEventListener('pointermove', (event) => {
+    if (event.pointerId === dragPointer) moveCamera(tileUnder(event));
+  });
+  canvas.addEventListener('pointerup', release);
+  canvas.addEventListener('pointercancel', release);
+  canvas.addEventListener('lostpointercapture', release);
+
+  adopt(game.state);
+  const off = game.on('stateReplaced', ({ state }) => adopt(state));
+
+  return {
+    element,
+    update(dt) {
+      sinceDraw += dt;
+      if (cssWidth === 0 || sinceDraw < REDRAW_SECONDS) return;
+      draw(sinceDraw);
+      sinceDraw = 0;
+    },
+    destroy() {
+      off();
+      observer.disconnect();
+    },
+  };
+}

@@ -1,0 +1,114 @@
+/* Grundlagen für alle Größen. Die Anordnung steht in hud-desktop.css und, getrennt davon, in hud-compact.css. */
+.hud {
+  --paper: #fdf6e6;
+  --paper-deep: #f3e6cb;
+  --ink: #35251a;
+  --ink-soft: #6d553f;
+  --line: rgba(94, 64, 36, 0.2);
+  --warn: #a8421f;
+  --gap: 12px;
+  --radius: 16px;
+  --control: 44px;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --edge-top: max(var(--gap), env(safe-area-inset-top));
+  --edge-right: max(var(--gap), env(safe-area-inset-right));
+  --edge-bottom: max(var(--gap), env(safe-area-inset-bottom));
+  --edge-left: max(var(--gap), env(safe-area-inset-left));
+  position: absolute; inset: 0;
+  padding: var(--edge-top) var(--edge-right) var(--edge-bottom) var(--edge-left);
+  gap: var(--gap);
+  color: var(--ink);
+  font: 500 15px/1.4 ui-rounded, "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  pointer-events: none;
+  user-select: none; -webkit-user-select: none;
+}
+.hud [hidden] { display: none !important; }
+.hud :is(h1, h2, h3, p, dl, dd) { margin: 0; }
+
+.hud-card {
+  background: linear-gradient(var(--paper), var(--paper-deep));
+  border: 1px solid rgba(94, 64, 36, 0.38);
+  border-radius: var(--radius);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55), 0 6px 18px rgba(28, 18, 10, 0.26);
+  pointer-events: auto; touch-action: none;
+}
+.hud-title { font: 700 19px/1.2 var(--serif); text-wrap: balance; overflow-wrap: anywhere; }
+.hud-heading { font: 700 16px/1.2 var(--serif); }
+
+/* Knöpfe */
+.hud button { font: inherit; color: inherit; touch-action: none; cursor: pointer; }
+.hud button:focus { outline: none; }
+.hud button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: 0 0 0 2px var(--paper); }
+.hud-icon {
+  width: 24px; height: 24px; flex: none; display: block;
+  fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round;
+  pointer-events: none;
+}
+.hud-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-width: var(--control); height: var(--control); padding: 0;
+  background: transparent; border: 0; border-radius: 11px;
+  transition: background-color 0.15s, transform 0.1s;
+}
+.hud-btn:active { transform: scale(0.94); }
+.hud-btn[aria-pressed="true"], .hud-btn[aria-expanded="true"] { background: var(--nation); color: var(--nation-ink); }
+.hud-btn:disabled { opacity: 0.45; cursor: default; }
+.hud-btn.is-armed { background: var(--warn); color: #fffaf0; }
+@media (hover: hover) {
+  .hud-btn:hover:not([aria-pressed="true"], [aria-expanded="true"], .is-armed, .hud-wide, :disabled),
+  .hud-chip:hover,
+  .hud-nation:hover:not([aria-pressed="true"]) { background: rgba(94, 64, 36, 0.14); }
+  .hud-wide:hover:not(:disabled) { filter: brightness(1.08); }
+}
+.hud-wide, .hud-quiet { padding: 0 16px; font-weight: 600; white-space: nowrap; }
+.hud .hud-wide { background: var(--nation); color: var(--nation-ink); }
+.hud-quiet { box-shadow: inset 0 0 0 1.5px rgba(94, 64, 36, 0.45); }
+.hud-speed, .hud-dock, .hud-zoom { display: flex; gap: 2px; padding: 4px; flex: none; }
+
+/* Meldungen */
+.hud-notices { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
+.hud-notice {
+  display: flex; align-items: center; gap: 10px;
+  max-width: min(100%, 440px); min-height: 44px; padding: 8px 16px 8px 12px;
+  text-align: left; line-height: 1.3;
+  background: var(--paper); border: 1px solid rgba(94, 64, 36, 0.38); border-radius: 14px;
+  box-shadow: 0 5px 16px rgba(28, 18, 10, 0.26);
+  pointer-events: auto; animation: hud-arrive 0.25s ease-out;
+}
+.hud-notice .hud-icon { width: 20px; height: 20px; color: var(--ink-soft); }
+.hud-notice.is-warn { border-color: var(--warn); }
+.hud-notice.is-warn .hud-icon { color: var(--warn); }
+@keyframes hud-arrive { from { opacity: 0; transform: translateY(-8px); } }
+
+/* Tasten */
+.hud-keys { display: inline-flex; gap: 3px; vertical-align: middle; }
+.hud kbd {
+  min-width: 22px; padding: 1px 6px; text-align: center; font: 600 12px/18px system-ui, sans-serif;
+  color: var(--ink); background: #fffdf6; border-radius: 5px;
+  box-shadow: inset 0 0 0 1px rgba(94, 64, 36, 0.4), inset 0 -2px 0 rgba(94, 64, 36, 0.25);
+}
+
+/* Tooltip und Kontextmenü liegen über allem und werden per transform gesetzt. */
+.hud-tip, .hud-menu { position: fixed; top: 0; left: 0; }
+.hud-tip {
+  z-index: 3; width: max-content; max-width: 300px; padding: 7px 11px;
+  font-size: 14px; line-height: 1.35; color: #fdf3df;
+  background: rgba(43, 29, 18, 0.95); border-radius: 10px; box-shadow: 0 4px 14px rgba(20, 12, 6, 0.35);
+}
+.hud-tip-head { display: flex; align-items: center; gap: 10px; }
+.hud-tip-facts { color: #e3d2b6; font-variant-numeric: tabular-nums; }
+.hud-tip-action { margin-top: 4px; padding-top: 4px; border-top: 1px solid rgba(253, 243, 223, 0.22); color: #ffd98a; }
+.hud-menu { z-index: 2; width: max-content; max-width: min(360px, calc(100vw - 16px)); padding: 6px; border-radius: 13px; }
+.hud-menu-title { padding: 5px 10px 6px; font: 700 15px/1.2 var(--serif); }
+.hud-menu-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 38px; padding: 6px 12px 6px 8px;
+  text-align: left; line-height: 1.25; background: transparent; border: 0; border-radius: 9px;
+}
+.hud-menu-item .hud-icon { width: 20px; height: 20px; }
+.hud .hud-menu-item:focus { background: var(--nation); color: var(--nation-ink); }
+.hud .hud-menu-item:focus-visible { outline-offset: -3px; outline-width: 2px; outline-color: currentColor; box-shadow: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hud *, .hud *::before, .hud *::after { animation: none !important; transition: none !important; }
+  .hud-btn:active { transform: none; }
+}

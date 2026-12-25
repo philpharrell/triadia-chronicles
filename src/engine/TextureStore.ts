@@ -1,0 +1,198 @@
+import { CanvasSource, ImageSource, Rectangle, Texture } from 'pixi.js';
+import type { EffectKey } from '../assets/effects';
+import { paintEffect } from '../assets/effects';
+import { blurAlpha, createCanvas } from '../assets/kit/surface';
+import type { SpriteArt, SpriteKey } from '../assets/spriteRegistry';
+import { resolve } from '../assets/spriteRegistry';
+
+const PAGE_SIZE = 2048;
+const PADDING = 8;
+/** Kleinere Einzelbilder teilen sich einen Atlas, größere bekommen eine eigene Textur. */
+const ATLAS_LIMIT = 520;
+const MIP = { scaleMode: 'linear', mipmapFilter: 'linear', autoGenerateMipmaps: true } as const;
+
+type Picture = HTMLCanvasElement | HTMLImageElement;
+interface Page { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; source: CanvasSource; x: number; y: number; row: number; dirty: boolean }
+
+/** Grafik mit fertigen Texturen, Maßen in Weltpixeln und Trefferfläche. */
+export interface Sprite2D {
+  frames: readonly Texture[];
+  columns: number;
+  rows: number;
+  /** Faktor von Texturpixeln zu Weltpixeln. */
+  unit: number;
+  anchorX: number;
+  anchorY: number;
+  width: number;
+  height: number;
+  emitters: SpriteArt['emitters'];
+  /** Prüft einen Punkt relativ zum Fußpunkt in Weltpixeln. */
+  hit(x: number, y: number): boolean;
+}
+
+export interface EffectSprite { texture: Texture; unit: number; anchorX: number; anchorY: number }
+
+const sizeOf = (image: Picture): [number, number] =>
+  image instanceof HTMLCanvasElement ? [image.width, image.height] : [image.naturalWidth, image.naturalHeight];
+
+/** Besitzt alle Sprite-Texturen, malt Fehlendes nach und nach und packt Kleines in Atlanten. */
+export class TextureStore {
+  private readonly pages: Page[] = [];
+  private readonly singles: (CanvasSource | ImageSource)[] = [];
+  private readonly sprites = new Map<SpriteKey, Sprite2D>();
+  private readonly effects = new Map<EffectKey, EffectSprite>();
+  private readonly shadows = new Map<SpriteKey, EffectSprite>();
+  private readonly waiting = new Set<SpriteKey>();
+  private busy = false;
+  private closed = false;
+
+  /** Fertige Grafik oder null. Fehlende werden vorgemerkt und in den nächsten Bildern gemalt. */
+  get(key: SpriteKey): Sprite2D | null {
+    const known = this.sprites.get(key);
+    if (!known) this.waiting.add(key);
+    return known ?? null;
+  }
+
+  shadow(key: SpriteKey): EffectSprite | null { return this.shadows.get(key) ?? null; }
+
+  effect(key: EffectKey): EffectSprite {
+    const known = this.effects.get(key);
+    if (known) return known;
+    const surface = paintEffect(key);
+    const effect: EffectSprite = {
+      texture: this.pack(surface.canvas), unit: 1 / surface.scale,
+      anchorX: surface.anchorX / surface.width, anchorY: surface.anchorY / surface.height,
+    };
+    this.effects.set(key, effect);
+    return effect;
+  }
+
+  async preload(keys: Iterable<SpriteKey>): Promise<void> {
+    for (const key of keys) await this.load(key);
+  }
+
+  /** Höchstens eine Grafik je Bild, damit nichts ruckelt. Danach geänderte Atlanten hochladen. */
+  pump(): void {
+    if (!this.busy) {
+      const [next] = this.waiting;
+      if (next !== undefined) {
+        this.busy = true;
+        this.load(next).catch((error: unknown) => console.warn(`Grafik ${next} fehlt`, error)).finally(() => {
+          this.waiting.delete(next);
+          this.busy = false;
+        });
+      }
+    }
+    for (const page of this.pages) {
+      if (page.dirty) page.source.update();
+      page.dirty = false;
+    }
+  }
+
+  destroy(): void {
+    this.closed = true;
+    for (const { source } of this.pages) source.destroy();
+    for (const source of this.singles) source.destroy();
+  }
+
+  private async load(key: SpriteKey): Promise<void> {
+    if (this.sprites.has(key)) return;
+    const art = await resolve(key);
+    if (this.closed) return;
+    const [width, height] = sizeOf(art.image);
+    const cellWidth = width / art.columns;
+    const cellHeight = height / art.rows;
+    const single = art.columns * art.rows === 1;
+    const whole = single && Math.max(width, height) <= ATLAS_LIMIT ? this.pack(art.image) : null;
+    const frames = whole ? [whole] : this.slice(art, cellWidth, cellHeight);
+    this.sprites.set(key, {
+      frames, columns: art.columns, rows: art.rows, unit: 1 / art.scale,
+      anchorX: art.anchor[0], anchorY: art.anchor[1], width: cellWidth / art.scale, height: cellHeight / art.scale,
+      emitters: art.emitters, hit: single ? alphaTest(art) : () => false,
+    });
+    if (single && (key.startsWith('building/') || key.startsWith('node/'))) this.shadows.set(key, this.castShadow(art));
+  }
+
+  private slice(art: SpriteArt, cellWidth: number, cellHeight: number): Texture[] {
+    const { image } = art;
+    const source = image instanceof HTMLCanvasElement
+      ? new CanvasSource({ resource: image, ...MIP })
+      : new ImageSource({ resource: image, ...MIP });
+    this.singles.push(source);
+    const frames: Texture[] = [];
+    for (let row = 0; row < art.rows; row += 1) {
+      for (let column = 0; column < art.columns; column += 1) {
+        frames.push(new Texture({ source, frame: new Rectangle(column * cellWidth, row * cellHeight, cellWidth, cellHeight) }));
+      }
+    }
+    return frames;
+  }
+
+  private pack(image: Picture): Texture {
+    const [width, height] = sizeOf(image);
+    const page = this.room(width + PADDING * 2, height + PADDING * 2);
+    const x = page.x + PADDING;
+    const y = page.y + PADDING;
+    page.ctx.drawImage(image, x, y);
+    page.x += width + PADDING * 2;
+    page.row = Math.max(page.row, height + PADDING * 2);
+    page.dirty = true;
+    return new Texture({ source: page.source, frame: new Rectangle(x, y, width, height) });
+  }
+
+  private room(width: number, height: number): Page {
+    for (const page of this.pages) {
+      if (page.x + width <= PAGE_SIZE && page.y + height <= PAGE_SIZE) return page;
+      if (width <= PAGE_SIZE && page.y + page.row + height <= PAGE_SIZE) {
+        page.x = 0;
+        page.y += page.row;
+        page.row = 0;
+        return page;
+      }
+    }
+    const { canvas, ctx } = createCanvas(PAGE_SIZE, PAGE_SIZE);
+    const source = new CanvasSource({ resource: canvas, autoGarbageCollect: false, ...MIP });
+    const page: Page = { canvas, ctx, source, x: 0, y: 0, row: 0, dirty: false };
+    this.pages.push(page);
+    return page;
+  }
+
+  /** Weicher Schatten nach rechts unten, aus dem Umriss der Grafik auf den Boden gekippt. */
+  private castShadow(art: SpriteArt): EffectSprite {
+    const [imageWidth, imageHeight] = sizeOf(art.image);
+    const width = imageWidth / art.scale;
+    const height = imageHeight / art.scale;
+    const ax = art.anchor[0] * width;
+    const ay = art.anchor[1] * height;
+    const pad = 10;
+    const lean = 0.5;
+    const flat = 0.2;
+    const above = flat * (height - ay) + pad;
+    const { canvas, ctx } = createCanvas(width + lean * ay + pad * 2, above + flat * ay + pad);
+    ctx.setTransform(1, 0, -lean, -flat, ax + pad, above);
+    ctx.drawImage(art.image, -ax, -ay, width, height);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'source-in';
+    ctx.fillStyle = '#17122e';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    blurAlpha(canvas, ctx, height > 130 ? 4 : 2);
+    return { texture: this.pack(canvas), unit: 1, anchorX: (ax + pad) / canvas.width, anchorY: above / canvas.height };
+  }
+}
+
+/** Grobe Deckkraftkarte mit einem Punkt je zwei Weltpixel. */
+function alphaTest(art: SpriteArt): (x: number, y: number) => boolean {
+  const [imageWidth, imageHeight] = sizeOf(art.image);
+  const width = Math.max(1, Math.ceil(imageWidth / art.scale / 2));
+  const height = Math.max(1, Math.ceil(imageHeight / art.scale / 2));
+  const { ctx } = createCanvas(width, height);
+  ctx.drawImage(art.image, 0, 0, width, height);
+  const { data } = ctx.getImageData(0, 0, width, height);
+  const solid = new Uint8Array(width * height);
+  for (let i = 0; i < solid.length; i += 1) solid[i] = (data[i * 4 + 3] ?? 0) > 110 ? 1 : 0;
+  return (x, y) => {
+    const px = Math.floor(x / 2 + art.anchor[0] * width);
+    const py = Math.floor(y / 2 + art.anchor[1] * height);
+    return px >= 0 && py >= 0 && px < width && py < height && solid[py * width + px] === 1;
+  };
+}

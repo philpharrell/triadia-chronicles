@@ -1,0 +1,65 @@
+/* Schlanker Ersatz für Touchgeräte und sehr schmale Fenster. Nichts hieraus gilt auf dem Desktop. */
+@media (pointer: coarse), (max-width: 899.98px) {
+  .hud {
+    --gap: 8px;
+    display: grid;
+    /* Tempo (192px) überspannt die mittlere Spalte und die schmale Zoomspalte. */
+    grid-template-columns: minmax(0, 1fr) 130px 54px;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "village speed speed" "notices notices notices" "panel panel zoom" "dock dock dock";
+  }
+  .hud-top, .hud-middle, .hud-bottom, .hud-deck, .hud-tools { display: contents; }
+  .hud-speed { grid-area: speed; align-self: start; justify-self: end; }
+  .hud-notices { grid-area: notices; justify-self: center; align-self: start; }
+  .hud-zoom { grid-area: zoom; align-self: end; justify-self: end; flex-direction: column; }
+  .hud-dock { grid-area: dock; justify-self: center; }
+
+  .hud-village { grid-area: village; justify-self: start; max-width: 100%; padding: 6px 12px 6px 14px; }
+  .hud-village .hud-title { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hud-facts { gap: 12px; line-height: 1.3; }
+  .hud-facts > div { display: flex; flex-direction: row-reverse; gap: 4px; align-items: baseline; }
+  /* Nur Bürger und Spielzeit, damit die Karte auf 375 Pixeln neben das Tempo passt. */
+  .hud-facts > div:nth-child(2) { display: none; }
+  .hud-facts > div:nth-child(3) dt { display: none; }
+
+  /* Höchstens ein Bereich ist offen, die Welt bleibt sichtbar. */
+  .hud .hud-panel {
+    grid-area: panel; align-self: end; justify-self: start; display: none;
+    max-height: 100%; width: min(100%, 320px);
+  }
+  .hud .hud-map { width: min(100%, 268px); }
+  .hud[data-panel="map"] .hud-map,
+  .hud[data-panel="nation"] .hud-nations,
+  .hud[data-panel="help"] .hud-help { display: block; }
+  .hud[data-panel="inspector"] .hud-inspector { display: flex; flex-direction: column; }
+
+  .hud-nations { padding: 12px 8px 8px; }
+  .hud-nations .hud-heading { padding: 0 8px 6px; }
+  .hud-nation { width: 100%; min-height: 52px; padding: 6px 8px; }
+
+  .hud-inspector-header { padding: 8px 52px 8px 12px; }
+  .hud-help > header { padding-right: 6px; }
+  .hud-close { position: absolute; top: 4px; right: 4px; }
+  .hud-inspector-body, .hud-group { padding: 0 14px 4px; }
+  .hud-description, .hud-meter { padding-bottom: 10px; }
+  .hud-chip { min-height: 40px; padding-inline: 13px; }
+  .hud-group { max-height: 34vh; }
+  .hud-group-label { width: 100%; }
+  .hud-inspector-actions { padding: 8px 12px 12px; }
+  .hud-inspector-actions .hud-btn { flex: 1 1 auto; padding: 0 10px; }
+
+  /* Querformat auf dem Telefon: Meldungen passen zwischen Dorf und Tempo. */
+  @media (max-height: 639.98px) {
+    .hud-notice:nth-child(n + 2) { display: none; }
+    .hud-group { max-height: none; }
+    .hud-inspector-header { padding-block: 4px; }
+    .hud-inspector-actions { padding: 4px 8px 8px; }
+    @media (min-width: 600px) {
+      .hud {
+        grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
+        grid-template-rows: auto minmax(0, 1fr) auto;
+        grid-template-areas: "village notices speed" "panel panel zoom" "dock dock dock";
+      }
+    }
+  }
+}

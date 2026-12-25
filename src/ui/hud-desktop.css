@@ -1,0 +1,96 @@
+/* Desktop zuerst: Leiste oben, Welt in der Mitte, Pult unten. Gilt für jede Fensterhöhe ab 900 Pixeln Breite. */
+@media (min-width: 900px) {
+  @media not all and (pointer: coarse) {
+    .hud { --control: 40px; display: flex; flex-direction: column; }
+    .hud-compact-only { display: none; }
+
+    /* Leiste oben */
+    .hud-top {
+      display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      align-items: start; gap: var(--gap); flex: none;
+    }
+    .hud-top > .hud-card { height: 52px; }
+    .hud-village { justify-self: start; display: flex; align-items: center; gap: 20px; max-width: 100%; padding: 0 18px 0 20px; }
+    .hud-village .hud-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hud-facts { gap: 18px; line-height: 1.2; flex: none; }
+    .hud-speed { justify-self: end; align-items: center; padding: 5px; }
+
+    .hud-nations { display: flex; align-items: center; gap: 4px; padding: 5px; overflow: hidden; }
+    .hud-nations .hud-heading { display: none; }
+    .hud-nation { height: 40px; padding: 0 12px 0 5px; border-radius: 11px; }
+    .hud-nation .hud-crest { width: 30px; height: 30px; border-radius: 8px; }
+    .hud-nation .hud-crest .hud-icon { width: 20px; height: 20px; }
+    .hud-nation-text { line-height: 1.15; white-space: nowrap; }
+    .hud-nation-text small { display: none; font-size: 12px; }
+
+    /* Mitte: Meldungen und bei Bedarf die Hilfe, sonst freie Sicht */
+    .hud-middle { flex: 1 1 0; min-height: 0; }
+    .hud-notices { position: relative; z-index: 2; }
+    /* Die Hilfe darf in niedrigen Fenstern über das Pult reichen, statt darin zu schrumpfen. */
+    .hud-help {
+      display: none; position: absolute; z-index: 1; left: 0; right: 0; margin-inline: auto;
+      top: calc(var(--edge-top) + 52px + var(--gap)); width: min(100% - 2 * var(--gap), 1040px);
+      max-height: calc(100% - var(--edge-top) - 52px - var(--gap) - var(--edge-bottom));
+    }
+    .hud[data-panel="help"] .hud-help { display: block; }
+    .hud-help-groups { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 0 32px; }
+    .hud-help .hud-rows > div { padding: 3px 0; font-size: 14px; }
+    .hud-help-keys .hud-rows { columns: 2; column-gap: 28px; }
+    .hud-help-keys .hud-rows > div { break-inside: avoid; align-items: center; min-height: 31px; }
+
+    /* Pult unten */
+    .hud-bottom { flex: none; display: flex; align-items: flex-end; gap: var(--gap); }
+    .hud-map { width: 300px; }
+    .hud-deck { flex: 1 1 0; min-width: 0; display: flex; justify-content: center; container-type: inline-size; }
+    .hud-tools { flex: none; display: flex; gap: 6px; }
+    .hud-dock { display: grid; grid-template-columns: repeat(2, var(--control)); }
+    .hud-zoom { flex-direction: column; }
+
+    .hud-inspector {
+      display: grid; gap: 10px 22px; width: min(100%, 780px); max-height: 224px; padding: 13px 14px 13px 16px;
+      grid-template-columns: minmax(180px, 220px) minmax(0, 1fr) auto;
+      grid-template-rows: minmax(0, 1fr) auto;
+      grid-template-areas: "head body close" "acts body close";
+    }
+    .hud-inspector-header { grid-area: head; align-self: start; }
+    .hud-inspector-body, .hud-group { grid-area: body; }
+    .hud-inspector-actions { grid-area: acts; }
+    .hud-close { grid-area: close; align-self: start; margin: -6px -7px 0 -12px; }
+    .hud-inspector-actions .hud-btn { height: 36px; }
+    .hud-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; align-content: start; }
+    .hud-group-row { padding: 2px 0; align-content: start; }
+    .hud-inspector-body { display: flex; gap: 22px; align-items: flex-start; }
+    .hud-about { flex: 1 1 0; min-width: 0; display: grid; gap: 8px; }
+    .hud-inspector-body .hud-rows { flex: 1 1 0; min-width: 0; }
+    .hud-inspector-body .hud-rows > div:first-child { border-top: 0; padding-top: 0; }
+
+    @container (max-width: 640px) {
+      .hud-inspector {
+        max-height: 384px; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto;
+        grid-template-areas: "head close" "body body" "acts acts";
+      }
+      .hud-inspector-body { flex-direction: column; align-items: stretch; gap: 8px; }
+      .hud-about, .hud-inspector-body .hud-rows { flex: none; }
+      .hud-group { grid-template-columns: minmax(0, 1fr); }
+    }
+
+    /* Breitenstufen. Sie stehen hier innen, weil „not all and“ sonst die ganze Bedingung verneint. */
+    @media (max-width: 1359.98px) {
+      .hud-top { grid-template-columns: auto minmax(0, 1fr) auto; }
+      .hud-nations { justify-self: center; }
+    }
+    @media (max-width: 1099.98px) {
+      .hud-map { width: 250px; }
+      .hud-nation:not([aria-pressed="true"]) { padding-right: 5px; }
+      .hud-nation:not([aria-pressed="true"]) .hud-nation-text { display: none; }
+    }
+    @media (min-width: 1360px) {
+      .hud-nation-text small { display: block; }
+    }
+    @media (min-width: 1600px) {
+      .hud { --gap: 16px; }
+      .hud-map { width: 350px; }
+      .hud-inspector { width: min(100%, 860px); }
+    }
+  }
+}
