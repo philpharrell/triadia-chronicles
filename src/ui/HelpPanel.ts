@@ -13,6 +13,8 @@ const MOUSE: Group = {
     ['Auswahl ergänzen', 'Umschalt und Klick oder Rahmen'],
     ['Gleicher Beruf', 'Doppelklick auf einen Bürger'],
     ['Bürger losschicken', 'Rechtsklick auf das Ziel'],
+    ['Gebäude setzen', 'Klick, mit Umschalt gleich weiterbauen'],
+    ['Bauen abbrechen', 'Rechtsklick'],
     ['Kontextmenü', 'Rechtsklick ohne gewählte Bürger'],
     ['Karte bewegen', 'mit rechts oder Mausrad gedrückt ziehen'],
     ['Zoomen', 'Mausrad drehen'],
@@ -32,6 +34,7 @@ const TOUCH: Group = {
     ['Karte bewegen', 'mit einem Finger ziehen'],
     ['Zoomen', 'zwei Finger spreizen'],
     ['Auswählen', 'antippen'],
+    ['Gebäude setzen', 'Platz antippen, dann noch einmal'],
     ['Schnell reisen', 'auf der Minimap ziehen'],
   ],
 };

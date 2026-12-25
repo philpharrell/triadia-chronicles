@@ -13,3 +13,15 @@ export function formatPercent(fraction: number): string {
 export function formatTile(x: number, y: number): string {
   return `${Math.floor(x)} | ${Math.floor(y)}`;
 }
+
+/** Zahl mit Vorzeichen und echtem Minuszeichen. */
+export function formatSigned(value: number): string {
+  const whole = Math.round(value);
+  return whole > 0 ? `+${whole}` : whole < 0 ? `−${-whole}` : '±0';
+}
+
+/** Grobe Dauer: unter anderthalb Minuten in Sekunden, sonst in Minuten. */
+export function formatDuration(seconds: number): string {
+  if (!Number.isFinite(seconds)) return 'unbegrenzt';
+  return seconds < 90 ? `${Math.max(0, Math.ceil(seconds))} s` : `${Math.round(seconds / 60)} min`;
+}

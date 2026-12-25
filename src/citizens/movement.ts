@@ -2,7 +2,7 @@
 import type { CitizenState, SimState, TilePos } from '../core/contracts';
 import { tileIndex, wrap, wrapDelta } from '../core/torus';
 import type { Pathfinder } from './pathfinding';
-import type { Walker } from './walker';
+import type { Worker } from './worker';
 
 /** Kacheln pro Sekunde auf freiem Boden. */
 export const WALK_SPEED = 1.5;
@@ -20,20 +20,20 @@ export function tileCenter(state: SimState, tile: number): TilePos {
 }
 
 /** Bewegt den Bürger um `dt` Sekunden, auch über mehrere Wegpunkte hinweg. */
-export function travel(state: SimState, paths: Pathfinder, walker: Walker, dt: number): TravelResult {
-  const { citizen } = walker;
+export function travel(state: SimState, paths: Pathfinder, worker: Worker, dt: number): TravelResult {
+  const { citizen } = worker;
   const { map, wear } = state;
   let time = dt;
   while (time > 0) {
-    const waypoint = walker.path[walker.step];
+    const waypoint = worker.path[worker.step];
     if (waypoint === undefined) return 'arrived';
     if (!paths.isWalkable(waypoint)) return 'blocked';
     const center = tileCenter(state, waypoint);
-    const dx = wrapDelta(citizen.x, center.x + walker.laneX, map.width);
-    const dy = wrapDelta(citizen.y, center.y + walker.laneY, map.height);
+    const dx = wrapDelta(citizen.x, center.x + worker.laneX, map.width);
+    const dy = wrapDelta(citizen.y, center.y + worker.laneY, map.height);
     const distance = Math.hypot(dx, dy);
     if (distance < 1e-6) {
-      walker.step += 1;
+      worker.step += 1;
       continue;
     }
     const speed = WALK_SPEED
@@ -47,11 +47,11 @@ export function travel(state: SimState, paths: Pathfinder, walker: Walker, dt: n
     citizen.y = wrap(citizen.y + citizen.dirY * length, map.height);
     citizen.moving = true;
     time -= length / speed;
-    if (waypoint !== walker.stampedTile && tileIndex(map, citizen.x, citizen.y) === waypoint) {
+    if (waypoint !== worker.stampedTile && tileIndex(map, citizen.x, citizen.y) === waypoint) {
       wear.stamp(waypoint % map.width, Math.floor(waypoint / map.width), STEP_WEAR);
-      walker.stampedTile = waypoint;
+      worker.stampedTile = waypoint;
     }
-    if (length >= distance) walker.step += 1;
+    if (length >= distance) worker.step += 1;
   }
   return 'moving';
 }

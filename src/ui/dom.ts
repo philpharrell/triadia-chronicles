@@ -42,6 +42,12 @@ export function setTip(node: HTMLElement, text: string, action?: HudAction): voi
   setAttr(node, 'aria-keyshortcuts', ariaShortcut(action));
 }
 
+/** Weitere Zeilen im Tooltip und, farbig abgesetzt, die Wirkung eines Klicks. */
+export function setTipFacts(node: HTMLElement, facts: readonly string[], hint = ''): void {
+  setAttr(node, 'data-tip-facts', facts.join('\n'));
+  setAttr(node, 'data-tip-hint', hint);
+}
+
 /** Name für Vorlesehilfen und Tooltip eines reinen Symbolknopfs. */
 export function setLabel(button: HTMLElement, label: string, action?: HudAction): void {
   setAttr(button, 'aria-label', label);
@@ -55,6 +61,39 @@ export function iconButton(name: IconName, label: string, onClick: () => void, a
   setLabel(button, label, action);
   button.addEventListener('click', onClick);
   return button;
+}
+
+/** Knopf mit Symbol und Beschriftung. */
+export function textButton(name: IconName, text: string, className: string, onClick: () => void): HTMLButtonElement {
+  const button = el('button', `hud-btn ${className}`);
+  button.type = 'button';
+  button.append(icon(name), el('span', '', text));
+  button.addEventListener('click', onClick);
+  return button;
+}
+
+/** Überschriebener Abschnitt eines Menüs. */
+export function part(title: string, className: string, ...children: HTMLElement[]): HTMLElement {
+  const element = el('section', `hud-part ${className}`);
+  element.append(el('h3', 'hud-heading', title), ...children);
+  return element;
+}
+
+/** Fortschritts- oder Füllbalken. `value` 0..1, geschrieben wird nur in ganzen Prozent. */
+export function createBar(): { element: HTMLElement; set(value: number): void } {
+  const element = el('div', 'hud-meter-bar');
+  const fill = el('span', 'hud-meter-fill');
+  element.append(fill);
+  let shown = -1;
+  return {
+    element,
+    set(value) {
+      const percent = Math.round(Math.min(1, Math.max(0, value)) * 100);
+      if (percent === shown) return;
+      shown = percent;
+      fill.style.transform = `scaleX(${percent / 100})`;
+    },
+  };
 }
 
 /** Meldet höchstens alle `interval` Sekunden, dass wieder gearbeitet werden soll. */

@@ -70,9 +70,9 @@ export function windowOn(b: Brush, wall: Shape, u: number, v: number, w: number,
   glowAt(b, wall, u, v, w * 1.15, () => {
     const { ctx } = b;
     const pane = ctx.createLinearGradient(0, -h, 0, 0);
-    pane.addColorStop(0, '#c96f2c');
-    pane.addColorStop(0.45, '#ffc65c');
-    pane.addColorStop(1, '#fff0b0');
+    pane.addColorStop(0, b.lit ? '#c96f2c' : '#2f3350');
+    pane.addColorStop(0.45, b.lit ? '#ffc65c' : '#4d5a78');
+    pane.addColorStop(1, b.lit ? '#fff0b0' : '#8593a8');
     openingPath(b, w, h, style.shape);
     ctx.fillStyle = pane;
     ctx.fill();

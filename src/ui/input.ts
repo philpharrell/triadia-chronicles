@@ -1,7 +1,11 @@
 import { actionFor, HOTKEYS, type HudAction } from './hotkeys';
 
+const isSlider = (target: EventTarget | null): target is HTMLInputElement =>
+  target instanceof HTMLInputElement && target.type === 'range';
+
 function isTextField(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select'));
+  return target instanceof HTMLElement && !isSlider(target)
+    && (target.isContentEditable || target.matches('input, textarea, select'));
 }
 
 /** Tasten aus der zentralen Liste sowie Schutz vor Seitenzoom, Browsermenü und hängendem Fokus. */
@@ -24,8 +28,12 @@ export function bindInput(root: HTMLElement, actions: Readonly<Record<HudAction,
   window.addEventListener('mousedown', (event) => {
     const focused = document.activeElement;
     if (focused instanceof HTMLElement && root.contains(focused)) focused.blur();
-    if (event.target instanceof Element && root.contains(event.target)) event.preventDefault();
+    // Schieberegler brauchen das Standardverhalten zum Ziehen und geben den Fokus beim Loslassen zurück.
+    if (event.target instanceof Element && root.contains(event.target) && !isSlider(event.target)) event.preventDefault();
   }, { signal, capture: true });
+  window.addEventListener('mouseup', () => {
+    if (isSlider(document.activeElement) && root.contains(document.activeElement)) document.activeElement.blur();
+  }, { signal });
 
   const block = (event: Event): void => event.preventDefault();
   root.addEventListener('gesturestart', block, { signal });

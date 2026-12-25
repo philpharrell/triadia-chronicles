@@ -2,7 +2,7 @@ import { CONFIG } from '../core/Config';
 import { Terrain, type MapData, type SettlementState, type SimState, type TilePos } from '../core/contracts';
 import { createRng } from '../core/random';
 import { wrap } from '../core/torus';
-import { createPreviewSettlement } from '../city/PreviewSettlement';
+import { createStartSettlement } from '../city/StartSettlement';
 import { generateMap } from '../world/generateMap';
 
 export const STEP = 1 / CONFIG.tickRate;
@@ -21,7 +21,7 @@ export function villageFor(seed: number, nation: SettlementState['nation'] = 'az
 } {
   const map = mapFor(seed);
   let id = 1;
-  const settlement = createPreviewSettlement(map, nation, createRng(seed ^ 0x5f3759df), () => id++);
+  const settlement = createStartSettlement(map, nation, createRng(seed ^ 0x5f3759df), () => id++);
   return { map, settlement };
 }
 
@@ -55,6 +55,10 @@ export function snapshot(state: SimState): unknown {
     citizens: state.citizens,
     animals: state.animals,
     clock: state.clock,
+    rubble: state.rubble,
+    storage: state.storage,
+    finance: state.finance,
+    population: state.population,
     nodes: [...state.map.nodes.values()],
     terrain: state.map.terrain,
     wear: state.wear.values,

@@ -7,8 +7,8 @@ import { icon } from './icons';
 export function createNationSwitcher(game: GameController): HudPart {
   const element = el('section', 'hud-card hud-panel hud-nations');
   element.id = 'hud-panel-nation';
-  element.setAttribute('aria-label', 'Baustil der Völker');
-  element.append(el('h2', 'hud-heading', 'Baustil'));
+  element.setAttribute('aria-label', 'Vorschau der Völker');
+  element.append(el('h2', 'hud-heading', 'Völker ansehen'));
 
   const buttons = NATION_IDS.map((id) => {
     const nation = NATIONS[id];
@@ -21,7 +21,7 @@ export function createNationSwitcher(game: GameController): HudPart {
     const text = el('span', 'hud-nation-text');
     text.append(el('strong', '', nation.name), el('small', '', nation.tagline));
     button.append(crest, text);
-    setTip(button, `Baustil der ${nation.name}`);
+    setTip(button, `Dorf als ${nation.name} ansehen`);
     // Die Taste wählt nicht dieses Volk, sondern schaltet weiter. Der Tooltip nennt sie deshalb als Zusatz.
     button.dataset.tipNote = 'nation';
     button.addEventListener('click', () => game.setNation(id));

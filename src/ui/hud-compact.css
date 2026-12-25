@@ -5,22 +5,41 @@
     display: grid;
     /* Tempo (192px) überspannt die mittlere Spalte und die schmale Zoomspalte. */
     grid-template-columns: minmax(0, 1fr) 130px 54px;
-    grid-template-rows: auto auto minmax(0, 1fr) auto;
-    grid-template-areas: "village speed speed" "notices notices notices" "panel panel zoom" "dock dock dock";
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "village speed speed" "resources resources resources" "notices notices notices" "panel panel zoom" "dock dock dock";
   }
   .hud-top, .hud-middle, .hud-bottom, .hud-deck, .hud-tools { display: contents; }
   .hud-speed { grid-area: speed; align-self: start; justify-self: end; }
-  .hud-notices { grid-area: notices; justify-self: center; align-self: start; }
+  .hud-notices { grid-area: notices; justify-self: center; align-self: start; align-items: center; }
+  .hud-notice { max-width: min(100%, 440px); }
+  .hud-notice:nth-child(n + 3) { display: none; }
   .hud-zoom { grid-area: zoom; align-self: end; justify-self: end; flex-direction: column; }
-  .hud-dock { grid-area: dock; justify-self: center; }
+  .hud-dock { grid-area: dock; justify-self: center; width: min(100%, 384px); }
+  .hud-dock .hud-btn { flex: 1 1 var(--control); min-width: 0; }
+  .hud-build-button span { display: none; }
 
   .hud-village { grid-area: village; justify-self: start; max-width: 100%; padding: 6px 12px 6px 14px; }
   .hud-village .hud-title { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .hud-facts { gap: 12px; line-height: 1.3; }
   .hud-facts > div { display: flex; flex-direction: row-reverse; gap: 4px; align-items: baseline; }
-  /* Nur Bürger und Spielzeit, damit die Karte auf 375 Pixeln neben das Tempo passt. */
-  .hud-facts > div:nth-child(2) { display: none; }
-  .hud-facts > div:nth-child(3) dt { display: none; }
+  /* Die Spielzeit erklärt sich selbst, so passt die Karte neben das Tempo. */
+  .hud-facts > div:nth-child(2) dt { display: none; }
+  .hud-facts dd { white-space: nowrap; }
+
+  /* Nur Symbol, Zahl und Füllstand. Ein Tippen öffnet das Gebäude mit allen Angaben. */
+  .hud-resources { grid-area: resources; height: 46px; grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.28fr); }
+  .hud-res { grid-template-columns: auto auto; justify-content: center; gap: 0 4px; padding: 2px 2px 5px; }
+  .hud-res-amount b { font-size: 15px; }
+  .hud-res .hud-icon { width: 20px; height: 20px; }
+  .hud-res .hud-meter-bar { left: 6px; right: 6px; }
+  .hud-res-caption, .hud-res-amount small, .hud-res .hud-res-word { display: none; }
+  .hud-res-icon { grid-row: 1; }
+  .hud-res:not([data-level="normal"]) .hud-res-icon::after {
+    content: "!"; position: absolute; top: -5px; right: -5px; width: 13px; height: 13px; border-radius: 50%;
+    font: 800 10px/13px system-ui, sans-serif; text-align: center; color: #fffaf0; background: var(--warn);
+  }
+  .hud-res[data-level="full"] .hud-res-icon::after { background: #7a5230; }
 
   /* Höchstens ein Bereich ist offen, die Welt bleibt sichtbar. */
   .hud .hud-panel {
@@ -30,6 +49,8 @@
   .hud .hud-map { width: min(100%, 268px); }
   .hud[data-panel="map"] .hud-map,
   .hud[data-panel="nation"] .hud-nations,
+  .hud[data-panel="log"] .hud-log,
+  .hud[data-panel="build"] .hud-build,
   .hud[data-panel="help"] .hud-help { display: block; }
   .hud[data-panel="inspector"] .hud-inspector { display: flex; flex-direction: column; }
 
@@ -40,25 +61,45 @@
   .hud-inspector-header { padding: 8px 52px 8px 12px; }
   .hud-help > header { padding-right: 6px; }
   .hud-close { position: absolute; top: 4px; right: 4px; }
-  .hud-inspector-body, .hud-group { padding: 0 14px 4px; }
+  .hud-inspector-body, .hud-group, .hud-building, .hud-retrain { padding: 0 14px 4px; }
+  .hud-building, .hud-retrain { min-height: 0; overflow: auto; overscroll-behavior: contain; touch-action: pan-y; }
+  .hud-building > .hud-part { padding-bottom: 14px; }
+  .hud-jobs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Lange Berufsnamen bekommen die ganze Zeile, die Anzahl rückt neben den Preis. */
+  .hud-job { min-height: 46px; }
   .hud-description, .hud-meter { padding-bottom: 10px; }
   .hud-chip { min-height: 40px; padding-inline: 13px; }
   .hud-group { max-height: 34vh; }
   .hud-group-label { width: 100%; }
+  .hud-panel-header { padding: 2px 2px 2px 14px; }
+  .hud-panel-header .hud-subtitle { display: none; }
+  .hud-log-list, .hud-log > .hud-hint { padding: 0 8px 8px; }
+  .hud-plans { display: grid; gap: 6px; padding: 0 8px 8px; }
+  .hud .hud-placing { grid-area: panel; align-self: end; display: none; padding: 6px 6px 6px 8px; }
+  .hud[data-panel="placing"] .hud-placing { display: flex; }
+  .hud-placing-key { display: none; }
   .hud-inspector-actions { padding: 8px 12px 12px; }
   .hud-inspector-actions .hud-btn { flex: 1 1 auto; padding: 0 10px; }
 
-  /* Querformat auf dem Telefon: Meldungen passen zwischen Dorf und Tempo. */
+  /* Querformat auf dem Telefon: Die Vorräte passen zwischen Dorf und Tempo. */
   @media (max-height: 639.98px) {
     .hud-notice:nth-child(n + 2) { display: none; }
     .hud-group { max-height: none; }
     .hud-inspector-header { padding-block: 4px; }
     .hud-inspector-actions { padding: 4px 8px 8px; }
+    /* Hier rollt der ganze Bereich, sonst bliebe zwischen Kopf und Knöpfen kein Platz für den Inhalt. */
+    .hud .hud-inspector { overflow: auto; }
+    .hud .hud-panel:is(.hud-inspector, .hud-build, .hud-log, .hud-help) { width: min(100%, 560px); }
+    .hud-inspector > * { flex: none; }
+    .hud-building { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; overflow: visible; }
+    .hud-building > .hud-part-training { grid-column: 1 / -1; }
+    .hud-inspector-body, .hud-group, .hud-retrain { overflow: visible; }
+    .hud-plans { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     @media (min-width: 600px) {
       .hud {
         grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
-        grid-template-rows: auto minmax(0, 1fr) auto;
-        grid-template-areas: "village notices speed" "panel panel zoom" "dock dock dock";
+        grid-template-rows: auto auto minmax(0, 1fr) auto;
+        grid-template-areas: "village resources speed" "notices notices notices" "panel panel zoom" "dock dock dock";
       }
     }
   }

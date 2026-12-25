@@ -35,6 +35,7 @@ uniform vec2 uNoiseRepeat;
 uniform float uTime;
 uniform vec4 uTerritory;
 uniform vec3 uTerritoryColor;
+uniform float uFocus;
 
 const vec3 SHADE = vec3(0.10, 0.09, 0.22);
 
@@ -96,6 +97,21 @@ void main() {
   vec4 fine = texture(uNoise, uv * uNoiseRepeat * 4.0);
   vec3 color;
 
+  // Grenze des Gebiets: gestrichelt, beim Bauen breiter und auch im Nebel zu sehen.
+  float range = 1000.0;
+  float border = 0.0;
+  vec3 borderColor = mix(uTerritoryColor, vec3(1.0, 0.95, 0.78), 0.62);
+  if (uTerritory.w > 0.0) {
+    vec2 gap = tile - uTerritory.xy;
+    gap -= uMap * floor(gap / uMap + 0.5);
+    range = length(gap) - uTerritory.z;
+    float pixel = max(footprint * 1.2, 0.0001);
+    float width = max(0.045, pixel * 1.1) * (1.0 + uFocus * 0.9);
+    float count = floor(uTerritory.z * 6.2832 * 1.5 + 0.5);
+    float dash = smoothstep(0.16, 0.24, abs(fract(atan(gap.y, gap.x) / 6.2832 * count) - 0.5));
+    border = (1.0 - smoothstep(width, width + pixel * 1.4, abs(range))) * max(dash, uFocus * 0.45);
+  }
+
   if (fog > 0.004) {
     vec4 cover = texture(uCover, uv);
     vec4 extra = texture(uExtra, uv);
@@ -155,20 +171,13 @@ void main() {
     color = mix(color * vec3(0.80, 0.84, 0.98), color, (shade - 0.84) / 0.16);
 
     if (uTerritory.w > 0.0) {
-      vec2 gap = tile - uTerritory.xy;
-      gap -= uMap * floor(gap / uMap + 0.5);
-      float range = length(gap) - uTerritory.z;
-      float pixel = max(fwidth(range), 0.0001);
-      if (range < 1.0) {
-        float inside = 1.0 - smoothstep(-0.1, 0.0, range);
-        float glow = inside * smoothstep(-1.5, 0.0, range);
-        float width = max(0.045, pixel * 1.1);
-        float band = 1.0 - smoothstep(width, width + pixel * 1.4, abs(range));
-        float count = floor(uTerritory.z * 6.2832 * 1.5 + 0.5);
-        float dash = smoothstep(0.16, 0.24, abs(fract(atan(gap.y, gap.x) / 6.2832 * count) - 0.5));
-        color = mix(color, uTerritoryColor, glow * 0.16);
-        color = mix(color, mix(uTerritoryColor, vec3(1.0, 0.95, 0.78), 0.62), band * dash * 0.8);
-      }
+      float glow = (1.0 - smoothstep(-0.1, 0.0, range)) * smoothstep(-1.5, 0.0, range);
+      color = mix(color, uTerritoryColor, glow * (0.16 + uFocus * 0.22));
+      color = mix(color, borderColor, border * (0.8 + uFocus * 0.2));
+      // Beim Bauen tritt alles außerhalb des Gebiets zurück.
+      float outer = smoothstep(-0.05, 0.25, range) * uFocus;
+      color = mix(color, vec3(dot(color, vec3(0.30, 0.55, 0.15))) * vec3(0.62, 0.64, 0.76), outer * 0.55);
+      color *= 1.0 + (1.0 - outer) * uFocus * 0.06;
     }
   } else {
     color = SHADE;
@@ -183,5 +192,10 @@ void main() {
   float curl = texture(uNoise, uv * uNoiseRepeat * 2.0 + vec2(-uTime * 0.007, uTime * 0.003) + drift * 0.06).a;
   vec3 mist = mix(vec3(0.075, 0.135, 0.185), vec3(0.20, 0.30, 0.37), smoothstep(0.32, 0.80, drift * 0.6 + curl * 0.4));
   color = mix(mist, color, smoothstep(0.06, 0.46, level));
+  if (uFocus > 0.0) {
+    float hidden = (1.0 - smoothstep(0.3, 0.9, level)) * uFocus;
+    color = mix(color, uTerritoryColor, (1.0 - smoothstep(-0.1, 0.0, range)) * hidden * 0.12);
+    color = mix(color, borderColor, border * hidden * 0.72);
+  }
   finalColor = vec4(color, 1.0);
 }`;

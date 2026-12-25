@@ -6,10 +6,10 @@ import { indexOf, isWalkable, reachableFrom, villageFor } from './helpers';
 
 const SEEDS = [...Array.from({ length: 24 }, (_, i) => i + 1), 20261225, 0xffffffff];
 
-describe('Vorschaudorf', () => {
+describe('Startsiedlung im Zusammenspiel mit der Karte', () => {
   it.each(SEEDS)('Seed %i: Grundflächen überlappen nicht und liegen auf Land', (seed) => {
     const { map, settlement } = villageFor(seed);
-    expect(settlement.buildings.filter((b) => b.type === 'townHall')).toHaveLength(1);
+    expect(settlement.buildings.map((b) => b.type).sort()).toEqual(['school', 'smallHouse', 'townHall']);
     expect(settlement.name.trim()).not.toBe('');
     const taken = new Set<number>();
     for (const b of settlement.buildings) {

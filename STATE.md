@@ -1,9 +1,10 @@
 # STATE.md – Projektstatus
 
 - **Projekt:** Triadia: Chronicles of Three Tribes
-- **Aktuelle Phase:** Phase 0 und Phase 1 umgesetzt. Phase 2 beginnt erst nach Phils „Weiter“.
-- **Letzter Build-Check:** `npm run build` fehlerfrei, `npm test` 171 von 171 Tests bestanden (25.12.2026)
-- **QA-Bericht:** `docs/qa/phase-1.md`
+- **Aktuelle Phase:** Phase 0, 1 und 2 umgesetzt. Phase 3 beginnt erst nach Phils „Weiter“.
+- **Letzter Build-Check:** `npx tsc --noEmit` und `npm run build` fehlerfrei, `npm test` 426 von 426 Tests bestanden (25.12.2026)
+- **QA-Berichte:** `docs/qa/phase-2.md`, `docs/qa/phase-1.md`
+- **Spielregeln der Simulation:** `SPEC.md`, Abschnitt „Phase 2“
 
 ## Fertig
 
@@ -13,47 +14,56 @@
 - Kataloge in `src/data/`: 3 Völker, 25 Gebäude, 30 Technologien, 24 Einheiten
 
 ### Phase 1
-- Torus-Welt mit 72 × 72 Kacheln: Wiesen, Wälder, Felsen, Seen, Bäche, Beeren (`?seed=123` in der Adresse wählt eine feste Welt)
-- HD-Darstellung mit Retina-Auflösung, Schatten, bewegtem Wasser, Bäumen, Rauch, Licht und Fahnen
-- Desktop-First-Bedienung für MacBook: Linksklick, Auswahlrahmen, Laufbefehle und Kontextmenü per Rechtsklick, Hover-Tooltips, Trackpad, WASD und Hotkeys (Liste im Spiel unter „?“); Touch als schlanker Ersatz
-- Trampelpfade, Nebel des Krieges, 26 Wildtiere, 14 Vorschaubürger mit Laufwegen, die Befehle befolgen
-- Vorschaudorf mit 8 Gebäuden, umschaltbar zwischen den drei Baustilen
-- Breites HUD: Tempo, Minimap, Auswahl- und Gruppenmenü, Dorfübersicht, Meldungen, Steuerungshilfe
+- Torus-Welt mit 72 × 72 Kacheln (`?seed=123` in der Adresse wählt eine feste Welt), HD-Darstellung, Trampelpfade, Nebel des Krieges, Minimap
+- Desktop-First-Bedienung für MacBook, Touch als schlanker Ersatz
 - PNG-Sprites per Drop-in, Anleitung in `public/assets/README.md`
+- Der Look aus Phase 1 ist verbindliche Design-Referenz für alle weiteren Phasen
+
+### Phase 2
+- **Spielstart:** Rathaus, kleines Wohnhaus und Schule, 6 Bürger, kleines Startlager
+- **Bauwesen:** Bau-Modus im erkundeten Hoheitsgebiet mit grüner und roter Vorschau, Baustellen in Stufen, Träger liefern, Baumeister bauen, Abriss hinterlässt Bauschutt zum Einsammeln
+- **Gebäude in drei Baustilen:** Rathaus, kleines Wohnhaus, Schule (Khitari: Verpuppungsstätte), Lagerhaus, Spezial-Plantage, Spähturm
+- **Bürger:** freie Träger, Baumeister, Holzfäller, Steinmetz, Jäger, Plantagenbauer, Späher; Ausbildung und Umschulung mit Warteschlange je Schule; neue Träger bei genug Wohnraum und Nahrung
+- **Wirtschaft:** Betreiber-Pflicht, Plantagen mit 9 Beeten, Wildtiere als Plage und Beute, Lagerkapazität, Konverter von 0 bis 100 % und Sofort-Umwandeln, Steuern und Unterhalt
+- **HUD:** Ressourcen-Leiste, Baumenü, Menüs für Schule, Lager und Gebäude, Ereignis-Ticker mit Sprung zum Ort, Chronik; Völker-Umschalter als kleines Symbol neben der Hilfe
+- **Figuren:** Bürger etwa 15 % größer, mit Berufskleidung, Werkzeug und sichtbar getragener Ware
 
 ## Module
 | Ordner | Inhalt | Zuständig |
 |---|---|---|
-| `src/core/` | Verträge, Konfiguration, Hauptschleife, Torus- und Iso-Mathematik | ORCHESTRATOR |
+| `src/core/` | Verträge, Konfiguration, Hauptschleife, Auswahl, Torus- und Iso-Mathematik | ORCHESTRATOR |
 | `src/sim/` | Kopflose Simulation, führt die Fachmodule zusammen | ORCHESTRATOR |
 | `src/world/`, `src/engine/`, `src/assets/`, `vite/` | Karte, Pfade, Nebel, Renderer, Kamera, Eingabe, Grafiken | ISO_ENGINE |
-| `src/economy/`, `src/citizens/` | Wildtiere, Bürgerwege, Laufbefehle, Wegsuche | ECONOMY_CITIZENS |
-| `src/data/`, `src/city/` | Kataloge, Vorschaudorf | CITY_FINANCE_TECH |
+| `src/citizens/` | Bürger, Arbeitsaufträge in `jobs/`, Wegsuche, Laufbefehle | ECONOMY_CITIZENS |
+| `src/economy/` | Lager, Schule, Plantagen, Bevölkerung, Rohstoffe, Wildtiere | ECONOMY_CITIZENS |
+| `src/city/` | Spielstart, Bauplätze, Baustellen, Abriss, Betrieb, Finanzen | CITY_FINANCE_TECH |
+| `src/data/` | Kataloge für Völker, Gebäude, Berufe, Technologien, Einheiten, gemeinsame Regelwerte | CITY_FINANCE_TECH |
 | `src/ui/`, `src/qa/`, `docs/qa/` | HUD, automatische Tests, Berichte | UI_AUDIO_CAMPAIGN_QA |
 
-`DIPLOMACY_MILITARY_AI` hat in Phase 0 und 1 keine Aufgaben.
+`DIPLOMACY_MILITARY_AI` hat bis Phase 4 keine Aufgaben.
 
 ## Bewusst noch nicht enthalten
-Bauen, echte Berufe, Lager und Warenfluss (Phase 2). Die Bürger laufen nur zur Vorschau und verändern keine Bestände. Ton folgt in Phase 6.
+Forschung, Motivation, Bank und weitere Städte (Phase 3), Handel und Militär (Phase 4), Gegner-KI (Phase 5), Ton und Kampagne (Phase 6). `requiresTech` im Katalog wird bis Phase 3 nicht geprüft.
 
 ## Offene Punkte
 - **Auf echten Geräten prüfen:** Safari auf dem Mac, Trackpad und Maus, danach iPhone.
-- **Phase 2:** Vorschaudorf und Vorschaubürger durch echten Spielstart und Bürgerlogik ersetzen.
+- **Spielbalance:** Kosten, Bauzeiten, Hunger, Überfälle und Nachwachsen sind erste Werte. Nahrung wird in ruhigen Partien nie knapp, weil freie Träger Beeren sammeln; der Konverter ist deshalb bisher selten nötig. Sie stehen in `src/data/` und als Konstanten am Anfang der Fachmodule.
+- **Mehrere Baustellen:** Material geht zuerst an die älteste Baustelle, neuere können warten.
 - **Phase 3:** `foraging` und `restoration` beschreiben Boni ohne eigenes Feld in `TechDef`; Vertrag vor der Umsetzung ergänzen.
 - **Phase 4:** `UNIT_REQUIRED_TECH` in `src/data/units.ts` trennt Basis- und Eliteeinheiten; dieses Feld in `UnitDef` übernehmen. Die Sylvaris haben vor `eliteTraining` keine Nahkämpferin.
 
 ## Nächster Schritt
-Phils Test anhand der Checkliste unten, danach „Weiter“ für Phase 2.
+Phils Test anhand der Checkliste unten, danach „Weiter“ für Phase 3.
 
-## Test-Checkliste Phase 1
+## Test-Checkliste Phase 2
 Zuerst in Safari, dann in Chrome:
-1. **Karte:** mit zwei Fingern auf dem Trackpad, WASD oder gedrückter rechter Maustaste bewegen, bis das Dorf wieder auftaucht. Keine Kante, kein Sprung.
-2. **Zoom:** Pinch auf dem Trackpad und Mausrad.
-3. **Auswahl:** Bürger anklicken, mit links einen Rahmen ziehen, mit Umschalt ergänzen, Doppelklick auf einen Beruf.
-4. **Befehle:** Gruppe per Rechtsklick auf Wiese, Baum und Gebäude schicken, auch während der Pause.
-5. **Kontextmenü:** Escape drücken, dann Rechtsklick auf ein Gebäude.
-6. **Tooltips und Hotkeys:** über Gebäude, Tiere und Knöpfe fahren. Leertaste, 1 bis 3, H, F, B und Tab ausprobieren.
-7. **Baustile:** Azurier, Sylvaris und Khitari vergleichen.
-8. **Trampelpfade:** etwa eine halbe Minute bei 4× warten.
-9. **Neue Welt:** Knopf zweimal drücken, eine andere Karte erscheint.
-10. **iPhone (Nebensache):** ein Finger schiebt, zwei Finger zoomen, Tippen wählt aus.
+1. **Bauen:** B drücken, Lagerhaus wählen. Über dem Rathaus ist die Vorschau rot, auf freier Wiese grün. Ein Klick beginnt den Bau.
+2. **Baustelle:** zusehen, wie Träger Holz und Stein bringen und der Baumeister das Haus hochzieht. Danach steht im Lager 50 statt 25.
+3. **Schule:** anklicken und nacheinander Steinmetz, Jäger und Plantagenbauer ausbilden. Die Warteschlange zeigt den Fortschritt in Prozent.
+4. **Umschulung:** in der Schule oben „Holzfäller“ wählen und einen anderen Beruf anklicken.
+5. **Betreiber:** Plantage bauen, bevor es einen Plantagenbauer gibt. Erst kommt „Dem Gebäude fehlt ein Betreiber“, nach der Ausbildung „Ein Gebäude hat seinen Betrieb aufgenommen“.
+6. **Wildtiere:** ohne Jäger warten, bis Tiere die Plantage leer fressen, dann einen Jäger ausbilden.
+7. **Konverter:** Rathaus oder Lagerhaus anklicken, Regler verschieben, „Sofort umwandeln“ drücken. Aus 1 Pilz werden 2 Nahrung.
+8. **Abriss:** Lagerhaus pausieren, fortsetzen und abreißen. Der Bauschutt wird eingesammelt.
+9. **Ticker:** eine Meldung anklicken, die Karte springt zum Ort.
+10. **Völker:** mit V durch Azurier, Sylvaris und Khitari wechseln und Berufe, Waren und Baustellen vergleichen.

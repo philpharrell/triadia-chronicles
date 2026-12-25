@@ -1,5 +1,9 @@
 /** Laufzeitverträge zwischen Simulation, Darstellung und HUD. */
-import type { NationId } from './catalog';
+import type { BuildingId, NationId, ProfessionId } from './catalog';
+import type {
+  CommandResult, PlacementCheck, PopulationState, RubbleState, SimEvent, Trainee,
+} from './simulation';
+import type { FinanceState, StorageState } from './society';
 import type { AnimalState, CitizenState, MapData, SettlementState, TilePos } from './world';
 
 export type GameSpeed = 0 | 1 | 2 | 4;
@@ -38,10 +42,19 @@ export interface SimState {
   settlement: SettlementState;
   readonly animals: AnimalState[];
   readonly citizens: CitizenState[];
+  readonly rubble: RubbleState[];
+  readonly storage: StorageState;
+  readonly finance: FinanceState;
+  readonly population: PopulationState;
   readonly clock: SimClock;
 }
 
-export interface SimContext { state: SimState; rng: () => number; nextId: () => number }
+export interface SimContext {
+  state: SimState;
+  rng: () => number;
+  nextId: () => number;
+  emit: (event: SimEvent) => void;
+}
 export interface SimSystem { tick(dt: number): void }
 
 /** Genau ein Ziel unter dem Zeiger. */
@@ -50,20 +63,11 @@ export type PointTarget =
   | { kind: 'node'; id: number }
   | { kind: 'building'; id: number }
   | { kind: 'animal'; id: number }
-  | { kind: 'citizen'; id: number };
+  | { kind: 'citizen'; id: number }
+  | { kind: 'rubble'; id: number };
 
 /** `citizens` steht für eine Gruppe aus mindestens zwei Bürgern. */
 export type Selection = PointTarget | { kind: 'citizens'; ids: readonly number[] };
-
-/** Bürgersystem mit Befehlen des Spielers. */
-export interface WalkerSystem extends SimSystem {
-  /**
-   * Schickt Bürger zum Ziel: Boden, Rohstoff (dort kurz arbeiten), Gebäude (zur Tür) oder Tier (zu dessen Stelle).
-   * Gruppen verteilen sich um das Ziel. Wirkt auch während der Pause ab dem nächsten Schritt.
-   * Liefert, wie viele Bürger das Ziel erreichen können und losgehen.
-   */
-  command(ids: readonly number[], target: PointTarget): number;
-}
 
 export interface CameraView {
   /** Bildmitte in Kachelkoordinaten, auf den Torus gewickelt. */
@@ -82,6 +86,11 @@ export interface GameRenderer {
   setSelection(selection: Selection | null): void;
   /** Kurz sichtbare Zielmarke nach einem Laufbefehl. */
   showCommand(at: TilePos, accepted: boolean): void;
+  /**
+   * Bauvorschau, null beendet den Baumodus. Solange sie gesetzt ist, zieht die linke Maustaste keinen
+   * Auswahlrahmen und onHover meldet weiter jede neue Kachel.
+   */
+  setPlacement(check: PlacementCheck | null): void;
   /** alpha 0..1 zwischen den letzten zwei Simulationsschritten, dt in echten Sekunden. */
   render(alpha: number, dt: number): void;
   destroy(): void;
@@ -91,7 +100,7 @@ export interface RendererOptions {
   host: HTMLElement;
   state: SimState;
   /** Linksklick oder Tippen. `additive`: Umschalt gehalten. */
-  onSelect(target: PointTarget, additive: boolean): void;
+  onSelect(info: PointerInfo, additive: boolean): void;
   /** Auswahlrahmen losgelassen, auch leer. Enthält sichtbare Bürger im Rahmen. */
   onBoxSelect(citizenIds: readonly number[], additive: boolean): void;
   /** Doppelklick auf einen Bürger: alle Bürger gleichen Berufs auf dem Bildschirm. */
@@ -108,6 +117,7 @@ export interface PointerInfo {
   at: TilePos;
   x: number;
   y: number;
+  touch: boolean;
 }
 
 export interface GameEvents {
@@ -119,6 +129,9 @@ export interface GameEvents {
   hoverChanged: { info: PointerInfo | null };
   /** Rechtsklick ohne ausgewählte Bürger: HUD zeigt ein Kontextmenü. */
   contextRequested: { info: PointerInfo };
+  /** Bauvorschau geändert, null = Baumodus beendet. */
+  placementChanged: { check: PlacementCheck | null };
+  simEvent: { event: SimEvent };
   notice: { text: string; at: TilePos | null; tone: 'info' | 'warn' };
 }
 
@@ -134,6 +147,16 @@ export interface GameController {
   select(selection: Selection | null): void;
   /** Schickt die ausgewählten Bürger, ohne Auswahl den nächstgelegenen Bürger. */
   command(target: PointTarget): void;
+  /** Aktuelle Bauvorschau oder null. */
+  readonly placement: PlacementCheck | null;
+  startPlacement(type: BuildingId): void;
+  cancelPlacement(): void;
+  demolish(buildingId: number): CommandResult;
+  setPaused(buildingId: number, paused: boolean): CommandResult;
+  train(who: Trainee, target: ProfessionId): CommandResult;
+  cancelTraining(citizenId: number): CommandResult;
+  setConversion(percent: number): void;
+  convertNow(): CommandResult;
   /** Neue Zufallswelt. */
   newWorld(): void;
 }

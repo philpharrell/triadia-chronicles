@@ -1,11 +1,12 @@
 import { Terrain } from '../core/contracts';
 import type { BuildingId, MapData, TilePos } from '../core/contracts';
-import { tileIndex, wrap, wrapDelta } from '../core/torus';
+import { wrap } from '../core/torus';
 import { BUILDINGS } from '../data/buildings';
+import { doorOptions, footprintTiles } from './ground';
+import type { Footprint } from './ground';
 
-export interface PlannedBuilding extends TilePos {
+export interface PlannedBuilding extends Footprint {
   type: BuildingId;
-  size: number;
   door: TilePos;
 }
 
@@ -16,53 +17,32 @@ interface Placement {
   distance: number;
 }
 
-/** Wohnviertel auf einer Seite, Versorgung gegenüber, der Turm am Rand. */
-const VILLAGE: readonly Placement[] = [
-  { type: 'smallHouse', angle: 0, distance: 5.5 },
-  { type: 'smallHouse', angle: 0.8, distance: 6 },
-  { type: 'smallHouse', angle: 1.6, distance: 5.5 },
-  { type: 'school', angle: 2.6, distance: 5.2 },
-  { type: 'warehouse', angle: 3.5, distance: 5.2 },
-  { type: 'plantation', angle: 4.4, distance: 7 },
-  { type: 'watchtower', angle: 5.35, distance: 7.5 },
+/** Zwei Gebäude an verschiedenen Seiten des Rathauses, der übrige Platz bleibt frei. */
+const START_VILLAGE: readonly Placement[] = [
+  { type: 'smallHouse', angle: 0, distance: 5 },
+  { type: 'school', angle: 2.2, distance: 5.2 },
 ];
 
-/** Geprüfte feste Anordnung relativ zur Mitte, reicht samt Rand höchstens COMPACT_RADIUS weit. */
+/** Feste Anordnung relativ zur Mitte, reicht samt Rand höchstens COMPACT_RADIUS weit. */
 const COMPACT_VILLAGE: readonly { type: BuildingId; x: number; y: number }[] = [
   { type: 'townHall', x: -1, y: -1 },
-  { type: 'school', x: 4, y: -2 },
-  { type: 'warehouse', x: 3, y: 3 },
-  { type: 'plantation', x: -6, y: 3 },
   { type: 'smallHouse', x: -5, y: -2 },
-  { type: 'smallHouse', x: -2, y: -6 },
-  { type: 'smallHouse', x: 2, y: -6 },
-  { type: 'watchtower', x: 0, y: 5 },
+  { type: 'school', x: 4, y: -2 },
 ];
 export const COMPACT_RADIUS = 8;
 
 const SEARCH_RADIUS = 10;
 const MAX_TARGET_MISS = 4.5;
 
-/** Alle Kacheln der Grundfläche samt `margin` Kacheln Rand, als Kachelindizes. */
-export function footprintTiles(map: MapData, x: number, y: number, size: number, margin: number): number[] {
-  const tiles: number[] = [];
-  for (let dy = -margin; dy < size + margin; dy++) {
-    for (let dx = -margin; dx < size + margin; dx++) tiles.push(tileIndex(map, x + dx, y + dy));
-  }
-  return tiles;
-}
-
 /** Sammelt Gebäude und hält deren Grundflächen samt einer Kachel Rand frei. */
 class VillagePlan {
   readonly buildings: PlannedBuilding[] = [];
   private readonly reserved = new Set<number>();
-  private readonly doors = new Set<number>();
+  private readonly middle: TilePos;
 
-  constructor(
-    private readonly map: MapData,
-    private readonly center: TilePos,
-    private readonly rng: () => number,
-  ) {}
+  constructor(private readonly map: MapData, center: TilePos) {
+    this.middle = { x: center.x + 0.5, y: center.y + 0.5 };
+  }
 
   fits(x: number, y: number, size: number): boolean {
     const { map, reserved } = this;
@@ -73,26 +53,12 @@ class VillagePlan {
     );
   }
 
-  add(type: BuildingId, x: number, y: number): void {
+  add(type: BuildingId, rawX: number, rawY: number): void {
     const { size } = BUILDINGS[type];
-    const { width, height } = this.map;
-    for (const tile of footprintTiles(this.map, x, y, size, 1)) this.reserved.add(tile);
-    const door = this.chooseDoor(x, y, size);
-    this.doors.add(tileIndex(this.map, door.x, door.y));
-    this.buildings.push({ type, x: wrap(x, width), y: wrap(y, height), size, door });
-  }
-
-  /** Türen liegen immer zur Kamera (größeres x oder y), möglichst zur Dorfmitte. */
-  private chooseDoor(x: number, y: number, size: number): TilePos {
-    const { width, height } = this.map;
-    const middle = Math.floor(size / 2);
-    const right = { x: wrap(x + size, width), y: wrap(y + middle, height) };
-    const bottom = { x: wrap(x + middle, width), y: wrap(y + size, height) };
-    const towardX = wrapDelta(x + size / 2, this.center.x + 0.5, width);
-    const towardY = wrapDelta(y + size / 2, this.center.y + 0.5, height);
-    const preferRight = towardX === towardY ? this.rng() < 0.5 : towardX > towardY;
-    const [first, second] = preferRight ? [right, bottom] : [bottom, right];
-    return this.doors.has(tileIndex(this.map, first.x, first.y)) ? second : first;
+    const place = { x: wrap(rawX, this.map.width), y: wrap(rawY, this.map.height), size };
+    for (const tile of footprintTiles(this.map, place.x, place.y, size, 1)) this.reserved.add(tile);
+    const [door] = doorOptions(this.map, place, this.middle);
+    this.buildings.push({ type, ...place, door });
   }
 
   /** Strafe für Sand und Fels sowie für Reihen, damit das Dorf gewachsen wirkt. */
@@ -109,14 +75,14 @@ class VillagePlan {
   }
 }
 
-/** Lockeres Dorf um `center`, oder null, wenn der Platz nicht reicht. */
+/** Lockeres Startdorf um `center`, oder null, wenn der Platz nicht reicht. Das Rathaus steht immer an erster Stelle. */
 export function planVillage(map: MapData, center: TilePos, rng: () => number): PlannedBuilding[] | null {
-  const plan = new VillagePlan(map, center, rng);
+  const plan = new VillagePlan(map, center);
   if (!plan.fits(center.x - 1, center.y - 1, BUILDINGS.townHall.size)) return null;
   plan.add('townHall', center.x - 1, center.y - 1);
 
   const turn = rng() * Math.PI * 2;
-  for (const { type, angle, distance } of VILLAGE) {
+  for (const { type, angle, distance } of START_VILLAGE) {
     const { size } = BUILDINGS[type];
     const direction = turn + angle + (rng() - 0.5) * 0.4;
     const reach = distance + (rng() - 0.5) * 1.6;
@@ -145,45 +111,8 @@ export function planVillage(map: MapData, center: TilePos, rng: () => number): P
 }
 
 /** Feste Notlösung. Setzt voraus, dass das Umfeld im COMPACT_RADIUS begehbar ist. */
-export function planCompactVillage(map: MapData, center: TilePos, rng: () => number): PlannedBuilding[] {
-  const plan = new VillagePlan(map, center, rng);
+export function planCompactVillage(map: MapData, center: TilePos): PlannedBuilding[] {
+  const plan = new VillagePlan(map, center);
   for (const { type, x, y } of COMPACT_VILLAGE) plan.add(type, center.x + x, center.y + y);
   return plan.buildings;
-}
-
-/**
- * Flutet zu Fuß ab der ersten Tür: 8 Richtungen, ohne Ecken zu schneiden, nur Wasser und Gebäude sperren.
- * Liefert die Zahl erreichbarer Kacheln oder 0, wenn eine Tür fehlt.
- */
-export function walkableAreaFromDoors(map: MapData, buildings: readonly PlannedBuilding[]): number {
-  const blocked = new Uint8Array(map.width * map.height);
-  for (let i = 0; i < blocked.length; i++) {
-    if (map.terrain[i] === Terrain.Water || map.buildingAt[i] !== -1) blocked[i] = 1;
-  }
-  for (const b of buildings) {
-    for (const tile of footprintTiles(map, b.x, b.y, b.size, 0)) blocked[tile] = 1;
-  }
-  const start = buildings[0]?.door;
-  if (!start || blocked[tileIndex(map, start.x, start.y)] === 1) return 0;
-  const seen = new Uint8Array(blocked.length);
-  const queue = [tileIndex(map, start.x, start.y)];
-  seen[tileIndex(map, start.x, start.y)] = 1;
-  for (let head = 0; head < queue.length; head++) {
-    const tile = queue[head] ?? 0;
-    const x = tile % map.width;
-    const y = Math.floor(tile / map.width);
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        const next = tileIndex(map, x + dx, y + dy);
-        if (seen[next] === 1 || blocked[next] === 1) continue;
-        const cutsCorner =
-          dx !== 0 && dy !== 0 &&
-          (blocked[tileIndex(map, x + dx, y)] === 1 || blocked[tileIndex(map, x, y + dy)] === 1);
-        if (cutsCorner) continue;
-        seen[next] = 1;
-        queue.push(next);
-      }
-    }
-  }
-  return buildings.every((b) => seen[tileIndex(map, b.door.x, b.door.y)] === 1) ? queue.length : 0;
 }

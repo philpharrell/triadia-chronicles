@@ -1,8 +1,12 @@
 import type { GameController, PointerInfo } from '../core/contracts';
+import { nearestCitizen, targetPosition } from '../core/selection';
 import { torusDistance } from '../core/torus';
+import { isPausable } from './buildingContent';
 import { el, type HudPart } from './dom';
-import { describeCommand, describeHover } from './hoverContent';
+import type { Feedback } from './Feedback';
+import { describeCommand, describeHover, isTaught } from './hoverContent';
 import { icon, type IconName } from './icons';
+import { REFUSALS } from './messages';
 import { placeAtPointer } from './placement';
 
 /** Ab dieser Kamerabewegung in Kacheln passt das Menü nicht mehr zu seinem Ort. */
@@ -11,13 +15,15 @@ const ZOOM_TOLERANCE = 0.02;
 
 interface Entry { icon: IconName; label: string; run(): void }
 
+export interface ContextMenuHooks { onOpen(): void; openBuildMenu(): void }
+
 export interface ContextMenu extends HudPart {
   readonly isOpen: boolean;
   /** True, wenn ein Menü offen war. */
   close(): boolean;
 }
 
-export function createContextMenu(game: GameController, onOpen: () => void): ContextMenu {
+export function createContextMenu(game: GameController, feedback: Feedback, hooks: ContextMenuHooks): ContextMenu {
   const element = el('div', 'hud-card hud-menu');
   element.setAttribute('role', 'menu');
   element.hidden = true;
@@ -35,23 +41,44 @@ export function createContextMenu(game: GameController, onOpen: () => void): Con
     return true;
   };
 
-  const entriesFor = ({ target, at }: PointerInfo): Entry[] => {
+  /** Der nächste Bürger und was er dort täte, null wenn ein Befehl nichts bewirkt. */
+  const sendNearest = (target: PointerInfo['target']): string | null => {
+    const { state } = game;
+    const at = target.kind === 'citizen' ? null : targetPosition(state, target);
+    const nearest = at && nearestCitizen(state, at);
+    const citizen = state.citizens.find(({ id }) => id === nearest);
+    const effect = citizen && !isTaught(state, citizen.id) && describeCommand(state, target, [citizen.profession]);
+    if (!effect) return null;
+    return effect === 'hierher gehen' ? 'Nächsten Bürger hierher schicken' : `Nächsten Bürger schicken: ${effect}`;
+  };
+
+  const entriesFor = ({ target, at, x, y }: PointerInfo): Entry[] => {
+    const isBuilding = target.kind === 'building';
     const entries: Entry[] = [
-      { icon: 'tile', label: 'Auswählen', run: () => game.select(target) },
-      { icon: 'target', label: 'Kamera hier zentrieren', run: () => game.camera.focus(at) },
+      { icon: target.kind, label: isBuilding ? 'Gebäudemenü öffnen' : 'Auswählen', run: () => game.select(target) },
     ];
-    // Der nächste Bürger zu einem Bürger wäre er selbst.
-    const effect = target.kind === 'citizen' ? null : describeCommand(game.state, target);
-    if (effect && game.state.citizens.length > 0) {
-      const label = effect === 'hierher gehen' ? 'Nächsten Bürger hierher schicken' : `Nächsten Bürger schicken: ${effect}`;
-      entries.push({ icon: 'citizen', label, run: () => game.command(target) });
+    const building = isBuilding ? game.state.settlement.buildings.find(({ id }) => id === target.id) : undefined;
+    if (building && isPausable(building)) {
+      const { id, paused } = building;
+      entries.push({
+        icon: paused ? 'play' : 'pause',
+        label: paused ? 'Fortsetzen' : 'Pausieren',
+        run() {
+          const result = game.setPaused(id, !paused);
+          if (!result.ok) feedback.atPointer({ x, y }, REFUSALS[result.reason]);
+        },
+      });
     }
+    if (target.kind === 'tile') entries.push({ icon: 'hammer', label: 'Baumenü öffnen', run: hooks.openBuildMenu });
+    entries.push({ icon: 'target', label: 'Kamera hier zentrieren', run: () => game.camera.focus(at) });
+    const send = sendNearest(target);
+    if (send) entries.push({ icon: 'citizen', label: send, run: () => game.command(target) });
     return entries;
   };
 
   const open = (info: PointerInfo): void => {
     close();
-    onOpen();
+    hooks.onOpen();
     const heading = describeHover(game.state, null, info.target)?.title ?? 'Hier';
     element.setAttribute('aria-label', heading);
     const caption = el('div', 'hud-menu-title', heading);
@@ -111,6 +138,7 @@ export function createContextMenu(game: GameController, onOpen: () => void): Con
     game.on('contextRequested', ({ info }) => open(info)),
     game.on('stateReplaced', close),
     game.on('selectionChanged', close),
+    game.on('placementChanged', close),
   ];
 
   return {

@@ -2,14 +2,16 @@ import type { CitizenState, PointTarget, Selection } from '../../core/contracts'
 import { selectedCitizens } from '../../core/selection';
 import { SpritePool } from '../SpritePool';
 import { forEachImage } from '../view';
-import { buildingKey } from './BuildingLayer';
+import { outlineKey } from './buildingArt';
 import { nodeKey } from './NatureLayer';
 import type { Frame, Layers } from './scene';
 import { entityAt } from './scene';
+import { rubbleKey } from './RubbleLayer';
+import { statusOf } from './StatusLayer';
 
 interface Marked { x: number; y: number; marker: 'ring' | 'footRing' | 'diamond'; size: number; top: number }
 
-const CITIZEN_TOP = 33;
+const CITIZEN_TOP = 38;
 
 /** Pulsierende Markierung am Boden, ein Pfeil über einer Einzelauswahl und die Ziele laufender Befehle. */
 export class SelectionLayer {
@@ -39,7 +41,7 @@ export class SelectionLayer {
 
   private citizens(frame: Frame, ids: readonly number[]): void {
     for (const citizen of frame.state.citizens) {
-      if (!ids.includes(citizen.id)) continue;
+      if (!ids.includes(citizen.id) || citizen.inside !== null) continue;
       this.goal(frame, citizen);
       const { x, y } = entityAt(frame.state, citizen, frame.alpha, this.spot);
       this.draw(frame, { x, y, marker: 'footRing', size: 1, top: ids.length === 1 ? CITIZEN_TOP : 0 });
@@ -73,14 +75,20 @@ export class SelectionLayer {
         const node = state.map.nodes.get(target.id);
         if (!node) return null;
         const art = store.get(nodeKey(node.kind, node.variant));
-        return { x: node.x, y: node.y, marker: 'ring', size: node.scale * 0.95, top: art ? art.height * art.anchorY * node.scale : 60 };
+        return { x: node.x, y: node.y, marker: 'ring', size: node.scale * 0.95, top: art ? art.top * node.scale : 60 };
       }
       case 'building': {
         const building = state.settlement.buildings.find(({ id }) => id === target.id);
         if (!building) return null;
-        const art = store.get(buildingKey(building));
+        const art = store.get(outlineKey(building));
+        // Über Gebäuden mit Hinweisschild wäre der Pfeil im Weg, die Raute genügt.
+        const top = statusOf(building) ? 0 : art?.top ?? 110;
         const half = building.size / 2;
-        return { x: building.x + half, y: building.y + half, marker: 'diamond', size: building.size, top: art ? art.height * art.anchorY : 110 };
+        return { x: building.x + half, y: building.y + half, marker: 'diamond', size: building.size, top };
+      }
+      case 'rubble': {
+        const heap = state.rubble.find(({ id }) => id === target.id);
+        return heap ? { x: heap.x + 0.5, y: heap.y + 0.5, marker: 'diamond', size: 1, top: store.get(rubbleKey(heap))?.top ?? 20 } : null;
       }
       case 'animal': {
         const animal = state.animals.find(({ id }) => id === target.id);

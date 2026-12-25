@@ -1,12 +1,13 @@
 import type { GameController } from '../core/contracts';
-import { el, iconButton, setAttr, setLabel, setPressed } from './dom';
+import { confirmTwice } from './confirm';
+import { el, iconButton, setAttr, setLabel, setPressed, textButton } from './dom';
+import type { Feedback } from './Feedback';
 import type { HudAction } from './hotkeys';
-import type { NoticeTicker } from './NoticeTicker';
+import type { IconName } from './icons';
 
-/** Klappbare Bereiche. Auf dem Desktop sind Karte und Baustil immer offen. */
-export type PanelId = 'map' | 'nation' | 'help';
+/** Klappbare Bereiche. Die Karte ist nur im kompakten Layout klappbar. */
+export type PanelId = 'build' | 'map' | 'nation' | 'log' | 'help';
 
-const CONFIRM_SECONDS = 4;
 const ZOOM_STEP = 1.3;
 
 export interface Toolbar {
@@ -18,7 +19,7 @@ export interface Toolbar {
 }
 
 export function createToolbar(
-  game: GameController, ticker: NoticeTicker, togglePanel: (panel: PanelId) => void,
+  game: GameController, feedback: Feedback, togglePanel: (panel: PanelId) => void,
 ): Toolbar {
   const dock = el('div', 'hud-card hud-dock');
   dock.setAttribute('role', 'toolbar');
@@ -27,43 +28,37 @@ export function createToolbar(
   zoom.setAttribute('role', 'group');
   zoom.setAttribute('aria-label', 'Zoom');
 
-  const panelButton = (id: PanelId, name: 'map' | 'banner' | 'help', label: string, action?: HudAction): HTMLButtonElement => {
-    const button = iconButton(name, label, () => togglePanel(id), action);
+  const controls = (button: HTMLButtonElement, id: PanelId): HTMLButtonElement => {
     button.setAttribute('aria-controls', `hud-panel-${id}`);
     button.setAttribute('aria-expanded', 'false');
     return button;
   };
-  const panels = {
+  const panelButton = (id: PanelId, name: IconName, label: string, action?: HudAction): HTMLButtonElement =>
+    controls(iconButton(name, label, () => togglePanel(id), action), id);
+
+  const build = controls(textButton('hammer', 'Bauen', 'hud-build-button', () => togglePanel('build')), 'build');
+  setLabel(build, 'Baumenü', 'build');
+  const panels: Record<PanelId, HTMLButtonElement> = {
+    build,
     map: panelButton('map', 'map', 'Übersichtskarte'),
-    nation: panelButton('nation', 'banner', 'Baustil wählen'),
+    nation: panelButton('nation', 'banner', 'Völker ansehen', 'nation'),
+    log: panelButton('log', 'log', 'Chronik'),
     help: panelButton('help', 'help', 'Steuerung', 'help'),
   };
-
-  // Nur im kompakten Layout nötig, auf dem Desktop sind Karte und Baustil immer sichtbar.
-  for (const button of [panels.map, panels.nation]) button.classList.add('hud-compact-only');
+  // Auf dem Desktop ist die Karte immer sichtbar.
+  panels.map.classList.add('hud-compact-only');
 
   const fog = iconButton('fog', 'Nebel des Krieges', () => game.setFogEnabled(!game.state.fog.enabled), 'fog');
   setPressed(fog, game.state.fog.enabled);
   const home = iconButton('home', 'Zum Dorf', () => game.camera.focus(game.state.settlement.center), 'village');
-
-  let confirmLeft = 0;
-  const armWorld = (seconds: number): void => {
-    confirmLeft = seconds;
-    const armed = seconds > 0;
-    world.classList.toggle('is-armed', armed);
+  const world = iconButton('world', 'Neue Welt', () => undefined);
+  const renewal = confirmTwice(world, (armed) => {
     setLabel(world, armed ? 'Neue Welt: zum Bestätigen noch einmal drücken' : 'Neue Welt');
-  };
-  const world = iconButton('world', 'Neue Welt', () => {
-    if (confirmLeft > 0) {
-      armWorld(0);
-      game.newWorld();
-      return;
-    }
-    armWorld(CONFIRM_SECONDS);
-    ticker.push({ text: 'Noch einmal drücken: Die neue Welt ersetzt diese hier.', at: null, tone: 'warn' });
-  });
+    if (armed) feedback.atControl(world, 'Noch einmal drücken: Die neue Welt ersetzt diese hier.');
+    else feedback.hide();
+  }, () => game.newWorld());
 
-  dock.append(panels.map, panels.nation, home, fog, world, panels.help);
+  dock.append(panels.map, build, home, fog, panels.log, world, panels.nation, panels.help);
   zoom.append(
     iconButton('plus', 'Vergrößern', () => game.camera.zoomBy(ZOOM_STEP)),
     iconButton('minus', 'Verkleinern', () => game.camera.zoomBy(1 / ZOOM_STEP)),
@@ -77,14 +72,9 @@ export function createToolbar(
     dock,
     zoom,
     showPanel(open) {
-      for (const id of ['map', 'nation', 'help'] as const) setAttr(panels[id], 'aria-expanded', String(id === open));
+      for (const id of Object.keys(panels) as PanelId[]) setAttr(panels[id], 'aria-expanded', String(id === open));
     },
-    update(dt) {
-      if (confirmLeft <= 0) return;
-      const left = confirmLeft - dt;
-      if (left <= 0) armWorld(0);
-      else confirmLeft = left;
-    },
+    update: (dt) => renewal.update(dt),
     destroy: () => offs.forEach((off) => off()),
   };
 }

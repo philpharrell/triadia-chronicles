@@ -72,12 +72,12 @@ export function createTooltips(root: HTMLElement, game: GameController, isBlocke
       if (!text) return false;
       next = { ...text, key: null };
     } else {
-      const { tip = '', tipAction, tipNote } = source.node.dataset;
+      const { tip = '', tipFacts = '', tipHint = '', tipAction, tipNote } = source.node.dataset;
       if (!tip || !source.node.isConnected) return false;
       const note = tipNote as HudAction | undefined;
       next = {
-        title: tip, facts: [], key: (tipAction as HudAction | undefined) ?? null,
-        action: note ? `${keyCaps(note, isMac()).join(' ')}: ${HOTKEYS[note].label}` : null,
+        title: tip, facts: tipFacts.split('\n').filter(Boolean), key: (tipAction as HudAction | undefined) ?? null,
+        action: note ? `${keyCaps(note, isMac()).join(' ')}: ${HOTKEYS[note].label}` : tipHint || null,
       };
     }
     const signature = JSON.stringify(next);
@@ -164,7 +164,8 @@ export function createTooltips(root: HTMLElement, game: GameController, isBlocke
 
   const offs = [
     game.on('hoverChanged', ({ info }) => {
-      if (!info || isBlocked()) {
+      // Im Baumodus erklärt die Hinweiszeile den Platz, ein Tooltip würde die Vorschau verdecken.
+      if (!info || game.placement || isBlocked()) {
         if (shown?.kind !== 'control' && pending?.kind !== 'control') hide();
         return;
       }

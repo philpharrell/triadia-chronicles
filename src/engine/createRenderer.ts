@@ -1,23 +1,24 @@
 import { Application } from 'pixi.js';
-import type { GameRenderer, PointerInfo, PointTarget, RendererOptions, Selection, SimState, TilePos } from '../core/contracts';
+import type { GameRenderer, PlacementCheck, PointerInfo, PointTarget, RendererOptions, Selection, SimState, TilePos } from '../core/contracts';
 import { worldToTile } from '../core/iso';
 import { wrap } from '../core/torus';
-import { NODE_VARIANTS } from '../assets/nature/nodes';
-import { DECOR_KINDS } from '../assets/nature/decor';
-import type { SpriteKey } from '../assets/spriteRegistry';
 import { Camera } from './Camera';
+import { essentialSprites } from './essentials';
 import type { GroundTextures } from './ground/GroundMesh';
 import { GroundMesh, loadGroundTextures } from './ground/GroundMesh';
 import { HoverTracker } from './HoverTracker';
 import { InputController } from './input/InputController';
 import type { ScreenPoint } from './input/screen';
-import { BuildingLayer, buildingKey } from './layers/BuildingLayer';
+import { BuildingLayer } from './layers/BuildingLayer';
 import { CommandLayer } from './layers/CommandLayer';
-import { citizenKey, CreatureLayer } from './layers/CreatureLayer';
-import { NatureLayer, nodeKey } from './layers/NatureLayer';
+import { CreatureLayer } from './layers/CreatureLayer';
+import { NatureLayer } from './layers/NatureLayer';
+import { PlacementLayer } from './layers/PlacementLayer';
+import { RubbleLayer } from './layers/RubbleLayer';
 import type { Frame, Layers } from './layers/scene';
 import { createLayers } from './layers/scene';
 import { SelectionLayer } from './layers/SelectionLayer';
+import { StatusLayer } from './layers/StatusLayer';
 import { citizensIn, pick } from './pick';
 import { TextureStore } from './TextureStore';
 import type { View } from './view';
@@ -29,24 +30,15 @@ const SLOW_FRAMES_ALLOWED = 150;
 const TOUCH_PAD = 11;
 const MOUSE_PAD = 3;
 
-function essentialSprites(state: SimState): Set<SpriteKey> {
-  const keys = new Set<SpriteKey>();
-  for (const kind of ['broadleaf', 'conifer', 'birch', 'rock', 'berries'] as const) {
-    for (let i = 0; i < NODE_VARIANTS; i += 1) keys.add(nodeKey(kind, i / NODE_VARIANTS));
-  }
-  for (const kind of DECOR_KINDS) keys.add(`decor/${kind}`);
-  for (const kind of ['deer', 'boar', 'rabbit'] as const) keys.add(`animal/${kind}`);
-  for (const building of state.settlement.buildings) keys.add(buildingKey(building));
-  for (const citizen of state.citizens) keys.add(citizenKey(citizen));
-  return keys;
-}
-
 class WorldRenderer implements GameRenderer {
   readonly camera: Camera;
   private readonly layers: Layers;
   private readonly nature: NatureLayer;
   private readonly buildings: BuildingLayer;
+  private readonly rubble: RubbleLayer;
   private readonly creatures: CreatureLayer;
+  private readonly status: StatusLayer;
+  private readonly plan: PlacementLayer;
   private readonly marker: SelectionLayer;
   private readonly commands: CommandLayer;
   private readonly hover = new HoverTracker();
@@ -73,7 +65,10 @@ class WorldRenderer implements GameRenderer {
     app.stage.addChild(this.ground.mesh, this.layers.world);
     this.nature = new NatureLayer(this.layers);
     this.buildings = new BuildingLayer(this.layers);
+    this.rubble = new RubbleLayer(this.layers);
     this.creatures = new CreatureLayer(this.layers);
+    this.status = new StatusLayer(this.layers);
+    this.plan = new PlacementLayer(this.layers);
     this.marker = new SelectionLayer(this.layers);
     this.commands = new CommandLayer(this.layers);
     this.frame = { state, store, fog: this.ground.fog, view: this.view, alpha: 0, dt: 0, time: 0, fogChanged: true, hover: null };
@@ -81,7 +76,7 @@ class WorldRenderer implements GameRenderer {
       onClick: (at, additive, repeated) => this.click(at, additive, repeated),
       onBox: (from, to, additive) => options.onBoxSelect(this.citizensBetween(from, to), additive),
       onContext: (at) => options.onContext(this.look(at)),
-      onTap: (at) => options.onSelect(this.targetAt(at, TOUCH_PAD), false),
+      onTap: (at) => options.onSelect(this.look(at, true), false),
     });
     this.observer = new ResizeObserver(() => { this.sized = false; });
     this.observer.observe(host);
@@ -98,6 +93,7 @@ class WorldRenderer implements GameRenderer {
     this.creatures.reset();
     this.nature.invalidate();
     this.marker.selection = null;
+    this.setPlacement(null);
     this.commands.reset();
     this.hover.reset();
     this.lastCitizen = null;
@@ -112,6 +108,11 @@ class WorldRenderer implements GameRenderer {
     this.commands.show(at, accepted);
   }
 
+  setPlacement(check: PlacementCheck | null): void {
+    this.plan.check = check;
+    this.input.setPlacing(check !== null);
+  }
+
   render(alpha: number, dt: number): void {
     this.watchSpeed(dt);
     this.fitToHost();
@@ -122,15 +123,18 @@ class WorldRenderer implements GameRenderer {
     frame.dt = dt;
     frame.time += dt;
     const { width, height } = app.screen;
-    frame.fogChanged = this.ground.update(view, width, height, frame.time, dt);
+    frame.fogChanged = this.ground.update(view, width, height, frame.time, dt, this.plan.check !== null);
     this.layers.world.scale.set(view.zoom);
     this.layers.world.position.set(-view.left * view.zoom, -view.top * view.zoom);
     this.trackPointer();
     this.nature.update(frame);
+    this.rubble.update(frame);
     this.buildings.update(frame);
     this.creatures.update(frame);
     this.marker.update(frame);
     this.commands.update(frame);
+    this.status.update(frame);
+    this.plan.update(frame);
     this.store.pump();
     app.render();
   }
@@ -144,36 +148,40 @@ class WorldRenderer implements GameRenderer {
     this.app.destroy({ removeView: true }, { children: true });
   }
 
-  private targetAt({ x, y }: ScreenPoint, pad = MOUSE_PAD): PointTarget {
+  private targetAt({ x, y }: ScreenPoint, pad: number): PointTarget {
     return pick(this.frame, this.camera.toWorld(x, y), pad / this.camera.zoom);
   }
 
-  private look(point: ScreenPoint): PointerInfo {
+  private look(point: ScreenPoint, touch = false): PointerInfo {
     const { map } = this.frame.state;
     const world = this.camera.toWorld(point.x, point.y);
     const tile = worldToTile(world.x, world.y);
     const at = { x: wrap(tile.x, map.width), y: wrap(tile.y, map.height) };
-    return { target: this.targetAt(point), at, x: point.windowX, y: point.windowY };
+    return { target: this.targetAt(point, touch ? TOUCH_PAD : MOUSE_PAD), at, x: point.windowX, y: point.windowY, touch };
   }
 
   /** Einmal je Bild, damit auch eine bewegte Welt unter ruhendem Zeiger stimmt. */
   private trackPointer(): void {
-    this.hover.update(this.input.hover, (at) => this.look(at), this.options.onHover);
-    const { target } = this.hover;
+    const planning = this.plan.check !== null;
+    this.hover.update(this.input.hover, planning, (at) => this.look(at), this.options.onHover);
+    // Beim Bauen lenkt keine Hervorhebung von der Vorschau ab.
+    const target = this.plan.check ? null : this.hover.target;
     this.frame.hover = target;
-    const cursor = this.input.panning ? 'grabbing' : target && target.kind !== 'tile' ? 'pointer' : 'default';
+    const resting = planning ? 'crosshair' : target && target.kind !== 'tile' ? 'pointer' : 'default';
+    const cursor = this.input.panning ? 'grabbing' : resting;
     const { style } = this.app.canvas;
     if (style.cursor !== cursor) style.cursor = cursor;
   }
 
   private click(at: ScreenPoint, additive: boolean, repeated: boolean): void {
-    const target = this.targetAt(at);
+    const info = this.look(at);
+    const { target } = info;
     const first = repeated ? this.lastCitizen : null;
     this.lastCitizen = target.kind === 'citizen' ? target.id : null;
     // Der zweite Klick muss denselben Bürger treffen oder die Stelle, die er gerade verlassen hat.
     const twice = first !== null && (target.kind !== 'citizen' || target.id === first);
     if (twice) this.options.onSelectAlike(this.citizensLike(first));
-    else this.options.onSelect(target, additive);
+    else this.options.onSelect(info, additive);
   }
 
   /** Alle Bürger gleichen Berufs auf dem Bildschirm. */

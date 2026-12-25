@@ -4,10 +4,10 @@ import { createRng } from '../core/random';
 import { targetPosition } from '../core/selection';
 import { torusDistance, wrapDelta } from '../core/torus';
 import { Simulation } from '../sim/Simulation';
-import { indexOf, isWalkable, reachableFrom, snapshot, STEP } from './helpers';
+import {
+  appoint, asTile, indexOf, isWalkable, must, placeFinished, placeSite, reachableFrom, run, runUntil, snapshotOf, STEP,
+} from './economyHelpers';
 
-/** Schnellster Schritt auf festem Pfad plus Rundung. */
-const MAX_STEP = 1.5 * 1.5 * STEP + 1e-6;
 /** Seitlicher Versatz zur Kachelmitte, schräg gemessen. */
 const LANE = 0.3;
 const HOLD_SECONDS = 20;
@@ -18,35 +18,10 @@ function start(seed: number, seconds = 10): Simulation {
   return sim;
 }
 
-/** Prüft in jedem Schritt: niemand im Wasser, niemand springt. */
-function run(sim: Simulation, seconds: number, done: () => boolean = () => false): number {
-  const { map, citizens } = sim.state;
-  const steps = Math.round(seconds / STEP);
-  for (let i = 1; i <= steps; i += 1) {
-    const before = citizens.map(({ x, y }) => ({ x, y }));
-    sim.step(STEP);
-    citizens.forEach((citizen, index) => {
-      const from = before[index] ?? citizen;
-      if (torusDistance(map, from, citizen) > MAX_STEP) throw new Error(`${citizen.name} springt.`);
-      if (map.terrain[indexOf(map, citizen.x, citizen.y)] === Terrain.Water) throw new Error(`${citizen.name} steht im Wasser.`);
-    });
-    if (done()) return i * STEP;
-  }
-  return seconds;
-}
-
-function must<T>(value: T | null | undefined, what: string): T {
-  if (value === null || value === undefined) throw new Error(`${what} fehlt.`);
-  return value;
-}
-
 const citizenAt = (sim: Simulation, index = 0): CitizenState => must(sim.state.citizens[index], 'Bürger');
 const allIds = (sim: Simulation): number[] => sim.state.citizens.map((citizen) => citizen.id);
 const idle = (sim: Simulation) => (): boolean => sim.state.citizens.every((citizen) => citizen.order === null);
 const tileOf = (map: MapData, pos: TilePos): number => indexOf(map, pos.x, pos.y);
-const asTile = (map: MapData, index: number): PointTarget & TilePos => (
-  { kind: 'tile', x: index % map.width, y: Math.floor(index / map.width) }
-);
 
 /** Freie, erreichbare Bodenkachel im gewünschten Abstand vom Dorf. */
 function openTile(sim: Simulation, min: number, max: number): PointTarget & TilePos {
@@ -84,16 +59,18 @@ describe('Laufbefehl: Ankunft', () => {
     const { map, settlement, animals } = sim.state;
     const targets: PointTarget[] = [
       openTile(sim, 9, 14),
-      { kind: 'building', id: must(settlement.buildings[3], 'Gebäude').id },
+      { kind: 'building', id: must(settlement.buildings[2], 'Gebäude').id },
       { kind: 'animal', id: must(animals[0], 'Tier').id },
       { kind: 'citizen', id: citizenAt(sim, 5).id },
     ];
     for (const target of targets) {
       const citizen = citizenAt(sim);
       const at = { ...must(targetPosition(sim.state, target), 'Ziel') };
-      expect(sim.command([citizen.id], target), target.kind).toBe(1);
+      expect(sim.economy.command([citizen.id], target), target.kind).toBe(1);
       const order = { ...must(citizen.order, 'Laufziel') };
-      expect(tileOf(map, order), target.kind).toBe(tileOf(map, at));
+      // Die Kachel eines wartenden Bürgers ist belegt, dann geht es direkt daneben.
+      if (target.kind === 'citizen') expect(torusDistance(map, order, at)).toBeLessThan(2);
+      else expect(tileOf(map, order), target.kind).toBe(tileOf(map, at));
       run(sim, 90, () => citizen.order === null);
       expect(citizen.order).toBeNull();
       expect(torusDistance(map, citizen, order)).toBeLessThan(LANE);
@@ -101,26 +78,40 @@ describe('Laufbefehl: Ankunft', () => {
     }
   });
 
-  it.each([4, 5, 6])('Seed %i: am Rohstoff wird gearbeitet und die Ware heimgetragen', (seed) => {
+  it.each([4, 5, 6])('Seed %i: die passende Fachkraft arbeitet am Rohstoff und trägt die Ware heim', (seed) => {
     const sim = start(seed);
-    const { map } = sim.state;
-    const reachable = reachableFrom(map, must(sim.state.settlement.buildings[0], 'Gebäude').door);
-    for (const good of ['wood', 'stone', 'food'] as const) {
-      const citizen = citizenAt(sim, 1);
+    const { map, storage, settlement } = sim.state;
+    const reachable = reachableFrom(map, must(settlement.buildings[0], 'Gebäude').door);
+    const workers = { wood: citizenAt(sim, 1), stone: appoint(sim, citizenAt(sim, 2), 'stonemason') };
+    for (const good of ['wood', 'stone'] as const) {
+      const citizen = workers[good];
+      storage.stock[good] = 0;
       const node = must([...map.nodes.values()].find((n) => n.good === good && reachable.has(tileOf(map, n))), good);
       const { amount } = node;
-      expect(sim.command([citizen.id], { kind: 'node', id: node.id })).toBe(1);
-      run(sim, 90, () => citizen.order === null);
+      expect(sim.economy.command([citizen.id], { kind: 'node', id: node.id })).toBe(1);
+      runUntil(sim, 90, 'Ankunft', () => citizen.order === null);
       expect(citizen.activity).toBe('work');
-      const { x, y } = citizen;
-      expect(Math.abs(wrapDelta(Math.floor(x), Math.floor(node.x), map.width))).toBeLessThanOrEqual(1);
-      expect(Math.abs(wrapDelta(Math.floor(y), Math.floor(node.y), map.height))).toBeLessThanOrEqual(1);
-      run(sim, 8, () => citizen.moving);
-      expect(citizen.carrying).toBe(good);
-      expect(node.amount).toBe(amount);
-      run(sim, 120, () => citizen.carrying === null);
-      expect(citizen.carrying).toBeNull();
+      expect(Math.abs(wrapDelta(Math.floor(citizen.x), Math.floor(node.x), map.width))).toBeLessThanOrEqual(1);
+      expect(Math.abs(wrapDelta(Math.floor(citizen.y), Math.floor(node.y), map.height))).toBeLessThanOrEqual(1);
+      runUntil(sim, 12, 'Heimweg', () => citizen.moving);
+      expect(citizen).toMatchObject({ carrying: good, task: 'haul' });
+      expect(node.amount).toBe(amount - 2);
+      runUntil(sim, 120, 'Abgabe', () => citizen.carrying === null);
     }
+  });
+
+  it('schickt Bürger ohne passenden Beruf nur zum Rohstoff hin', () => {
+    const sim = start(4);
+    const { map } = sim.state;
+    const reachable = reachableFrom(map, must(sim.state.settlement.buildings[0], 'Gebäude').door);
+    const node = must([...map.nodes.values()].find((n) => n.good === 'wood' && reachable.has(tileOf(map, n))), 'Baum');
+    const { amount } = node;
+    const carrier = citizenAt(sim, 4);
+    expect(sim.economy.command([carrier.id], { kind: 'node', id: node.id })).toBe(1);
+    runUntil(sim, 90, 'Ankunft', () => carrier.order === null);
+    run(sim, 5);
+    expect(carrier).toMatchObject({ task: 'order', activity: 'idle', moving: false });
+    expect(node.amount).toBe(amount);
   });
 
   it('läuft auf kürzestem Weg über den Kartenrand', () => {
@@ -130,10 +121,10 @@ describe('Laufbefehl: Ankunft', () => {
     const rows = Array.from({ length: map.height }, (_, y) => y);
     const y = must(rows.find((row) => [-3, -2, -1, 0, 1, 2].every((x) => reachable.has(indexOf(map, x, row)))), 'Randzeile');
     const citizen = citizenAt(sim);
-    sim.command([citizen.id], { kind: 'tile', x: 2, y });
+    sim.economy.command([citizen.id], { kind: 'tile', x: 2, y });
     run(sim, 120, () => citizen.order === null);
     expect(Math.floor(citizen.x)).toBe(2);
-    expect(sim.command([citizen.id], { kind: 'tile', x: map.width - 3, y })).toBe(1);
+    expect(sim.economy.command([citizen.id], { kind: 'tile', x: map.width - 3, y })).toBe(1);
     const seconds = run(sim, 120, () => citizen.order === null);
     expect(Math.floor(citizen.x)).toBe(map.width - 3);
     expect(seconds).toBeLessThan(12);
@@ -145,7 +136,7 @@ describe('Laufbefehl: Gruppen', () => {
     const sim = start(seed);
     const { map, citizens } = sim.state;
     const target = openTile(sim, 8, 14);
-    expect(sim.command(allIds(sim), target)).toBe(citizens.length);
+    expect(sim.economy.command(allIds(sim), target)).toBe(citizens.length);
     const tiles = citizens.map((citizen) => tileOf(map, must(citizen.order, 'Laufziel')));
     expect(new Set(tiles).size).toBe(citizens.length);
     expect(tiles).toContain(tileOf(map, target));
@@ -162,7 +153,7 @@ describe('Laufbefehl: Gruppen', () => {
     const { map } = sim.state;
     const target = openTile(sim, 8, 14);
     const tiles = sim.state.citizens.slice(0, 3).map((citizen) => {
-      expect(sim.command([citizen.id], target)).toBe(1);
+      expect(sim.economy.command([citizen.id], target)).toBe(1);
       return tileOf(map, must(citizen.order, 'Laufziel'));
     });
     expect(new Set(tiles).size).toBe(3);
@@ -178,17 +169,17 @@ describe('Laufbefehl: unerreichbare Ziele', () => {
     const lone = must([...map.nodes.values()][0], 'Rohstoff');
     for (const island of [1, -1]) {
       flood(map, spot, 7, island);
-      const before = snapshot(sim.state);
-      expect(sim.command(allIds(sim), spot)).toBe(0);
-      expect(snapshot(sim.state)).toEqual(before);
+      const before = snapshotOf(sim.state);
+      expect(sim.economy.command(allIds(sim), spot)).toBe(0);
+      expect(snapshotOf(sim.state)).toEqual(before);
     }
-    const before = snapshot(sim.state);
-    expect(sim.command([], spot)).toBe(0);
-    expect(sim.command([-1, 99_999], { kind: 'node', id: lone.id })).toBe(0);
+    const before = snapshotOf(sim.state);
+    expect(sim.economy.command([], spot)).toBe(0);
+    expect(sim.economy.command([-1, 99_999], { kind: 'node', id: lone.id })).toBe(0);
     for (const kind of ['node', 'building', 'animal', 'citizen'] as const) {
-      expect(sim.command([citizen.id], { kind, id: -5 })).toBe(0);
+      expect(sim.economy.command([citizen.id], { kind, id: -5 })).toBe(0);
     }
-    expect(snapshot(sim.state)).toEqual(before);
+    expect(snapshotOf(sim.state)).toEqual(before);
     run(sim, 30);
   });
 
@@ -201,7 +192,7 @@ describe('Laufbefehl: unerreichbare Ziele', () => {
     const inside: PointTarget = { kind: 'tile', x: hall.x + 1, y: hall.y + 1 };
     for (const target of [spot, inside]) {
       const citizen = citizenAt(sim, 3);
-      expect(sim.command([citizen.id, citizen.id, -7], target)).toBe(1);
+      expect(sim.economy.command([citizen.id, citizen.id, -7], target)).toBe(1);
       const order = { ...must(citizen.order, 'Laufziel') };
       expect(isWalkable(map, tileOf(map, order))).toBe(true);
       expect(torusDistance(map, order, must(targetPosition(sim.state, target), 'Ziel'))).toBeLessThanOrEqual(3);
@@ -215,12 +206,12 @@ describe('Laufbefehl: unerreichbare Ziele', () => {
     const { map, citizens, settlement } = sim.state;
     const spot = openTile(sim, 9, 14);
     const castaway = citizenAt(sim, 0);
-    sim.command([castaway.id], spot);
+    sim.economy.command([castaway.id], spot);
     run(sim, 90, () => castaway.order === null);
     expect([...citizens.slice(1), ...settlement.buildings].every((e) => torusDistance(map, e, spot) > 3)).toBe(true);
     flood(map, spot, 1, 0);
     const home: PointTarget = { kind: 'building', id: must(settlement.buildings[0], 'Gebäude').id };
-    expect(sim.command(allIds(sim), home)).toBe(citizens.length - 1);
+    expect(sim.economy.command(allIds(sim), home)).toBe(citizens.length - 1);
     expect(castaway.order).toBeNull();
     expect(citizens.filter((citizen) => citizen.order !== null)).toHaveLength(citizens.length - 1);
   });
@@ -229,7 +220,7 @@ describe('Laufbefehl: unerreichbare Ziele', () => {
     const sim = start(3);
     const citizen = citizenAt(sim, 0);
     const spot = openTile(sim, 12, 16);
-    sim.command([citizen.id], spot);
+    sim.economy.command([citizen.id], spot);
     run(sim, 1);
     flood(sim.state.map, spot, 0, -1);
     run(sim, 90, () => citizen.order === null);
@@ -245,12 +236,12 @@ describe('Laufbefehl: Ablauf', () => {
     const sim = start(4);
     const { map } = sim.state;
     const citizen = citizenAt(sim, 2);
-    sim.command([citizen.id], openTile(sim, 9, 14));
+    sim.economy.command([citizen.id], openTile(sim, 9, 14));
     run(sim, 2.3);
     expect(citizen.moving).toBe(true);
     const { x, y, prevX, prevY } = citizen;
     const target: PointTarget = { kind: 'building', id: must(sim.state.settlement.buildings[2], 'Gebäude').id };
-    expect(sim.command([citizen.id], target)).toBe(1);
+    expect(sim.economy.command([citizen.id], target)).toBe(1);
     expect(citizen).toMatchObject({ x, y, prevX, prevY, moving: true, activity: 'walk' });
     const at = must(targetPosition(sim.state, target), 'Ziel');
     expect(citizen.order).toEqual(at);
@@ -262,7 +253,7 @@ describe('Laufbefehl: Ablauf', () => {
     const sim = new Simulation(4, 'khitari');
     const citizen = citizenAt(sim);
     const place = { x: citizen.x, y: citizen.y };
-    expect(sim.command([citizen.id], openTile(sim, 9, 14))).toBe(1);
+    expect(sim.economy.command([citizen.id], openTile(sim, 9, 14))).toBe(1);
     expect(citizen).toMatchObject({ ...place, moving: false });
     expect(citizen.order).not.toBeNull();
     expect(sim.state.clock.tick).toBe(0);
@@ -271,38 +262,61 @@ describe('Laufbefehl: Ablauf', () => {
     expect(torusDistance(sim.state.map, place, citizen)).toBeGreaterThan(0);
   });
 
-  it('wartet am Ziel an Ort und Stelle und kehrt dann in den Tagesablauf zurück', () => {
+  it('wartet am Ziel an Ort und Stelle und nimmt dann die normale Arbeit wieder auf', () => {
     const sim = start(5);
-    const { map } = sim.state;
-    const ids = allIds(sim).slice(0, 5);
-    const group = sim.state.citizens.slice(0, 5);
-    sim.command(ids, openTile(sim, 8, 12));
-    run(sim, 90, () => group.some((citizen) => citizen.order === null));
-    const first = must(group.find((citizen) => citizen.order === null), 'Ankunft');
-    const place = { x: first.x, y: first.y };
+    const { map, storage } = sim.state;
+    const woodcutter = citizenAt(sim, 1);
+    runUntil(sim, 90, 'leere Hände', () => woodcutter.carrying === null);
+    sim.economy.command([woodcutter.id], openTile(sim, 8, 12));
+    runUntil(sim, 90, 'Ankunft', () => woodcutter.order === null);
+    const place = { x: woodcutter.x, y: woodcutter.y };
+    storage.stock.wood = 0;
     run(sim, HOLD_SECONDS - 1);
-    expect(first).toMatchObject({ ...place, moving: false, activity: 'idle' });
-    const worked = new Set<number>();
-    const walked = new Map<number, number>();
-    run(sim, 180, () => {
-      for (const c of group) {
-        if (!c.moving && c.order === null && torusDistance(map, c, place) > 6) worked.add(c.id);
-        walked.set(c.id, (walked.get(c.id) ?? 0) + torusDistance(map, { x: c.prevX, y: c.prevY }, c));
-      }
-      return false;
-    });
-    expect(worked.size).toBe(group.length);
-    for (const distance of walked.values()) expect(distance).toBeGreaterThan(20);
+    expect(woodcutter).toMatchObject({ ...place, moving: false, activity: 'idle', task: 'order' });
+    runUntil(sim, 5, 'neue Arbeit', () => woodcutter.task === 'chop');
+    runUntil(sim, 120, 'Holz im Lager', () => storage.stock.wood > 0);
+    expect(torusDistance(map, woodcutter, place)).toBeGreaterThan(1);
+  });
+
+  it('bringt getragene Ware zuerst weg und führt den Befehl danach aus', () => {
+    const sim = start(5);
+    const { storage } = sim.state;
+    storage.stock.wood = 0;
+    const woodcutter = citizenAt(sim, 1);
+    runUntil(sim, 120, 'Holz in der Hand', () => woodcutter.carrying === 'wood' && woodcutter.task === 'haul');
+    const tree = must([...sim.state.map.nodes.values()].find((n) => n.good === 'wood'
+      && torusDistance(sim.state.map, n, woodcutter) < 12), 'Baum');
+    expect(sim.economy.command([woodcutter.id], { kind: 'node', id: tree.id })).toBe(1);
+    expect(woodcutter.carrying).toBe('wood');
+    runUntil(sim, 90, 'Abgabe', () => woodcutter.carrying === null);
+    expect(storage.stock.wood).toBeGreaterThan(0);
+    runUntil(sim, 60, 'Arbeit am Baum', () => woodcutter.order === null && woodcutter.activity === 'work');
+  });
+
+  it('setzt Baumeister auf die gewünschte Baustelle und Betreiber in ihr Gebäude', () => {
+    const sim = start(6, 1);
+    const [first, second] = [placeSite(sim, 'smallHouse'), placeSite(sim, 'smallHouse')];
+    const builder = citizenAt(sim, 0);
+    for (const site of [first, second]) sim.city.deliver(site, 'wood', 8);
+    expect(sim.economy.command([builder.id], { kind: 'building', id: second.id })).toBe(1);
+    runUntil(sim, 60, 'Bau', () => second.construction > 0.1);
+    expect(first.construction).toBe(0);
+    const towers = [placeFinished(sim, 'watchtower'), placeFinished(sim, 'watchtower')];
+    const far = must(towers[1], 'Turm');
+    const scout = appoint(sim, citizenAt(sim, 3), 'scout');
+    expect(sim.economy.command([scout.id], { kind: 'building', id: far.id })).toBe(1);
+    runUntil(sim, 60, 'Turm besetzt', () => far.operatorPresent);
+    expect(scout).toMatchObject({ inside: far.id, task: 'operate', order: null });
   });
 
   it('ist bei gleichem Schritt und gleicher Eingabe wiederholbar', () => {
     const play = (): unknown => {
       const sim = start(6);
-      sim.command(allIds(sim).slice(0, 9), openTile(sim, 8, 14));
+      sim.economy.command(allIds(sim).slice(0, 9), openTile(sim, 8, 14));
       run(sim, 3);
-      sim.command(allIds(sim).slice(4), { kind: 'building', id: must(sim.state.settlement.buildings[1], 'Gebäude').id });
+      sim.economy.command(allIds(sim).slice(4), { kind: 'building', id: must(sim.state.settlement.buildings[1], 'Gebäude').id });
       run(sim, 45);
-      return snapshot(sim.state);
+      return snapshotOf(sim.state);
     };
     expect(play()).toEqual(play());
   });
@@ -323,7 +337,7 @@ describe('Laufbefehl: Ablauf', () => {
         () => ({ kind: 'animal', id: pick(animals).id }),
         () => ({ kind: 'citizen', id: pick(citizens).id }),
       ])();
-      const accepted = sim.command(ids, target);
+      const accepted = sim.economy.command(ids, target);
       const sent = citizens.filter((citizen) => citizen.order !== null && citizen.order !== old.get(citizen.id));
       expect(sent).toHaveLength(accepted);
       const tiles = sent.map((citizen) => tileOf(map, must(citizen.order, 'Laufziel')));

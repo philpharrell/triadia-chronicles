@@ -25,3 +25,12 @@ export function placeAtControl(box: Box, size: Size, view: Size, gap: number): S
     y: clamp(upper ? box.bottom + gap : box.top - gap - size.height, size.height, view.height),
   };
 }
+
+/** Mittig über einer Stelle, nur ohne Platz darüber darunter. So bleibt der Tooltip am Zeiger lesbar. */
+export function placeAbove(box: Box, size: Size, view: Size, gap: number): Spot {
+  const above = box.top - gap - size.height;
+  return {
+    x: clamp((box.left + box.right - size.width) / 2, size.width, view.width),
+    y: clamp(above >= EDGE ? above : box.bottom + gap, size.height, view.height),
+  };
+}

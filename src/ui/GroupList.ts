@@ -1,7 +1,7 @@
 import type { CitizenState, GameController, ProfessionId } from '../core/contracts';
 import { groupSelection } from '../core/selection';
+import { PROFESSIONS } from '../data/professions';
 import { el, setLabel } from './dom';
-import { PROFESSION_LABELS } from './labels';
 
 export interface GroupList {
   readonly element: HTMLElement;
@@ -32,7 +32,7 @@ export function createGroupList(game: GameController): GroupList {
     const groups = [...byProfession].sort(([, a], [, b]) => b.length - a.length);
     element.replaceChildren(...groups.map(([profession, list]) => {
       const row = el('div', 'hud-group-row');
-      const label = el('span', 'hud-group-label', PROFESSION_LABELS[profession]);
+      const label = el('span', 'hud-group-label', PROFESSIONS[profession].name);
       label.prepend(el('b', '', String(list.length)), ' ');
       row.append(label, ...list.map(chip));
       return row;

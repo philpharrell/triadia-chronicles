@@ -5,7 +5,9 @@ import type { MovingEntity } from './world';
 export interface TrainingOrder {
   citizenId: number;
   target: ProfessionId;
-  /** 0..1 */
+  /** Erst ab true sitzt der Bürger in der Schule. */
+  arrived: boolean;
+  /** 0..1, nur der vorderste anwesende Schüler macht Fortschritt. */
   progress: number;
 }
 
@@ -18,10 +20,13 @@ export interface StorageState {
 
 export interface FinanceState {
   gold: number;
+  /** Beträge je Finanzzyklus (60 Spielsekunden) beim jetzigen Stand. */
   taxIncome: number;
   tradeIncome: number;
   upkeep: number;
   researchBudget: number;
+  /** 0..1 bis zur nächsten Abrechnung. */
+  cycle: number;
 }
 
 export interface ResearchState {

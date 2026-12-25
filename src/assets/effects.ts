@@ -8,7 +8,7 @@ import { createSurface, dab } from './kit/surface';
 export const FLAME_FRAMES = 6;
 export const BANNER_FRAMES = 10;
 
-export type EffectKey = 'blob' | 'glow' | 'puff' | 'ring' | 'footRing' | 'ripple' | 'goal' | 'chevron' | 'site' | `diamond/${1 | 2 | 3}` | `flame/${number}` | `banner/${NationId}/${number}`;
+export type EffectKey = 'blob' | 'glow' | 'puff' | 'ring' | 'footRing' | 'ripple' | 'goal' | 'chevron' | `diamond/${1 | 2 | 3}` | `flame/${number}` | `banner/${NationId}/${number}`;
 
 function blob(): Surface {
   const s = createSurface(40, 22, 18, 10, 2);
@@ -198,24 +198,6 @@ function banner(nation: NationId, frame: number): Surface {
   return s;
 }
 
-/** Bauplatz mit Balken und Pflöcken für noch nicht fertige Gebäude, Größe einer Kachel. */
-function site(): Surface {
-  const s = createSurface(72, 46, 36, 26, 4);
-  const { ctx } = s;
-  for (const [x, y] of [[-26, 0], [0, -13], [26, 0], [0, 13]] as const) {
-    ctx.fillStyle = '#5d3828';
-    ctx.fillRect(x - 1.6, y - 10, 3.2, 11);
-    ctx.fillStyle = '#c99a64';
-    ctx.fillRect(x - 1.1, y - 10, 1.3, 11);
-  }
-  ctx.strokeStyle = '#ead7a8';
-  ctx.lineWidth = 0.9;
-  ctx.beginPath();
-  for (const [x, y] of [[-26, -7], [0, -20], [26, -7], [0, 6], [-26, -7]] as const) ctx.lineTo(x, y);
-  ctx.stroke();
-  return s;
-}
-
 export function paintEffect(key: EffectKey): Surface {
   const [kind, first = '', second = ''] = key.split('/');
   switch (kind) {
@@ -223,12 +205,11 @@ export function paintEffect(key: EffectKey): Surface {
     case 'glow': return radial(24, [[0, 'rgba(255,214,130,0.85)'], [0.25, 'rgba(255,176,84,0.42)'], [0.6, 'rgba(255,140,60,0.12)'], [1, 'rgba(255,120,40,0)']]);
     case 'puff': return puff();
     case 'ring': return ring(21, 11, 1);
-    case 'footRing': return ring(11.4, 6, 1.12);
+    case 'footRing': return ring(13, 6.8, 1.16);
     case 'ripple': return ripple();
     case 'goal': return goal();
     case 'diamond': return diamond(Number(first));
     case 'chevron': return chevron();
-    case 'site': return site();
     case 'flame': return flame(Number(first));
     default: return banner(first as NationId, Number(second));
   }

@@ -66,17 +66,18 @@
 .hud-speed, .hud-dock, .hud-zoom { display: flex; gap: 2px; padding: 4px; flex: none; }
 
 /* Meldungen */
-.hud-notices { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
+.hud-notices { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .hud-notice {
-  display: flex; align-items: center; gap: 10px;
-  max-width: min(100%, 440px); min-height: 44px; padding: 8px 16px 8px 12px;
-  text-align: left; line-height: 1.3;
-  background: var(--paper); border: 1px solid rgba(94, 64, 36, 0.38); border-radius: 14px;
-  box-shadow: 0 5px 16px rgba(28, 18, 10, 0.26);
+  display: flex; align-items: center; gap: 9px; min-height: 38px; padding: 6px 12px 6px 10px;
+  text-align: left; line-height: 1.25;
+  background: var(--paper); border: 1px solid rgba(94, 64, 36, 0.38); border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(28, 18, 10, 0.24);
   pointer-events: auto; animation: hud-arrive 0.25s ease-out;
 }
+.hud .hud-notice { font-size: 14px; }
 .hud-notice .hud-icon { width: 20px; height: 20px; color: var(--ink-soft); }
-.hud-notice.is-warn { border-color: var(--warn); }
+/* Warnungen: anderes Symbol, dickerer Rand und Balken, nicht nur Farbe. */
+.hud-notice.is-warn { border-color: var(--warn); box-shadow: inset 4px 0 0 var(--warn), 0 4px 12px rgba(28, 18, 10, 0.24); padding-left: 14px; }
 .hud-notice.is-warn .hud-icon { color: var(--warn); }
 @keyframes hud-arrive { from { opacity: 0; transform: translateY(-8px); } }
 

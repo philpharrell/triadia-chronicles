@@ -1,5 +1,6 @@
 /** Weltzustand. Alle Koordinaten sind Kachelkoordinaten auf dem Torus: x in [0,width), y in [0,height). */
 import type { BuildingId, GoodId, NationId, ProfessionId } from './catalog';
+import type { TrainingOrder } from './society';
 
 export interface TilePos { x: number; y: number }
 
@@ -17,7 +18,7 @@ export interface ResourceNode {
   y: number;
   /** 0..1, wählt eine Grafikvariante. */
   variant: number;
-  /** 0.75..1.25 */
+  /** 0.75..1.25 bei ausgewachsenen Knoten, junge Bäume beginnen bei 0.3. */
   scale: number;
   good: GoodId;
   amount: number;
@@ -37,9 +38,16 @@ export interface MapData {
   readonly nodes: Map<number, ResourceNode>;
   /** Knoten-Id je Kachel oder -1 (höchstens ein Knoten je Kachel). */
   readonly nodeAt: Int32Array;
+  /** Steigt, wenn Knoten verschwinden, hinzukommen oder ihre Größe ändern. */
+  nodesRevision: number;
   /** Gebäude-Id je Kachel oder -1. */
   readonly buildingAt: Int32Array;
 }
+
+/** `site`: im Bau. `waiting`: fertig, aber der Betreiber fehlt oder ist noch nicht da. */
+export type BuildingStatus = 'site' | 'active' | 'waiting' | 'paused';
+/** Größtes aktuelles Hindernis, für Symbol und Menü. */
+export type BuildingIssue = 'builder' | 'materials' | 'operator' | 'storageFull' | 'raided' | 'gold';
 
 export interface BuildingState {
   id: number;
@@ -55,6 +63,20 @@ export interface BuildingState {
   construction: number;
   /** Kachel vor dem Eingang, immer begehbar. */
   door: TilePos;
+  status: BuildingStatus;
+  issue: BuildingIssue | null;
+  paused: boolean;
+  /** Auf der Baustelle liegendes Material. */
+  delivered: { wood: number; stone: number };
+  /** Zugeteilter Betreiber, auch wenn er noch unterwegs ist. */
+  operatorId: number | null;
+  operatorPresent: boolean;
+  /** Nur Schule: Warteschlange, vorderster zuerst. Sonst leer. */
+  queue: TrainingOrder[];
+  /** Nur Plantage: 9 Beete (Zeile für Zeile, 3 × 3), 0 = leer, 1 = reif. Sonst leer. */
+  beds: number[];
+  /** Nur Plantage: Spielzeit in Sekunden, bis zu der sie als überfallen gilt. */
+  raidedUntil: number;
 }
 
 export interface SettlementState {
@@ -83,7 +105,9 @@ export interface MovingEntity {
 export type AnimalKind = 'deer' | 'boar' | 'rabbit';
 export interface AnimalState extends MovingEntity {
   kind: AnimalKind;
-  activity: 'graze' | 'wander' | 'flee';
+  activity: 'graze' | 'wander' | 'flee' | 'raid';
+  /** Nach drei Schlägen erlegt. */
+  hits: number;
 }
 
 export interface CitizenState extends MovingEntity {
@@ -95,7 +119,15 @@ export interface CitizenState extends MovingEntity {
   /** Ziel eines Laufbefehls des Spielers, sonst null (eigener Tagesablauf). */
   order: TilePos | null;
   activity: 'idle' | 'walk' | 'work';
+  task: CitizenTask;
+  /** Gebäude, in dem der Bürger gerade nicht zu sehen ist, sonst null. */
+  inside: number | null;
 }
+
+/** Was der Bürger gerade vorhat, für Menü, Tooltip und Animation. */
+export type CitizenTask =
+  | 'free' | 'order' | 'deliver' | 'haul' | 'build' | 'chop' | 'mine' | 'hunt' | 'plant' | 'harvest'
+  | 'pick' | 'clearRubble' | 'scout' | 'operate' | 'toSchool' | 'learn';
 
 export const Fog = { Hidden: 0, Explored: 1, Visible: 2 } as const;
 export type FogCode = (typeof Fog)[keyof typeof Fog];

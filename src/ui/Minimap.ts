@@ -8,6 +8,9 @@ import { isInsideMap, minimapAspect, minimapToTile, worldBounds, wrapShifts } fr
 
 const REDRAW_SECONDS = 1 / 6;
 const ANIMAL_COLOR = '#6b3f22';
+const RUBBLE_COLOR = '#7b7168';
+const SITE_COLOR = '#fff6e2';
+const SITE_RIM = 0.3;
 
 export function createMinimap(game: GameController): HudPart {
   const element = el('section', 'hud-card hud-panel hud-map');
@@ -86,10 +89,22 @@ export function createMinimap(game: GameController): HudPart {
         for (const sx of wrapShifts(b.x - pass, b.x + b.size + pass, map.width)) {
           for (const sy of wrapShifts(b.y - pass, b.y + b.size + pass, map.height)) {
             context.fillRect(b.x + sx - pass, b.y + sy - pass, b.size + pass * 2, b.size + pass * 2);
+            // Baustellen bleiben in der Mitte hell, so unterscheiden sie sich ohne zweite Farbe.
+            if (pass > 0 || b.status !== 'site') continue;
+            context.fillStyle = SITE_COLOR;
+            context.fillRect(b.x + sx + SITE_RIM, b.y + sy + SITE_RIM, b.size - SITE_RIM * 2, b.size - SITE_RIM * 2);
+            context.fillStyle = color;
           }
         }
       }
     }
+    usePixelSpace();
+  };
+
+  const drawRubble = ({ rubble }: SimState): void => {
+    useTileSpace();
+    context.fillStyle = RUBBLE_COLOR;
+    for (const { x, y } of rubble) context.fillRect(x + 0.1, y + 0.1, 0.8, 0.8);
     usePixelSpace();
   };
 
@@ -146,6 +161,7 @@ export function createMinimap(game: GameController): HudPart {
     context.clip();
     context.drawImage(ground.canvas, 0, 0);
     drawTerritory(state, color, unit);
+    drawRubble(state);
     drawBuildings(state, color);
     const seen = animals.filter((a) => !fog.enabled || fog.values[tileIndex(map, a.x, a.y)] === Fog.Visible);
     drawDots(seen, ANIMAL_COLOR, 1.3, unit);

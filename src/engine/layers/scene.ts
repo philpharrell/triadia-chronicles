@@ -13,6 +13,10 @@ export interface Layers {
   /** Nach Fußpunkt sortiert. */
   objects: Container;
   effects: Container;
+  /** Bauvorschau, über allem in der Welt. */
+  plan: Container;
+  /** Zustandssymbole. */
+  overlay: Container;
 }
 
 export function createLayers(): Layers {
@@ -21,8 +25,10 @@ export function createLayers(): Layers {
   const markers = new Container();
   const objects = new Container({ sortableChildren: true });
   const effects = new Container();
-  world.addChild(shadows, markers, objects, effects);
-  return { world, shadows, markers, objects, effects };
+  const plan = new Container();
+  const overlay = new Container();
+  world.addChild(shadows, markers, objects, effects, plan, overlay);
+  return { world, shadows, markers, objects, effects, plan, overlay };
 }
 
 /** Alles, was eine Ebene zum Zeichnen eines Bilds braucht. */

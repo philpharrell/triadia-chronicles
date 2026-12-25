@@ -15,6 +15,8 @@ const DECOR_ZOOM = 0.72;
 const SWAY_ZOOM = 0.58;
 /** Regelmäßige Auffrischung, falls die Simulation Rohstoffe entfernt oder Pfade entstehen. */
 const REFRESH_SECONDS = 0.6;
+/** Gefällte oder gewachsene Bäume erscheinen spätestens nach dieser Zeit. */
+const CHANGE_SECONDS = 0.12;
 /** Windwellen je Kartenbreite und Kartenhöhe. */
 const WAVES_X = 8;
 const WAVES_Y = 2;
@@ -58,6 +60,7 @@ export class NatureLayer {
   private detailed = false;
   private incomplete = true;
   private age = 0;
+  private revision = -1;
 
   constructor(layers: Layers) {
     this.pool = new SpritePool(layers.objects);
@@ -74,8 +77,9 @@ export class NatureLayer {
     const { covered } = this;
     const outside = view.left < covered.left || view.right > covered.right || view.top < covered.top || view.bottom > covered.bottom;
     const detailed = view.zoom >= DECOR_ZOOM;
+    const changed = frame.state.map.nodesRevision !== this.revision && this.age > CHANGE_SECONDS;
     const wasteful = view.right - view.left < (covered.right - covered.left - MARGIN * 2) * 0.6;
-    if (outside || wasteful || detailed !== this.detailed || this.age > REFRESH_SECONDS || this.incomplete) {
+    if (outside || wasteful || detailed !== this.detailed || this.age > REFRESH_SECONDS || changed || this.incomplete) {
       this.detailed = detailed;
       this.rebuild(frame);
       this.applyFog(frame);
@@ -98,8 +102,10 @@ export class NatureLayer {
   }
 
   private rebuild(frame: Frame): void {
-    const { view, state: { map, wear } } = frame;
+    const { view, state: { map, wear, rubble } } = frame;
+    const littered = new Set(rubble.map(({ x, y }) => y * map.width + x));
     this.age = 0;
+    this.revision = map.nodesRevision;
     this.incomplete = false;
     this.covered.left = view.left - MARGIN;
     this.covered.right = view.right + MARGIN;
@@ -124,7 +130,7 @@ export class NatureLayer {
         const node = map.nodes.get(map.nodeAt[tile] ?? -1);
         if (node) {
           this.place(frame, nodeKey(node.kind, node.variant), tile, x + node.x - tileX, y + node.y - tileY, node.scale, SWAY[node.kind]);
-        } else if (this.detailed && map.buildingAt[tile] === -1 && (wear.values[tile] ?? 0) < 0.1) {
+        } else if (this.detailed && map.buildingAt[tile] === -1 && !littered.has(tile) && (wear.values[tile] ?? 0) < 0.1) {
           const kind = decorAt(map, tile);
           if (!kind) continue;
           const ox = 0.2 + hash(tile, 3) * 0.6;

@@ -2,7 +2,7 @@ import type { GameController } from '../core/contracts';
 import { createThrottle, el, setText, type HudPart } from './dom';
 import { formatClock } from './format';
 
-/** Zeigt nur Tatsachen, die es in dieser Phase wirklich gibt. */
+/** Name des Dorfs, Bürger gegen Wohnraum und Spielzeit. */
 export function createVillageCard(game: GameController): HudPart {
   const element = el('section', 'hud-card hud-village');
   element.setAttribute('aria-label', 'Dorfübersicht');
@@ -16,16 +16,14 @@ export function createVillageCard(game: GameController): HudPart {
     return value;
   };
   const citizens = fact('Bürger');
-  const buildings = fact('Gebäude');
   const time = fact('Spielzeit');
   element.append(name, facts);
 
   const due = createThrottle(0.25);
   const refresh = (): void => {
-    const { settlement, citizens: people, clock } = game.state;
+    const { settlement, citizens: people, population, clock } = game.state;
     setText(name, settlement.name);
-    setText(citizens, String(people.length));
-    setText(buildings, String(settlement.buildings.length));
+    setText(citizens, `${people.length}/${population.limit}`);
     setText(time, formatClock(clock.seconds));
   };
   refresh();

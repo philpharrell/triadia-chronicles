@@ -24,6 +24,18 @@ export type GoodAmounts = Partial<Record<GoodId, number>>;
 
 export type UnitRole = 'ranged' | 'melee' | 'saboteur' | 'siege' | 'healer' | 'mage' | 'flyer';
 
+/** Ausbildung in der Schule, Umschulung kostet dasselbe. */
+export interface ProfessionDef {
+  id: ProfessionId;
+  name: string;
+  /** Aufgabe in einem Satz, für Schulmenü und Tooltips. */
+  task: string;
+  cost: number;
+  trainingSeconds: number;
+  /** Ab dieser Entwicklungsphase ausbildbar. */
+  phase: 2 | 3 | 4;
+}
+
 export interface UnitDef {
   id: string;
   nation: NationId;

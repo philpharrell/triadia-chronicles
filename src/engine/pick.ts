@@ -2,8 +2,9 @@ import type { AnimalKind, PointTarget, SimState, TilePos } from '../core/contrac
 import { tileToWorld, worldToTile } from '../core/iso';
 import { wrap, wrapDelta } from '../core/torus';
 import type { FogField } from './ground/FogField';
-import { buildingKey } from './layers/BuildingLayer';
+import { outlineKey } from './layers/buildingArt';
 import { nodeKey } from './layers/NatureLayer';
+import { rubbleKey } from './layers/RubbleLayer';
 import { entityAt } from './layers/scene';
 import type { TextureStore } from './TextureStore';
 import type { View } from './view';
@@ -11,11 +12,11 @@ import { forEachImage } from './view';
 
 /** Halbe Breite und Höhe der Trefferfläche in Weltpixeln. */
 const ANIMAL_BOX: Record<AnimalKind, readonly [number, number]> = { deer: [13, 28], boar: [13, 17], rabbit: [7, 11] };
-const CITIZEN_BOX = [7, 30] as const;
+const CITIZEN_BOX = [8, 35] as const;
 /** Kleine bewegliche Ziele gewinnen knapp gegen gleich tiefe große. */
 const CREATURE_BONUS = 7;
 /** So viel vom Körper muss der Auswahlrahmen mindestens berühren können: halbe Breite und Höhe. */
-const BODY = [5, 25] as const;
+const BODY = [6, 29] as const;
 
 export interface Scene {
   state: SimState;
@@ -29,7 +30,7 @@ interface Creature extends Hit { outside: number; aside: number }
 
 /** Oberstes Ziel am Weltpunkt, sonst die Kachel selbst. `pad` ist der zusätzliche Trefferrand in Weltpixeln. */
 export function pick({ state, store, fog, alpha }: Scene, world: { x: number; y: number }, pad: number): PointTarget {
-  const { map, animals, citizens, settlement } = state;
+  const { map, animals, citizens, settlement, rubble } = state;
   const at = worldToTile(world.x, world.y);
   const tile = { kind: 'tile', x: Math.floor(wrap(at.x, map.width)), y: Math.floor(wrap(at.y, map.height)) } as const;
   if (fog.isHidden(tile.x, tile.y)) return tile;
@@ -54,7 +55,7 @@ export function pick({ state, store, fog, alpha }: Scene, world: { x: number; y:
   };
   const spot = { x: 0, y: 0 };
   for (const citizen of citizens) {
-    if (fog.isVisible(citizen.x, citizen.y)) consider({ kind: 'citizen', id: citizen.id }, entityAt(state, citizen, alpha, spot), ...CITIZEN_BOX);
+    if (citizen.inside === null && fog.isVisible(citizen.x, citizen.y)) consider({ kind: 'citizen', id: citizen.id }, entityAt(state, citizen, alpha, spot), ...CITIZEN_BOX);
   }
   for (const animal of animals) {
     if (fog.isVisible(animal.x, animal.y)) consider({ kind: 'animal', id: animal.id }, entityAt(state, animal, alpha, spot), ...ANIMAL_BOX[animal.kind]);
@@ -67,7 +68,13 @@ export function pick({ state, store, fog, alpha }: Scene, world: { x: number; y:
     const half = building.size / 2;
     const foot = footOf({ x: building.x + half, y: building.y + half });
     const inside = map.buildingAt[tile.y * map.width + tile.x] === building.id;
-    if (inside || store.get(buildingKey(building))?.hit(-foot.x, -foot.y)) offer({ kind: 'building', id: building.id }, foot.y);
+    if (inside || store.get(outlineKey(building))?.hit(-foot.x, -foot.y)) offer({ kind: 'building', id: building.id }, foot.y);
+  }
+
+  for (const heap of rubble) {
+    const foot = footOf({ x: heap.x + 0.5, y: heap.y + 0.5 });
+    const own = heap.x === tile.x && heap.y === tile.y;
+    if (own || (!fog.isHidden(heap.x, heap.y) && store.get(rubbleKey(heap))?.hit(-foot.x, -foot.y))) offer({ kind: 'rubble', id: heap.id }, foot.y);
   }
 
   // Nur Kacheln, deren Baum oder Fels bis zum Zeiger reichen kann: sum läuft nach unten, across nach rechts.
@@ -96,7 +103,7 @@ export function citizensIn({ state, fog, alpha }: Scene, area: View, accept?: (i
   const ids: number[] = [];
   const [halfWidth, height] = BODY;
   for (const citizen of state.citizens) {
-    if (!fog.isVisible(citizen.x, citizen.y) || accept?.(citizen.id) === false) continue;
+    if (citizen.inside !== null || !fog.isVisible(citizen.x, citizen.y) || accept?.(citizen.id) === false) continue;
     const position = entityAt(state, citizen, alpha, spot);
     let inside = false;
     forEachImage(state.map, position.x, position.y, area, height, (x, y) => {
