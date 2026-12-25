@@ -7,6 +7,7 @@ import { contactShadow, flagPole, hanging, logPile, sack, shrub, stonePile, torc
 import { cylinder, facing, revolve } from '../kit/shapes';
 import { dab, line } from '../kit/surface';
 import { burrow, combWindow, hive, horn, KH, khitariKit as kit, ribs } from './khitariKit';
+import { plotBrushes } from './plots';
 
 function townHall(b: Brush): void {
   kit.ground(b);
@@ -94,9 +95,9 @@ function pot(b: Brush, x: number, y: number, s: number): void {
 function cocoon(b: Brush, x: number, y: number, s: number): void {
   const { ctx } = b;
   const glow = ctx.createRadialGradient(x - 1.5 * s, y - 2 * s, 0, x, y, 9 * s);
-  glow.addColorStop(0, '#fffbd6');
-  glow.addColorStop(0.45, '#ffd05e');
-  glow.addColorStop(1, '#b86420');
+  glow.addColorStop(0, b.lit ? '#fffbd6' : '#e6d3b0');
+  glow.addColorStop(0.45, b.lit ? '#ffd05e' : '#b08a5c');
+  glow.addColorStop(1, b.lit ? '#b86420' : '#6d4630');
   line(ctx, [[x, y - 12 * s], [x, y - 7 * s]], '#e9d6ae', 1);
   ctx.fillStyle = glow;
   ctx.beginPath();
@@ -157,7 +158,7 @@ function warehouse(b: Brush): void {
 }
 
 /** Dicke Rauchmade, die sich durch das Beet frisst. */
-function grub(b: Brush, x: number, y: number, s: number, flip: number): void {
+export function grub(b: Brush, x: number, y: number, s: number, flip: number): void {
   const [px, py] = project([x, y, 0]);
   const { ctx } = b;
   dab(ctx, px + 1.4, py + 1.2, 11 * s, 3.6 * s, 0, 'rgba(30,18,28,0.42)');
@@ -183,27 +184,30 @@ function grub(b: Brush, x: number, y: number, s: number, flip: number): void {
 }
 
 function plantation(b: Brush): void {
-  kit.ground(b);
-  kit.fence(b, 1.4, true);
+  const { base, crop, front } = plotBrushes(b);
+  kit.ground(base);
+  kit.fence(base, 1.4, true);
   const cells: { x: number; y: number }[] = [];
   for (let i = 0; i < 4; i += 1) for (let k = 0; k < 4; k += 1) cells.push({ x: -1.0 + i * 0.66, y: -0.98 + k * 0.66 });
   cells.filter(({ x, y }) => x + y > -1.2).sort((a, c) => a.x + a.y - c.x - c.y).forEach(({ x, y }, index) => {
     // Sechseckige Brutwanne mit Wachsrand.
     const ring = revolve(x, y, [[0.29, 0], [0.31, 3.4], [0.27, 4.2]]);
-    contactShadow(b, x, y, 0.28, 0.35);
-    paintSurface(b.ctx, ring, { color: KH.combLight, style: 'hex', rows: 1, columns: 9, rng: b.rng, gap: 0.6 });
+    contactShadow(base, x, y, 0.28, 0.35);
+    paintSurface(base.ctx, ring, { color: KH.combLight, style: 'hex', rows: 1, columns: 9, rng: b.rng, gap: 0.6 });
     const [px, py] = project([x, y, 3]);
-    dab(b.ctx, px, py, 12.6, 6, 0, css(mix(KH.chitinDark, '#7d5a34', 0.45)));
+    dab(base.ctx, px, py, 12.6, 6, 0, css(mix(KH.chitinDark, '#7d5a34', 0.45)));
     for (let i = 0; i < 22; i += 1) {
       const a = b.rng() * Math.PI * 2;
       const d = Math.sqrt(b.rng());
-      dab(b.ctx, px + Math.cos(a) * d * 11, py + Math.sin(a) * d * 5, 2.2, 1.1, b.rng() * 3, css(lit(jitter(KH.moss, 0.2, b.rng), 0.4 + b.rng() * 0.4)));
+      dab(base.ctx, px + Math.cos(a) * d * 11, py + Math.sin(a) * d * 5, 2.2, 1.1, b.rng() * 3, css(lit(jitter(KH.moss, 0.2, b.rng), 0.4 + b.rng() * 0.4)));
     }
-    grub(b, x + 0.05, y + 0.05, 0.86 + b.rng() * 0.3, index % 2 ? 1 : -1);
+    const spot = { x: x + 0.05, y: y + 0.05, s: 0.86 + b.rng() * 0.3, variant: index % 2 };
+    b.crops.push(spot);
+    grub(crop, spot.x, spot.y, spot.s, spot.variant ? 1 : -1);
   });
-  kit.house(b, { x: -0.86, y: -0.86, r: 0.42, h: 10, rise: 28, windows: 1, chimney: true });
-  pot(b, 1.24, 1.22, 0.9);
-  kit.fence(b, 1.4, false);
+  kit.house(base, { x: -0.86, y: -0.86, r: 0.42, h: 10, rise: 28, windows: 1, chimney: true });
+  pot(front, 1.24, 1.22, 0.9);
+  kit.fence(front, 1.4, false);
 }
 
 function watchtower(b: Brush): void {
@@ -213,10 +217,10 @@ function watchtower(b: Brush): void {
   ribs(b, stem, 5, 3);
   combWindow(b, stem, 0.56, 0.34, 3);
   // Facettenauge als Ausguck.
-  const eye = hive(b, 0, 0, [[0.2, 68], [0.38, 78], [0.41, 90], [0.3, 102], [0.13, 109], [0.01, 111]], KH.amber, 5);
+  const eye = hive(b, 0, 0, [[0.2, 68], [0.38, 78], [0.41, 90], [0.3, 102], [0.13, 109], [0.01, 111]], b.lit ? KH.amber : '#b98548', 5);
   const [ex, ey] = project([0, 0, 91]);
   const shine = b.ctx.createRadialGradient(ex - 6, ey - 7, 0, ex, ey, 21);
-  shine.addColorStop(0, 'rgba(255,255,230,0.85)');
+  shine.addColorStop(0, b.lit ? 'rgba(255,255,230,0.85)' : 'rgba(255,250,235,0.4)');
   shine.addColorStop(0.35, 'rgba(255,214,110,0.2)');
   shine.addColorStop(1, 'rgba(120,40,10,0.24)');
   b.ctx.fillStyle = shine;

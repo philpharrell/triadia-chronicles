@@ -26,8 +26,9 @@ describe('Simulationszustand', () => {
   });
 
   it('vergibt jede Id nur einmal', () => {
-    const { settlement, citizens, animals } = new Simulation(3, 'azurier').state;
-    const ids = [settlement.id, ...[...settlement.buildings, ...citizens, ...animals].map((entry) => entry.id)];
+    // Nach zwei Minuten sind neue Tiere und Bürger dazugekommen.
+    const { settlement, citizens, animals, rubble } = runFor(3, 120).state;
+    const ids = [settlement.id, ...[...settlement.buildings, ...citizens, ...animals, ...rubble].map((entry) => entry.id)];
     expect(new Set(ids).size).toBe(ids.length);
   });
 });

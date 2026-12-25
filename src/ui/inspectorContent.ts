@@ -1,21 +1,22 @@
 import {
   Fog, Terrain,
-  type AnimalState, type BuildingState, type CitizenState, type PointTarget, type ResourceNode, type SimState,
-  type TerrainCode, type TilePos,
+  type AnimalState, type BuildingState, type CitizenState, type PointTarget, type ResourceNode, type RubbleState,
+  type SimState, type TerrainCode, type TilePos,
 } from '../core/contracts';
 import { tileIndex } from '../core/torus';
 import { BUILDINGS } from '../data/buildings';
 import { NATIONS } from '../data/nations';
+import { PROFESSIONS } from '../data/professions';
+import { buildingRows, describeStatus, type Row } from './buildingContent';
+import { trainingOrders } from './economyContent';
 import { formatPercent, formatTile } from './format';
-import {
-  ANIMAL_ACTIVITY, ANIMAL_LABELS, CATEGORY_LABELS, CITIZEN_ACTIVITY, NODE_LABELS, PROFESSION_LABELS, TERRAIN_LABELS,
-} from './labels';
+import { ANIMAL_ACTIVITY, ANIMAL_LABELS, NODE_LABELS, TASK_LABELS, TERRAIN_LABELS } from './labels';
 
 export interface InspectorModel {
   title: string;
   subtitle: string;
   description: string;
-  rows: readonly (readonly [label: string, value: string])[];
+  rows: readonly Row[];
   /** Balken mit Anteil 0..1. */
   meter: { label: string; value: number } | null;
   /** Ziel für „Kamera zentrieren“, null wenn der Ort gerade nicht bekannt ist. */
@@ -26,12 +27,16 @@ export function fogAt({ fog, map }: SimState, pos: TilePos): number {
   return fog.enabled ? fog.values[tileIndex(map, pos.x, pos.y)] ?? Fog.Hidden : Fog.Visible;
 }
 
+function coordinates({ x, y }: TilePos): Row {
+  return { label: 'Koordinaten', value: formatTile(x, y) };
+}
+
 function unexplored(place: TilePos): InspectorModel {
   return {
     title: 'Unerforschtes Gebiet',
     subtitle: 'Nebel',
     description: 'Hier war noch niemand aus deinem Dorf.',
-    rows: [['Koordinaten', formatTile(place.x, place.y)]],
+    rows: [coordinates(place)],
     meter: null,
     place,
   };
@@ -43,11 +48,10 @@ function describeTile(state: SimState, x: number, y: number): InspectorModel {
   if (fogAt(state, place) === Fog.Hidden) return unexplored(place);
   const index = tileIndex(map, x, y);
   const terrain = (map.terrain[index] ?? Terrain.Grass) as TerrainCode;
-  const coordinates = ['Koordinaten', formatTile(place.x, place.y)] as const;
   if (terrain === Terrain.Water) {
     return {
       title: TERRAIN_LABELS[terrain], subtitle: 'Gelände', description: 'Zu Fuß kommt hier niemand durch.',
-      rows: [coordinates], meter: null, place,
+      rows: [coordinates(place)], meter: null, place,
     };
   }
   const strength = wear.values[index] ?? 0;
@@ -58,7 +62,7 @@ function describeTile(state: SimState, x: number, y: number): InspectorModel {
     description: strength > 0.02
       ? 'Viele Schritte haben hier einen Trampelpfad entstehen lassen.'
       : 'Noch unberührt. Wo oft gelaufen wird, entsteht ein Pfad.',
-    rows: [['Lauftempo', `+${formatPercent(bonus)}`], coordinates],
+    rows: [{ label: 'Lauftempo', value: `+${formatPercent(bonus)}` }, coordinates(place)],
     meter: { label: 'Trampelpfad', value: strength },
     place,
   };
@@ -72,29 +76,38 @@ function describeNode(state: SimState, node: ResourceNode): InspectorModel {
     subtitle: 'Rohstoff',
     description: '',
     rows: [
-      ['Liefert', good],
-      ['Vorrat', `${Math.ceil(node.amount)} von ${Math.ceil(node.maxAmount)}`],
-      ['Koordinaten', formatTile(node.x, node.y)],
+      { label: 'Liefert', value: good },
+      { label: 'Vorrat', value: `${Math.ceil(node.amount)} von ${Math.ceil(node.maxAmount)}` },
+      coordinates(node),
     ],
     meter: { label: 'Übrig', value: node.maxAmount > 0 ? node.amount / node.maxAmount : 0 },
     place: node,
   };
 }
 
-function describeBuilding(building: BuildingState): InspectorModel {
-  const def = BUILDINGS[building.type];
-  const rows: [string, string][] = [
-    ['Volk', NATIONS[building.nation].name],
-    ['Grundfläche', `${building.size} × ${building.size}`],
-  ];
-  if (building.construction < 1) rows.push(['Baufortschritt', formatPercent(building.construction)]);
+function describeBuilding(state: SimState, building: BuildingState): InspectorModel {
+  const { names, description } = BUILDINGS[building.type];
   return {
-    title: def.names[building.nation],
-    subtitle: CATEGORY_LABELS[def.category],
-    description: def.description,
-    rows,
-    meter: { label: 'Zustand', value: building.maxHp > 0 ? building.hp / building.maxHp : 0 },
+    title: names[building.nation],
+    subtitle: describeStatus(building),
+    description,
+    rows: buildingRows(state, building),
+    meter: building.status === 'site'
+      ? { label: 'Baufortschritt', value: building.construction }
+      : { label: 'Zustand', value: building.maxHp > 0 ? building.hp / building.maxHp : 0 },
     place: { x: building.x + building.size / 2, y: building.y + building.size / 2 },
+  };
+}
+
+function describeRubble(rubble: RubbleState): InspectorModel {
+  const place = { x: rubble.x + 0.5, y: rubble.y + 0.5 };
+  return {
+    title: 'Bauschutt',
+    subtitle: 'Rest eines Gebäudes',
+    description: 'Steinmetze und freie Träger bringen den Stein ins Lager. Bis dahin kannst du hier nicht bauen.',
+    rows: [{ label: 'Stein', value: `${Math.ceil(rubble.stone)} von ${Math.ceil(rubble.maxStone)}` }, coordinates(place)],
+    meter: { label: 'Übrig', value: rubble.maxStone > 0 ? rubble.stone / rubble.maxStone : 0 },
+    place,
   };
 }
 
@@ -105,26 +118,32 @@ function describeAnimal(state: SimState, animal: AnimalState): InspectorModel {
     subtitle: 'Wildtier',
     description: visible ? '' : 'Das Tier ist im Nebel verschwunden.',
     rows: visible
-      ? [['Verhalten', ANIMAL_ACTIVITY[animal.activity]], ['Koordinaten', formatTile(animal.x, animal.y)]]
-      : [['Verhalten', 'außer Sicht']],
+      ? [{ label: 'Verhalten', value: ANIMAL_ACTIVITY[animal.activity] }, coordinates(animal)]
+      : [{ label: 'Verhalten', value: 'außer Sicht' }],
     meter: null,
     place: visible ? animal : null,
   };
 }
 
-function describeCitizen(citizen: CitizenState): InspectorModel {
+function describeCitizen(state: SimState, citizen: CitizenState): InspectorModel {
   const nation = NATIONS[citizen.nation];
+  const training = trainingOrders(state).get(citizen.id);
+  const rows: Row[] = [
+    { label: 'Tätigkeit', value: TASK_LABELS[citizen.task] },
+    { label: 'Trägt', value: citizen.carrying ? nation.goods[citizen.carrying] : 'nichts' },
+  ];
+  const workplace = state.settlement.buildings.find(({ operatorId }) => operatorId === citizen.id);
+  if (workplace) {
+    rows.push({ label: 'Betreibt', value: BUILDINGS[workplace.type].names[workplace.nation], target: { kind: 'building', id: workplace.id } });
+  }
+  if (citizen.order) rows.push({ label: 'Befehl', value: `zu ${formatTile(citizen.order.x, citizen.order.y)}` });
+  if (training) rows.push({ label: 'Neuer Beruf', value: PROFESSIONS[training.target].name });
   return {
     title: citizen.name,
-    subtitle: PROFESSION_LABELS[citizen.profession],
-    description: '',
-    rows: [
-      ['Volk', nation.name],
-      ['Tätigkeit', CITIZEN_ACTIVITY[citizen.activity]],
-      ['Trägt', citizen.carrying ? nation.goods[citizen.carrying] : 'nichts'],
-      ['Befehl', citizen.order ? `zu ${formatTile(citizen.order.x, citizen.order.y)}` : 'keiner'],
-    ],
-    meter: null,
+    subtitle: PROFESSIONS[citizen.profession].name,
+    description: PROFESSIONS[citizen.profession].task,
+    rows,
+    meter: training ? { label: training.arrived ? 'Ausbildung' : 'Auf dem Weg zur Schule', value: training.progress } : null,
     place: citizen,
   };
 }
@@ -139,7 +158,7 @@ export function describeSelection(state: SimState, selection: PointTarget): Insp
     }
     case 'building': {
       const building = state.settlement.buildings.find((b) => b.id === selection.id);
-      return building ? describeBuilding(building) : null;
+      return building ? describeBuilding(state, building) : null;
     }
     case 'animal': {
       const animal = state.animals.find((a) => a.id === selection.id);
@@ -147,7 +166,11 @@ export function describeSelection(state: SimState, selection: PointTarget): Insp
     }
     case 'citizen': {
       const citizen = state.citizens.find((c) => c.id === selection.id);
-      return citizen ? describeCitizen(citizen) : null;
+      return citizen ? describeCitizen(state, citizen) : null;
+    }
+    case 'rubble': {
+      const rubble = state.rubble.find((r) => r.id === selection.id);
+      return rubble ? describeRubble(rubble) : null;
     }
   }
 }

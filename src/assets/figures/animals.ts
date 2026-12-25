@@ -44,17 +44,17 @@ function deer(figure: Figure, ctx: Surface['ctx'], pose: Pose): void {
   figure.limb([-8.6, 0, z + 1.2], [-9.8, 0, z + 2.8], 1.5, 0.9, '#fff3df', 0.2);
   const g = pose.graze;
   const neck: [number, number, number] = [6.2, 0, z + 1.8];
-  const head: [number, number, number] = [9.8 + g * 1.6, 0, z + 9.4 - g * 17.6];
+  const head: [number, number, number] = [9.8 + g * 1.6, 0, z + 7.3 - g * 15.5];
   figure.limb(neck, head, 2.8, 1.9, coat, 0.2);
   figure.limb(head, [head[0] + 4 - g * 1.4, 0, head[2] - 1.3 - g * 2], 2.3, 1.3, coat, 0.6);
   figure.ball([head[0] + 4.7 - g * 1.6, 0, head[2] - 1.4 - g * 2.3], 0.9, '#2d1a22', 1);
   eyes(figure, ctx, head[0] + 1, 1.9, head[2] + 0.5, 0.75);
   for (const side of [-1, 1]) {
     figure.limb([head[0] - 1, side * 1.5, head[2] + 1.5], [head[0] - 2.2, side * 4.4, head[2] + 3], 1, 0.5, '#c98a55', 0.7);
-    const antler = [[0, 1.1, 2], [-1.8, 3.4, 6.4], [0.8, 5, 10.4]] as const;
+    const antler = [[0, 1.1, 1.6], [-1.4, 3.6, 4], [0.6, 5.4, 5.8]] as const;
     figure.mark([head[0], side * 2, head[2] + 4], () => {
       const point = ([f, s, up]: readonly [number, number, number]): readonly [number, number] => figure.screen([head[0] + f, side * s, head[2] + up]);
-      const paths = [antler.map(point), [point([-1.8, 3.4, 6.4]), point([-4, 4.6, 9.4])], [point([-0.8, 2.4, 4.4]), point([2, 3, 6.6])]];
+      const paths = [antler.map(point), [point([-1.4, 3.6, 4]), point([-3.6, 4.8, 5.4])], [point([-0.8, 2.4, 2.8]), point([1.8, 3, 4.4])]];
       for (const path of paths) line(ctx, path, '#4d3226', 1.8);
       for (const path of paths) line(ctx, path, '#e3c79a', 0.95);
     }, 0.8);

@@ -1,4 +1,4 @@
-/** Eigene Namen je Volk. Die Listen sind länger als die Vorschau-Bevölkerung, damit Namen eindeutig bleiben. */
+/** Eigene Namen je Volk. Ist die Liste einmal durch, tragen die nächsten Bürger denselben Namen als „der Zweite“. */
 import type { NationId } from '../core/contracts';
 
 const NAMES: Record<NationId, readonly string[]> = {
@@ -22,9 +22,11 @@ const NAMES: Record<NationId, readonly string[]> = {
   ],
 };
 
+const ORDINALS = ['', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'] as const;
+
 export function citizenName(nation: NationId, index: number): string {
   const names = NAMES[nation];
   const base = names[index % names.length] ?? nation;
   const round = Math.floor(index / names.length);
-  return round === 0 ? base : `${base} ${round + 1}.`;
+  return round === 0 ? base : `${base} ${ORDINALS[round] ?? round + 1}`;
 }

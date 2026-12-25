@@ -6,6 +6,7 @@ import { box, contactShadow, crate, doorOn, flagPole, hanging, logPile, sack, sh
 import { leftWall, revolve, rightWall, topFace } from '../kit/shapes';
 import { dab, line } from '../kit/surface';
 import { column, SY, spire, stairs, sylvarisKit as kit, templeRoof, walls } from './sylvarisKit';
+import { plotBrushes } from './plots';
 
 function townHall(b: Brush): void {
   kit.ground(b);
@@ -108,7 +109,7 @@ function warehouse(b: Brush): void {
 }
 
 /** Kakaobaum mit bunten Früchten am Stamm. */
-function cocoaTree(b: Brush, x: number, y: number, s: number): void {
+export function cocoaTree(b: Brush, x: number, y: number, s: number, fruit = true): void {
   contactShadow(b, x, y, 0.2 * s, 0.4);
   const [px, py] = project([x, y, 0]);
   line(b.ctx, [[px, py], [px + 0.6, py - 15 * s]], '#4a2d26', 3.2 * s);
@@ -124,6 +125,7 @@ function cocoaTree(b: Brush, x: number, y: number, s: number): void {
     const light = 0.52 - (dx + dy * 1.7) / (46 * s);
     dab(b.ctx, px + dx, py - 20.5 * s + dy, 2.5 * s, 1.15 * s, 0.7 + b.rng(), css(lit(jitter('#3f9a49', 0.13, b.rng), light + 0.1)));
   }
+  if (!fruit) return;
   for (const [ox, oy, color] of [[-3.6, -9, '#e08a2f'], [3.8, -11, '#c4502f'], [-7, -13, '#d8a13a'], [6.6, -8, '#b5482f']] as const) {
     dab(b.ctx, px + ox * s, py + oy * s, 1.9 * s, 3.1 * s, 0.15, css(mix(color, '#2b1730', 0.35)));
     dab(b.ctx, px + ox * s - 0.4, py + oy * s - 0.3, 1.5 * s, 2.6 * s, 0.15, color);
@@ -132,12 +134,13 @@ function cocoaTree(b: Brush, x: number, y: number, s: number): void {
 }
 
 function plantation(b: Brush): void {
-  kit.ground(b);
-  kit.fence(b, 1.4, true);
+  const { base, crop, front } = plotBrushes(b);
+  kit.ground(base);
+  kit.fence(base, 1.4, true);
   for (const bx of [-0.95, -0.3, 0.35, 1.0]) {
     for (let i = 0; i < 80; i += 1) {
       const [px, py] = project([bx + (b.rng() - 0.5) * 0.3, (b.rng() - 0.5) * 2.4, 1]);
-      dab(b.ctx, px, py, 3.4, 1.8, 0, css(lit(jitter('#7c5138', 0.15, b.rng), 0.5 + b.rng() * 0.22)));
+      dab(base.ctx, px, py, 3.4, 1.8, 0, css(lit(jitter('#7c5138', 0.15, b.rng), 0.5 + b.rng() * 0.22)));
     }
   }
   const items: { depth: number; draw: () => void }[] = [];
@@ -146,13 +149,16 @@ function plantation(b: Brush): void {
       const y = -1.0 + k * 0.62 + (i % 2) * 0.16;
       if (x < 0 && y < -0.3) continue;
       const s = 0.95 + b.rng() * 0.28;
-      items.push({ depth: x + y, draw: () => cocoaTree(b, x, y, s) });
+      items.push({ depth: x + y, draw: () => {
+        b.crops.push({ x, y, s, variant: b.crops.length % 3 });
+        cocoaTree(crop, x, y, s);
+      } });
     }
   });
-  items.push({ depth: -1.3, draw: () => kit.pavilion(b, { x: -0.72, y: -0.76, r: 0.4, h: 21, rise: 25 }) });
-  items.push({ depth: 1.9, draw: () => { sack(b, 0.7, 1.2, SY.cocoa); crate(b, 0.98, 1.2, 0, 0.17); } });
+  items.push({ depth: -1.3, draw: () => kit.pavilion(base, { x: -0.72, y: -0.76, r: 0.4, h: 21, rise: 25 }) });
+  items.push({ depth: 1.9, draw: () => { sack(front, 0.7, 1.2, SY.cocoa); crate(front, 0.98, 1.2, 0, 0.17); } });
   items.sort((a, z) => a.depth - z.depth).forEach((item) => item.draw());
-  kit.fence(b, 1.4, false);
+  kit.fence(front, 1.4, false);
 }
 
 function watchtower(b: Brush): void {

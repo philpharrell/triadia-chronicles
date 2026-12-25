@@ -51,8 +51,8 @@ function scoreSite(map: MapData, marks: Uint8Array, cx: number, cy: number): num
     (nearLand / near) * 3 +
     Math.min(trees / 60, 1) * 1.2 +
     Math.min(water / 40, 1) +
-    Math.min(rocks / 8, 1) * 0.4 +
-    Math.min(berries / 5, 1) * 0.2 -
+    Math.min(rocks / 8, 1) * 0.8 +
+    Math.min(berries / 5, 1) * 0.4 -
     (nearTrees / near) * 0.6
   );
 }

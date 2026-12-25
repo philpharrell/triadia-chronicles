@@ -3,6 +3,9 @@ import type { Shape, Vec3 } from './iso3d';
 import { onSurface, project } from './iso3d';
 import type { Ctx, Emitter } from './surface';
 
+/** Platz einer einzelnen Pflanze: Kacheln um die Mitte der Grundfläche, Größe und Grafikvariante. */
+export interface CropSpot { x: number; y: number; s: number; variant: number }
+
 /** Alles, was ein Gebäudemaler braucht. */
 export interface Brush {
   ctx: Ctx;
@@ -13,6 +16,12 @@ export interface Brush {
   size: number;
   nation: NationDef;
   emitters: Emitter[];
+  /** false: außer Betrieb, alle Fenster sind dunkel. */
+  lit: boolean;
+  /** Plantagen lassen sich in Teilen malen, damit die Engine Beete dazwischensetzen kann. */
+  part: 'whole' | 'base' | 'front';
+  /** Hier merkt sich der Plantagenmaler jede Pflanze in Malreihenfolge. */
+  crops: CropSpot[];
 }
 
 export interface BodySpec {

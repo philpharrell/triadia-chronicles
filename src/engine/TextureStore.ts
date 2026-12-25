@@ -9,6 +9,8 @@ const PAGE_SIZE = 2048;
 const PADDING = 8;
 /** Kleinere Einzelbilder teilen sich einen Atlas, größere bekommen eine eigene Textur. */
 const ATLAS_LIMIT = 520;
+/** Grafiken mit geworfenem Schatten. Ruhende Gebäude benutzen den ihres normalen Bilds. */
+const SHADOWED = new Set(['building', 'site', 'node', 'rubble']);
 const MIP = { scaleMode: 'linear', mipmapFilter: 'linear', autoGenerateMipmaps: true } as const;
 
 type Picture = HTMLCanvasElement | HTMLImageElement;
@@ -26,6 +28,9 @@ export interface Sprite2D {
   width: number;
   height: number;
   emitters: SpriteArt['emitters'];
+  crops: SpriteArt['crops'];
+  /** Höhe des obersten sichtbaren Punkts über dem Fußpunkt in Weltpixeln. */
+  top: number;
   /** Prüft einen Punkt relativ zum Fußpunkt in Weltpixeln. */
   hit(x: number, y: number): boolean;
 }
@@ -52,6 +57,9 @@ export class TextureStore {
     if (!known) this.waiting.add(key);
     return known ?? null;
   }
+
+  /** Wie get(), aber ohne die Grafik anzufordern. */
+  peek(key: SpriteKey): Sprite2D | null { return this.sprites.get(key) ?? null; }
 
   shadow(key: SpriteKey): EffectSprite | null { return this.shadows.get(key) ?? null; }
 
@@ -105,12 +113,13 @@ export class TextureStore {
     const single = art.columns * art.rows === 1;
     const whole = single && Math.max(width, height) <= ATLAS_LIMIT ? this.pack(art.image) : null;
     const frames = whole ? [whole] : this.slice(art, cellWidth, cellHeight);
+    const outline = single ? readOutline(art) : { hit: () => false, top: cellHeight / art.scale * art.anchor[1] };
     this.sprites.set(key, {
       frames, columns: art.columns, rows: art.rows, unit: 1 / art.scale,
       anchorX: art.anchor[0], anchorY: art.anchor[1], width: cellWidth / art.scale, height: cellHeight / art.scale,
-      emitters: art.emitters, hit: single ? alphaTest(art) : () => false,
+      emitters: art.emitters, crops: art.crops, ...outline,
     });
-    if (single && (key.startsWith('building/') || key.startsWith('node/'))) this.shadows.set(key, this.castShadow(art));
+    if (single && SHADOWED.has(key.slice(0, key.indexOf('/')))) this.shadows.set(key, this.castShadow(art));
   }
 
   private slice(art: SpriteArt, cellWidth: number, cellHeight: number): Texture[] {
@@ -180,8 +189,8 @@ export class TextureStore {
   }
 }
 
-/** Grobe Deckkraftkarte mit einem Punkt je zwei Weltpixel. */
-function alphaTest(art: SpriteArt): (x: number, y: number) => boolean {
+/** Trefferfläche und Höhe aus einer groben Deckkraftkarte mit einem Punkt je zwei Weltpixel. */
+function readOutline(art: SpriteArt): Pick<Sprite2D, 'hit' | 'top'> {
   const [imageWidth, imageHeight] = sizeOf(art.image);
   const width = Math.max(1, Math.ceil(imageWidth / art.scale / 2));
   const height = Math.max(1, Math.ceil(imageHeight / art.scale / 2));
@@ -190,9 +199,13 @@ function alphaTest(art: SpriteArt): (x: number, y: number) => boolean {
   const { data } = ctx.getImageData(0, 0, width, height);
   const solid = new Uint8Array(width * height);
   for (let i = 0; i < solid.length; i += 1) solid[i] = (data[i * 4 + 3] ?? 0) > 110 ? 1 : 0;
-  return (x, y) => {
-    const px = Math.floor(x / 2 + art.anchor[0] * width);
-    const py = Math.floor(y / 2 + art.anchor[1] * height);
-    return px >= 0 && py >= 0 && px < width && py < height && solid[py * width + px] === 1;
+  const highest = Math.max(0, solid.indexOf(1));
+  return {
+    top: (art.anchor[1] * height - Math.floor(highest / width)) * 2,
+    hit: (x, y) => {
+      const px = Math.floor(x / 2 + art.anchor[0] * width);
+      const py = Math.floor(y / 2 + art.anchor[1] * height);
+      return px >= 0 && py >= 0 && px < width && py < height && solid[py * width + px] === 1;
+    },
   };
 }

@@ -28,4 +28,41 @@ Maßgeblich ist das MacBook mit Safari und Chrome, breitem HUD und Retina-Auflö
 - **Touch** ist ein schlanker Ersatz (ein Finger schiebt, zwei zoomen, Tippen wählt). Er darf das Desktop-Layout nicht verkleinern oder vereinfachen.
 
 ## Regeln
-TypeScript `strict`, kein `any`, höchstens 350 Zeilen je Datei, keine Platzhalter. Phase 1 zeigt ein Vorschaudorf mit laufenden Bürgern; echte Berufe, Bau und Warenfluss folgen in Phase 2.
+TypeScript `strict`, kein `any`, höchstens 350 Zeilen je Datei, keine Platzhalter. Werte, die Simulation und HUD gemeinsam brauchen, stehen in `src/data/`, damit das HUD keine Fachmodule lädt.
+
+## Verbindliche Design-Referenz
+Phil hat den Look aus Phase 1 am 25.12.2026 als Referenz für alle weiteren Phasen festgelegt: warmer, handgezeichneter HD-Isometrie-Stil, eigene Architektur und Plantagen je Volk, die Bäume, das Pergament-HUD und die dynamischen Akzentfarben des Volks. Neue Grafiken nutzen dieselben Werkzeuge in `src/assets/kit/`, dasselbe Licht von links oben und dieselben Paletten.
+
+## Prüfregel
+Kein laufender Server (`npm run dev`, `vite preview`). Geprüft wird mit `npx tsc --noEmit`, `npm run build` und `npm test`. Sichtprüfungen öffnen den fertigen Build ohne Server in einem Chrome, der sich danach selbst beendet.
+
+## Phase 2: Regeln der Simulation
+**Start:** Rathaus, ein kleines Wohnhaus und eine Schule stehen fertig. Bürger: 1 Baumeister, 1 Holzfäller, 4 Träger. Lager: 18 Holz, 18 Stein, 20 Nahrung, 300 Gold.
+
+**Gebäude im Baumenü:** kleines Wohnhaus, Schule, Lagerhaus, Spezial-Plantage, Spähturm. Forschung gibt es erst in Phase 3, deshalb wird `requiresTech` bis dahin nicht geprüft.
+
+**Bauplatz:** Alle Kacheln liegen im Hoheitsgebiet, sind erkundet, kein Wasser und frei von Gebäuden, Rohstoffen und Bauschutt. Zu anderen Gebäuden bleibt eine Kachel frei, Türen bleiben zugänglich, die neue Tür ist vom Rathaus aus zu Fuß erreichbar. Gold wird sofort fällig.
+
+**Baustelle:** Träger holen Holz und Stein aus dem Lager (bis zu 2 je Gang). Ein Baumeister baut, höchstens bis zum Anteil des gelieferten Materials. Ohne Baumeister geschieht nichts. Mehrere Baumeister bauen schneller.
+
+**Abriss:** Das Gebäude verschwindet sofort. Auf seinen Kacheln bleibt Bauschutt mit zusammen der Hälfte des verbauten Steins (mindestens 1). Steinmetze und freie Träger bringen ihn ins Lager. Unverbautes Holz und Stein einer Baustelle kommt vollständig zurück, soweit Platz ist. Das Rathaus und die letzte fertige Schule lassen sich nicht abreißen, damit eine Stadt nie ohne Ausbildung festsitzt.
+
+**Betrieb:** Plantage braucht einen Plantagenbauer, Spähturm einen Späher. Der nächste freie Bürger mit passendem Beruf übernimmt von selbst. Pausierte Gebäude kosten keinen Unterhalt und wirken nicht (kein Wohnraum, keine Lagerkapazität, keine Ausbildung).
+
+**Bevölkerung:** Limit = Rathaus 3 + 3 je kleinem Wohnhaus. Bei genug Nahrung und freiem Platz entsteht etwa alle 40 Sekunden ein Träger, gegen 2 Nahrung. Über dem Limit wächst nichts, niemand verschwindet.
+
+**Nahrung:** Jeder Bürger isst 1 Nahrung in 90 Sekunden. Unter 5 Nahrung gilt sie als „knapp“, dann wächst die Bevölkerung nicht mehr. Bei 0 herrscht „Hungersnot“, dann sinkt zusätzlich das Arbeitstempo auf die Hälfte. Weitere Folgen kommen mit der Motivation in Phase 3.
+
+**Ausbildung:** Ein Schüler lernt zur Zeit, die übrigen warten. Jede Schule hat eine eigene Warteschlange. Kosten und Dauer stehen in `src/data/professions.ts`. Nach Abbruch einer begonnenen Ausbildung bleibt der alte Beruf, das Gold ist verloren.
+
+**Rohstoffe:** Holzfäller fällen Bäume, Steinmetze brechen Felsen, Träger pflücken Beeren. Abgeerntete Bäume und Felsen verschwinden. Bäume wachsen langsam nach, Beerensträucher bleiben stehen und füllen sich wieder, Felsen kommen nicht zurück.
+
+**Jagd:** Drei Schläge erlegen ein Tier, der Jäger trägt Fleisch ins Lager (Hase 2, Hirsch 5, Wildschwein 6). Der Bestand erholt sich langsam und stirbt nie aus.
+
+**Plantage:** 9 Beete, bepflanzt und gepflegt vom Plantagenbauer. Ein reifes Beet bringt 1 Spezialrohstoff, Träger ernten. Eine Plantage ohne Jäger im Umkreis von 9 Kacheln lockt Wildtiere an, die Beete leer fressen.
+
+**Lager:** Kapazität je Gut = 25 (Rathaus) + 25 je Lagerhaus. Ist ein Gut voll, wird es nicht mehr abgebaut oder abtransportiert.
+
+**Konverter:** Eingehender Spezialrohstoff wird im eingestellten Verhältnis (0 bis 100 %) zu Nahrung, 1 zu 2, soweit Platz ist. „Sofort umwandeln“ nimmt den ganzen Bestand.
+
+**Finanzen:** Alle 60 Sekunden 3 Gold Steuer je Bürger minus Unterhalt aus dem Katalog. Das Gold fällt nicht unter 0. Motivation, Bank und Regler folgen in Phase 3.

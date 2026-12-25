@@ -1,14 +1,17 @@
-import { Fog, Terrain, type PointTarget, type Selection, type SimState, type TerrainCode } from '../core/contracts';
+import {
+  Fog, Terrain, type GoodId, type PointTarget, type ProfessionId, type Selection, type SimState, type TerrainCode,
+} from '../core/contracts';
 import { selectedCitizens } from '../core/selection';
-import { SNAP_RADIUS } from '../citizens/orders';
 import { tileIndex } from '../core/torus';
 import { BUILDINGS } from '../data/buildings';
 import { NATIONS } from '../data/nations';
+import { PROFESSIONS } from '../data/professions';
+import { MEAT, SNAP_RADIUS } from '../data/rules';
+import { buildingRows, describeStatus } from './buildingContent';
+import { trainingOrders } from './economyContent';
 import { formatPercent } from './format';
 import { fogAt } from './inspectorContent';
-import {
-  ANIMAL_ACTIVITY, ANIMAL_LABELS, CATEGORY_LABELS, CITIZEN_ACTIVITY, NODE_LABELS, NODE_WORK, PROFESSION_LABELS, TERRAIN_LABELS,
-} from './labels';
+import { ANIMAL_ACTIVITY, ANIMAL_LABELS, NODE_LABELS, TASK_LABELS, TERRAIN_LABELS } from './labels';
 
 export interface HoverText {
   title: string;
@@ -40,11 +43,14 @@ function describe(state: SimState, target: PointTarget): Omit<HoverText, 'action
     case 'building': {
       const building = state.settlement.buildings.find(({ id }) => id === target.id);
       if (!building) return null;
-      const { names, category } = BUILDINGS[building.type];
-      const status = building.construction < 1
-        ? `Im Bau: ${formatPercent(building.construction)}`
-        : `Zustand: ${formatPercent(building.maxHp > 0 ? building.hp / building.maxHp : 0)}`;
-      return { title: names[building.nation], facts: [CATEGORY_LABELS[category], status] };
+      const facts = [describeStatus(building)];
+      if (building.status === 'site') facts.push(...buildingRows(state, building).map(({ label, value }) => `${label}: ${value}`));
+      if (building.queue.length > 0) facts.push(`In Ausbildung: ${building.queue.length}`);
+      return { title: BUILDINGS[building.type].names[building.nation], facts };
+    }
+    case 'rubble': {
+      const rubble = state.rubble.find(({ id }) => id === target.id);
+      return rubble ? { title: 'Bauschutt', facts: [`Stein: ${Math.ceil(rubble.stone)} von ${Math.ceil(rubble.maxStone)}`] } : null;
     }
     case 'animal': {
       const animal = state.animals.find(({ id }) => id === target.id);
@@ -54,7 +60,7 @@ function describe(state: SimState, target: PointTarget): Omit<HoverText, 'action
     case 'citizen': {
       const citizen = state.citizens.find(({ id }) => id === target.id);
       if (!citizen) return null;
-      const facts = [`${PROFESSION_LABELS[citizen.profession]}, ${CITIZEN_ACTIVITY[citizen.activity]}`];
+      const facts = [`${PROFESSIONS[citizen.profession].name}, ${TASK_LABELS[citizen.task]}`];
       if (citizen.carrying) facts.push(`Trägt ${NATIONS[citizen.nation].goods[citizen.carrying]}`);
       return { title: citizen.name, facts };
     }
@@ -73,20 +79,62 @@ function shoreNearby(state: SimState, x: number, y: number): boolean {
   return false;
 }
 
-/** Was ein Laufbefehl dort bewirkt, null wenn nichts. Unerforschtes bekommt immer denselben Text, sonst verriete er Wasser. */
-export function describeCommand(state: SimState, target: PointTarget): string | null {
+/** Ohne Platz im Lager nimmt niemand die Arbeit auf, der Befehl führt dann nur hin. */
+function gathering(state: SimState, good: GoodId, units: number, work: string): string {
+  const { stock, capacityPerGood } = state.storage;
+  return Math.floor(capacityPerGood - stock[good]) >= units ? work : 'nur hingehen, das Lager ist voll';
+}
+
+/** Arbeit, die ein Beruf am Ziel aufnimmt, null wenn der Bürger nur hingeht. */
+function workFor(state: SimState, profession: ProfessionId, target: PointTarget): string | null {
+  switch (target.kind) {
+    case 'node': {
+      const node = state.map.nodes.get(target.id);
+      if (!node) return null;
+      if (profession === 'woodcutter' && node.good === 'wood') return gathering(state, 'wood', 1, 'Holz schlagen');
+      return profession === 'stonemason' && node.good === 'stone' ? gathering(state, 'stone', 1, 'Stein brechen') : null;
+    }
+    case 'rubble': return profession === 'stonemason' ? gathering(state, 'stone', 1, 'Bauschutt verwerten') : null;
+    case 'animal': {
+      const animal = state.animals.find(({ id }) => id === target.id);
+      return animal && profession === 'hunter' ? gathering(state, 'food', MEAT[animal.kind], 'jagen') : null;
+    }
+    case 'building': {
+      const building = state.settlement.buildings.find(({ id }) => id === target.id);
+      if (!building) return null;
+      if (building.status === 'site') return profession === 'builder' ? 'hier bauen' : null;
+      const isVacant = building.operatorId === null && !building.paused;
+      return isVacant && BUILDINGS[building.type].operator === profession ? 'Betrieb übernehmen' : null;
+    }
+    case 'tile': case 'citizen': return null;
+  }
+}
+
+/**
+ * Was ein Befehl dort bewirkt, null wenn nichts. In einer Gruppe zählt die erste passende Arbeit.
+ * Unerforschtes bekommt immer denselben Text, sonst verriete er Wasser.
+ */
+export function describeCommand(state: SimState, target: PointTarget, professions: readonly ProfessionId[]): string | null {
+  const node = target.kind === 'node' ? state.map.nodes.get(target.id) : undefined;
+  if (node && fogAt(state, node) === Fog.Hidden) return 'hierher gehen';
+  for (const profession of professions) {
+    const work = workFor(state, profession, target);
+    if (work) return work;
+  }
   switch (target.kind) {
     case 'tile':
       if (fogAt(state, target) === Fog.Hidden || !isWater(state, target.x, target.y)) return 'hierher gehen';
       return shoreNearby(state, target.x, target.y) ? 'ans Ufer gehen' : null;
-    case 'node': {
-      const node = state.map.nodes.get(target.id);
-      return node && fogAt(state, node) !== Fog.Hidden ? NODE_WORK[node.kind] : 'hierher gehen';
-    }
+    case 'node': case 'rubble': return 'hierher gehen';
     case 'building': return 'zum Eingang gehen';
     case 'animal': return 'zum Tier gehen';
     case 'citizen': return 'dorthin gehen';
   }
+}
+
+/** Wer in der Schule sitzt, lernt weiter und nimmt keine Befehle an. */
+export function isTaught(state: SimState, citizenId: number): boolean {
+  return trainingOrders(state).get(citizenId)?.arrived ?? false;
 }
 
 export function describeHover(state: SimState, selection: Selection | null, target: PointTarget): HoverText | null {
@@ -94,6 +142,8 @@ export function describeHover(state: SimState, selection: Selection | null, targ
   if (!text) return null;
   const chosen = selectedCitizens(selection);
   const onItself = target.kind === 'citizen' && chosen.length === 1 && chosen[0] === target.id;
-  const effect = chosen.length > 0 && !onItself ? describeCommand(state, target) : null;
+  const professions = state.citizens
+    .filter(({ id }) => chosen.includes(id) && !isTaught(state, id)).map(({ profession }) => profession);
+  const effect = professions.length > 0 && !onItself ? describeCommand(state, target, professions) : null;
   return { ...text, action: effect ? `Rechtsklick: ${effect}` : null };
 }

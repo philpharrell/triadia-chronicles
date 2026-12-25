@@ -17,6 +17,15 @@ Triadia malt alle Grafiken selbst. Sobald hier ein PNG mit dem passenden Namen l
 | Bäume, Felsen, Büsche | `node/<art>/<0 bis 3>.png` | `node/broadleaf/2.png` |
 | Bodenschmuck | `decor/<art>.png` | `decor/daisies.png` |
 | Getragene Waren | `goods/<volk>/<ware>.png` | `goods/sylvaris/wood.png` |
+| Gebäude ohne Betrieb, Fenster dunkel | `unlit/<volk>/<gebäude>.png` | `unlit/azurier/school.png` |
+| Baustelle in sechs Bauabschnitten | `site/<volk>/<gebäude>-<0 bis 5>.png` | `site/khitari/smallHouse-3.png` |
+| Gelieferte Baustoffe | `pile/<wood oder stone>/<1 bis 6>.png` | `pile/wood/4.png` |
+| Trümmer, von wenig bis viel | `rubble/<volk>/<1 bis 3>.png` | `rubble/sylvaris/2.png` |
+| Pflanzung ohne Ernte | `plantation/<volk>/base.png`, `unlit.png`, `front.png` | `plantation/azurier/base.png` |
+| Ernte auf den Beeten | `crop/<volk>/<sprout, young oder ripe>-<0 bis 2>.png` | `crop/khitari/ripe-1.png` |
+| Hinweise über Gebäuden | `status/<hinweis>.png` | `status/operator.png` |
+| Marken beim Bauen | `marker/tile.png`, `marker/door.png` | `marker/door.png` |
+| Krümel und Funken | `particle/crumbs.png`, `particle/spark.png` | `particle/spark.png` |
 | Bodentexturen | `terrain/<boden>.png` | `terrain/grass.png` |
 
 Groß- und Kleinschreibung zählt.
@@ -29,7 +38,8 @@ Groß- und Kleinschreibung zählt.
 - **Tiere:** `deer`, `boar`, `rabbit`
 - **Rohstoffe:** `broadleaf`, `conifer`, `birch`, `rock`, `berries`
 - **Bodenschmuck:** `tuft`, `tallGrass`, `daisies`, `poppies`, `bluebells`, `mushrooms`, `pebbles`, `fern`, `reeds`, `lily`, `stump`, `shrub`
-- **Waren:** `wood`, `stone`, `food`, `iron`, `weapons`, `special`, `luxury`
+- **Waren:** `wood`, `stone`, `food`, `iron`, `weapons`, `special`, `luxury`, dazu `meat` für die Beute der Jäger
+- **Hinweise:** `operator` (Betreiber fehlt), `paused` (angehalten), `materials` (Baustoffe fehlen), `builder` (Baumeister fehlt), `storageFull` (Lager voll), `raided` (Tiere fressen die Ernte), `gold` (Gold fehlt)
 - **Böden:** `grass`, `meadow`, `forest`, `sand`, `rock`, `path`
 
 ## Größen
@@ -48,24 +58,50 @@ PNG mit durchsichtigem Hintergrund, von schräg oben gesehen, Licht von links ob
 
 Die Raute füllt die ganze Breite, ihre vordere Ecke berührt den unteren Bildrand. Die Höhe ist frei. Andere Auflösungen funktionieren auch, das Bild wird auf die Breite der Grundfläche gebracht. Ragt etwas seitlich über die Grundfläche hinaus, hilft eine JSON-Datei mit `scale` und `anchor`.
 
+`unlit` und `site` haben dieselben Maße. Fehlt das Bild unter `unlit`, zeigt ein ruhendes Gebäude dein normales Gebäudebild ohne Rauch und Lichter.
+
+Bauabschnitte: 0 abgestecktes Feld, 1 Fundament, 2 bis 4 wachsende Mauern mit Gerüst, 5 Dach. Danach steht das fertige Gebäude.
+
+### Pflanzung
+
+- **Ein einziges Bild:** Liegt nur `building/<volk>/plantation.png` vor, gilt es immer, das Wachstum ist dann nicht zu sehen.
+- **Mit Wachstum:** `plantation/<volk>/base.png` zeigt Haus, Zaun und leere Beete. `unlit.png` ist dasselbe mit dunklen Fenstern. `front.png` liegt über der Ernte, zum Beispiel ein vorderer Zaun, und darf fehlen. Alle drei haben die Maße eines Gebäudes mit 3 × 3 Kacheln.
+- **Ernte:** Die Bilder unter `crop` setzt das Spiel einzeln auf die Beete. Wo sie stehen, legt `crops` in der JSON-Datei von `base` fest.
+
 ### Bürger und Tiere
 
 Ein Bogen mit gleich großen Feldern: Bewegungsphasen nebeneinander, Blickrichtungen untereinander.
 
 | | Spalten | Feldgröße | Ganzer Bogen | Füße über dem unteren Feldrand |
 | --- | --- | --- | --- | --- |
-| Bürger | 14 | 102 × 132 px | 1428 × 660 px | 21 px |
+| Bürger | 16 | 144 × 168 px | 2304 × 840 px | 36 px |
 | Tier | 12 | 144 × 138 px | 1728 × 690 px | 33 px |
 
 - **Zeilen (5):** zum Betrachter, schräg vorn rechts, nach rechts, schräg hinten rechts, vom Betrachter weg. Die linken Richtungen spiegelt das Spiel.
-- **Spalten Bürger:** 1 bis 2 stehen, 3 bis 10 gehen, 11 bis 14 arbeiten.
+- **Spalten Bürger:** 1 bis 2 stehen, 3 bis 10 gehen, 11 bis 16 arbeiten. Der Schlag trifft in Spalte 15.
 - **Spalten Tier:** 1 bis 4 stehen und Kopf zum Grasen senken, 5 bis 12 laufen.
+
+Ältere Bürgerbogen mit 14 Spalten und 1428 × 660 px funktionieren weiter. Das Spiel erkennt sie am Seitenverhältnis und zeigt sie etwas größer.
 
 Vielfache dieser Größe sind erlaubt. Für ein einzelnes Standbild genügt eine JSON-Datei mit `"columns": 1, "rows": 1` und passendem `scale` und `anchor`.
 
 ### Rohstoffe, Bodenschmuck, Waren
 
 4 Bildpunkte je Pixel, ein Baum ist etwa 280 × 400 px groß. Der Fußpunkt liegt waagerecht in der Mitte und bei 92 % der Höhe, bei Bodenschmuck und Waren bei 78 %.
+
+### Baustoffe, Trümmer, Hinweise und Marken
+
+| Grafik | Bildgröße | Fußpunkt von oben |
+| --- | --- | --- |
+| `pile` | 176 × 152 px | 71 % |
+| `rubble` | 256 × 208 px | 65 % |
+| `crop` | 160 × 184 px | 80 % |
+| `status` | 180 × 210 px | 93 %, die Spitze der Sprechblase |
+| `marker/tile` | 280 × 152 px | 50 % |
+| `marker/door` | 220 × 170 px | 59 % |
+| `particle` | 70 × 70 px | 50 % |
+
+Der Fußpunkt liegt waagerecht in der Mitte. Hinweise bleiben auf dem Bildschirm bei jedem Zoom gleich groß. `marker` wird beim Bauen grün oder rot eingefärbt und sollte deshalb weiß sein.
 
 ### Böden
 
@@ -81,6 +117,7 @@ Neben jedem PNG darf eine Datei mit demselben Namen und der Endung `.json` liege
 | `scale` | Bildpunkte je Pixel bei Zoom 1. Größere Werte verkleinern die Grafik. |
 | `columns`, `rows` | Anzahl der Felder eines Bogens |
 | `emitters` | Rauch, Feuer, Licht und Fahnen an festen Stellen |
+| `crops` | Nur bei `plantation/<volk>/base`: Standorte der Ernte |
 
 `building/azurier/smallHouse.json`:
 
@@ -96,6 +133,19 @@ Neben jedem PNG darf eine Datei mit demselben Namen und der Endung `.json` liege
 ```
 
 `x` und `y` zählen in Pixeln bei Zoom 1 ab dem Fußpunkt, nach oben ist negativ. Mögliche Arten sind `smoke`, `torch`, `window`, `glow` und `banner`. Ohne diese Angabe hat ein eigenes Gebäudebild weder Rauch noch Lichter noch Fahne.
+
+`plantation/azurier/base.json` mit zwei Pflanzplätzen:
+
+```json
+{
+  "crops": [
+    { "x": -1, "y": 0, "s": 1.2, "variant": 0 },
+    { "x": 0.4, "y": 1, "s": 1, "variant": 2 }
+  ]
+}
+```
+
+`x` und `y` zählen in Kacheln ab der Mitte der Pflanzung, erlaubt sind -1,5 bis 1,5. `s` ist die Größe, `variant` wählt eines der drei Bilder einer Wachstumsstufe. Einträge weiter vorn auf dem Bild gehören ans Ende der Liste. Ohne die Angabe stehen neun Pflanzen gleichmäßig verteilt.
 
 `animal/deer.json` für ein Standbild von 200 × 180 px:
 

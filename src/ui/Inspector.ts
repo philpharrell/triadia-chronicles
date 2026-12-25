@@ -1,16 +1,34 @@
-import type { GameController, Selection } from '../core/contracts';
-import { createThrottle, el, iconButton, setAttr, setHidden, setText, setTip, type HudPart } from './dom';
+import type { BuildingId, BuildingState, GameController, Selection } from '../core/contracts';
+import { selectedCitizens } from '../core/selection';
+import { BUILDINGS } from '../data/buildings';
+import { BUILD_ICONS } from './buildContent';
+import { demolishNote, describeStatus, isPausable, needsAttention } from './buildingContent';
+import { createBuildingPanel } from './BuildingPanel';
+import { confirmTwice } from './confirm';
+import {
+  createBar, createThrottle, el, iconButton, setAttr, setHidden, setPressed, setText, setTip, setTipFacts, textButton,
+  type HudPart,
+} from './dom';
+import { trainingOrders } from './economyContent';
+import type { Feedback } from './Feedback';
+import { formatPercent } from './format';
 import { createGroupList } from './GroupList';
-import { icon } from './icons';
+import { icon, type IconName } from './icons';
 import { describeSelection, type InspectorModel } from './inspectorContent';
+import { createJobGrid } from './JobGrid';
+import { createRowList } from './RowList';
 import { selectionPlace } from './selectionTools';
 
-export function createInspector(game: GameController): HudPart {
+const ICONS: Partial<Record<BuildingId, IconName>> = BUILD_ICONS;
+
+export function createInspector(game: GameController, feedback: Feedback): HudPart {
   const element = el('section', 'hud-card hud-panel hud-inspector');
   element.setAttribute('aria-label', 'Auswahl');
   const crest = el('span', 'hud-crest');
   const title = el('h2', 'hud-title');
   const subtitle = el('p', 'hud-subtitle');
+  const status = el('span');
+  subtitle.append(icon('warn'), status);
   const heading = el('div', 'hud-inspector-heading');
   heading.append(title, subtitle);
   const header = el('header', 'hud-inspector-header');
@@ -19,105 +37,155 @@ export function createInspector(game: GameController): HudPart {
   const description = el('p', 'hud-description');
   const meterLabel = el('span');
   const meterValue = el('span');
-  const meterFill = el('span', 'hud-meter-fill');
-  const meterBar = el('div', 'hud-meter-bar');
-  meterBar.append(meterFill);
   const meterText = el('div', 'hud-meter-text');
   meterText.append(meterLabel, meterValue);
+  const bar = createBar();
   const meter = el('div', 'hud-meter');
-  meter.append(meterText, meterBar);
+  meter.append(meterText, bar.element);
   const about = el('div', 'hud-about');
   about.append(description, meter);
-  const list = el('dl', 'hud-rows');
+  const rows = createRowList(game);
   const body = el('div', 'hud-inspector-body');
-  body.append(about, list);
+  body.append(about, rows.element);
+
   const group = createGroupList(game);
+  const building = createBuildingPanel(game, feedback);
+  let retraining = false;
+  const jobs = createJobGrid(game, feedback, () => setRetraining(false));
+  jobs.element.classList.add('hud-retrain');
   const touch = window.matchMedia('(pointer: coarse)');
 
-  const centre = el('button', 'hud-btn hud-wide', 'Zentrieren');
-  centre.type = 'button';
-  centre.prepend(icon('target'));
-  setTip(centre, 'Kamera auf die Auswahl richten', 'centre');
-  centre.addEventListener('click', () => {
+  const chosenBuilding = (): BuildingState | undefined => {
+    const { selection, state } = game;
+    return selection?.kind === 'building' ? state.settlement.buildings.find(({ id }) => id === selection.id) : undefined;
+  };
+
+  const pause = textButton('pause', 'Pausieren', 'hud-quiet', () => {
+    const target = chosenBuilding();
+    if (target && feedback.accept(game.setPaused(target.id, !target.paused), pause)) refresh();
+  });
+  const pauseText = pause.querySelector('span') ?? pause;
+  const demolish = textButton('demolish', 'Abreißen', 'hud-quiet', () => undefined);
+  setTip(demolish, 'Gebäude abreißen');
+  const demolition = confirmTwice(demolish, (armed) => {
+    const target = chosenBuilding();
+    if (armed && target) feedback.atControl(demolish, demolishNote(target), 'info');
+    else feedback.hide();
+  }, () => {
+    const target = chosenBuilding();
+    if (target) feedback.accept(game.demolish(target.id), demolish);
+  });
+
+  const retrain = textButton('train', 'Umschulen', 'hud-quiet', () => setRetraining(!retraining));
+  setTip(retrain, 'Neuen Beruf in der Schule lernen');
+  const quit = textButton('close', 'Ausbildung abbrechen', 'hud-quiet', () => {
+    const [id] = selectedCitizens(game.selection);
+    if (id !== undefined && feedback.accept(game.cancelTraining(id), quit)) refresh();
+  });
+  setTip(quit, 'Vor Beginn gibt es das Gold zurück');
+  const centre = textButton('target', 'Zentrieren', 'hud-wide', () => {
     const place = selectionPlace(game.state, game.selection);
     if (place) game.camera.focus({ x: place.x, y: place.y });
   });
-  const release = el('button', 'hud-btn hud-quiet', 'Auswahl aufheben');
-  release.type = 'button';
+  setTip(centre, 'Kamera auf die Auswahl richten', 'centre');
+  const release = textButton('close', 'Auswahl aufheben', 'hud-quiet', () => game.select(null));
   setTip(release, 'Gruppe loslassen', 'cancel');
-  release.addEventListener('click', () => game.select(null));
   const actions = el('div', 'hud-inspector-actions');
-  actions.append(centre, release);
+  actions.append(centre, retrain, quit, release, pause, demolish);
   const close = iconButton('close', 'Auswahl aufheben', () => game.select(null), 'cancel');
   close.classList.add('hud-close');
-  element.append(header, body, group.element, actions, close);
+  element.append(header, body, group.element, jobs.element, building.element, actions, close);
 
-  const rows: { row: HTMLElement; label: HTMLElement; value: HTMLElement }[] = [];
-  const rowAt = (index: number): (typeof rows)[number] => {
-    const existing = rows[index];
-    if (existing) return existing;
-    const created = { row: el('div'), label: el('dt'), value: el('dd') };
-    created.row.append(created.label, created.value);
-    list.append(created.row);
-    rows.push(created);
-    return created;
-  };
-
-  const show = (next: InspectorModel): void => {
+  const showModel = (next: InspectorModel): void => {
     setText(title, next.title);
-    setText(subtitle, next.subtitle);
+    setText(status, next.subtitle);
     setText(description, next.description);
     setHidden(description, next.description === '');
     setHidden(meter, next.meter === null);
     setHidden(about, next.description === '' && next.meter === null);
     if (next.meter) {
-      const percent = Math.round(Math.min(1, Math.max(0, next.meter.value)) * 100);
       setText(meterLabel, next.meter.label);
-      setText(meterValue, `${percent} %`);
-      if (meterFill.dataset.percent !== String(percent)) {
-        meterFill.dataset.percent = String(percent);
-        meterFill.style.transform = `scaleX(${percent / 100})`;
-      }
+      setText(meterValue, formatPercent(next.meter.value));
+      bar.set(next.meter.value);
     }
-    next.rows.forEach(([label, value], index) => {
-      const entry = rowAt(index);
-      setText(entry.label, label);
-      setText(entry.value, value);
-    });
-    rows.forEach((entry, index) => setHidden(entry.row, index >= next.rows.length));
+    rows.show(next.rows);
     if (centre.disabled !== (next.place === null)) centre.disabled = next.place === null;
+  };
+
+  const showBuilding = (target: BuildingState): void => {
+    const { names, upkeep } = BUILDINGS[target.type];
+    setText(title, names[target.nation]);
+    setText(status, describeStatus(target));
+    setHidden(pause, !isPausable(target));
+    setHidden(demolish, target.type === 'townHall');
+    setText(pauseText, target.paused ? 'Fortsetzen' : 'Pausieren');
+    if (pause.dataset.paused !== String(target.paused)) {
+      pause.dataset.paused = String(target.paused);
+      pause.firstElementChild?.replaceWith(icon(target.paused ? 'play' : 'pause'));
+    }
+    setTip(pause, target.paused ? 'Arbeit wieder aufnehmen' : 'Arbeit anhalten');
+    setTipFacts(pause, target.paused ? [] : [`Spart ${upkeep} Gold Unterhalt, hebt aber die Wirkung auf.`]);
+    centre.disabled = false;
+    building.show(target);
   };
 
   const refresh = (): void => {
     const { selection } = game;
     if (!selection) return;
+    const target = chosenBuilding();
+    subtitle.classList.toggle('is-warn', target !== undefined && needsAttention(target));
+    if (target) {
+      showBuilding(target);
+      return;
+    }
+    const chosen = selectedCitizens(selection);
+    const learning = chosen.length === 1 && trainingOrders(game.state).has(chosen[0] ?? -1);
+    if (learning && retraining) setRetraining(false);
+    setHidden(retrain, chosen.length === 0 || learning);
+    setHidden(quit, !learning);
+    if (retraining) jobs.show({ ids: chosen });
     if (selection.kind === 'citizens') {
       const count = group.show(selection.ids);
       if (count < selection.ids.length) return;
       setText(title, `${count} Bürger`);
-      setText(subtitle, touch.matches ? 'Gruppe' : 'Rechtsklick schickt die Gruppe los');
+      setText(status, retraining ? 'Wähle den neuen Beruf' : touch.matches ? 'Gruppe' : 'Rechtsklick schickt die Gruppe los');
       centre.disabled = false;
       return;
     }
     const model = describeSelection(game.state, selection);
-    if (model) show(model);
+    if (model) showModel(model);
     else game.select(null);
   };
 
+  /** Zeigt genau den Inhalt, der zur Art der Auswahl gehört. */
+  const arrange = (): void => {
+    const kind = game.selection?.kind;
+    const isBuilding = kind === 'building';
+    setHidden(body, isBuilding || kind === 'citizens' || retraining);
+    setHidden(group.element, kind !== 'citizens' || retraining);
+    setHidden(jobs.element, !retraining);
+    setHidden(building.element, !isBuilding);
+    setHidden(release, kind !== 'citizens');
+    setHidden(close, kind === 'citizens');
+    for (const button of [pause, demolish]) setHidden(button, !isBuilding);
+    for (const button of [retrain, quit]) setHidden(button, isBuilding);
+    setPressed(retrain, retraining);
+  };
+  function setRetraining(next: boolean): void {
+    retraining = next;
+    arrange();
+    refresh();
+  }
+
   const onSelection = (selection: Selection | null): void => {
     setHidden(element, selection === null);
+    demolition.reset();
     if (!selection) return;
-    const many = selection.kind === 'citizens';
-    setHidden(body, many);
-    setHidden(group.element, !many);
-    setHidden(release, !many);
-    setHidden(close, many);
-    if (crest.dataset.kind !== selection.kind) {
-      setAttr(crest, 'data-kind', selection.kind);
-      crest.replaceChildren(icon(selection.kind));
-    }
-    body.scrollTop = 0;
-    refresh();
+    setAttr(element, 'data-kind', selection.kind);
+    const type = chosenBuilding()?.type;
+    crest.replaceChildren(icon((type && ICONS[type]) ?? selection.kind));
+    for (const part of [body, group.element, building.element]) part.scrollTop = 0;
+    setRetraining(false);
   };
   onSelection(game.selection);
 
@@ -128,7 +196,10 @@ export function createInspector(game: GameController): HudPart {
   ];
   return {
     element,
-    update: (dt) => { if (due(dt)) refresh(); },
+    update(dt) {
+      demolition.update(dt);
+      if (due(dt)) refresh();
+    },
     destroy: () => offs.forEach((off) => off()),
   };
 }

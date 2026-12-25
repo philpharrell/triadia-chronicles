@@ -3,7 +3,7 @@ import { Fog, Terrain, type PointTarget } from '../core/contracts';
 import { Simulation } from '../sim/Simulation';
 import { actionFor, ariaShortcut, HOTKEYS, keyCaps, type HudAction, type KeyPress } from '../ui/hotkeys';
 import { describeCommand, describeHover } from '../ui/hoverContent';
-import { placeAtControl, placeAtPointer } from '../ui/placement';
+import { placeAbove, placeAtControl, placeAtPointer } from '../ui/placement';
 import { groupCentre, neighbourCitizen, nextNation, selectionPlace } from '../ui/selectionTools';
 import { STEP } from './helpers';
 
@@ -22,7 +22,7 @@ describe('Tastenbelegung', () => {
   });
 
   it('lässt Browserkürzel und die Kameratasten in Ruhe', () => {
-    for (const key of ['c', 'f', 'h', 'b', '1', '2', '3', ' ', 'Tab']) {
+    for (const key of ['c', 'f', 'h', 'b', 'v', '1', '2', '3', ' ', 'Tab']) {
       expect(actionFor(press(key, { metaKey: true })), `Cmd+${key}`).toBeNull();
       expect(actionFor(press(key, { ctrlKey: true })), `Strg+${key}`).toBeNull();
       expect(actionFor(press(key, { altKey: true })), `Alt+${key}`).toBeNull();
@@ -64,6 +64,11 @@ describe('Platzierung schwebender Elemente', () => {
     const bottom = { left: 1390, top: 700, right: 1430, bottom: 740 };
     expect(placeAtControl(top, size, view, 8)).toEqual({ x: 520, y: 60 });
     expect(placeAtControl(bottom, size, view, 8)).toEqual({ x: 1232, y: 612 });
+  });
+
+  it('setzt Antworten über den Knopf und nur ohne Platz darunter', () => {
+    expect(placeAbove({ left: 600, top: 400, right: 640, bottom: 440 }, size, view, 8)).toEqual({ x: 520, y: 312 });
+    expect(placeAbove({ left: 600, top: 12, right: 640, bottom: 52 }, size, view, 8)).toEqual({ x: 520, y: 60 });
   });
 });
 
@@ -108,8 +113,8 @@ describe('Hinweise unter dem Zeiger', () => {
     let checked = 0;
     for (let index = 0; index < state.map.terrain.length; index += 7) {
       const target = tileAt(index);
-      if (state.map.terrain[index] !== Terrain.Water || describeCommand(state, target) !== null) continue;
-      expect(new Simulation(12, 'azurier').command([first.id], target)).toBe(0);
+      if (state.map.terrain[index] !== Terrain.Water || describeCommand(state, target, [first.profession]) !== null) continue;
+      expect(new Simulation(12, 'azurier').economy.command([first.id], target)).toBe(0);
       checked += 1;
     }
     state.fog.enabled = true;

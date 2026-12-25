@@ -50,6 +50,8 @@ export class GroundMesh {
   private readonly wearSource: BufferImageSource;
   private readonly uniforms;
   private readonly shader: Shader;
+  /** Hervorhebung des Hoheitsgebiets im Baumodus, 0..1. */
+  private focus = 0;
 
   constructor(private readonly state: SimState, textures: GroundTextures) {
     const { map } = state;
@@ -74,6 +76,7 @@ export class GroundMesh {
       uTime: { value: 0, type: 'f32' },
       uTerritory: { value: vector([0, 0, 0, 0]), type: 'vec4<f32>' },
       uTerritoryColor: { value: vector([1, 1, 1]), type: 'vec3<f32>' },
+      uFocus: { value: 0, type: 'f32' },
     });
     this.shader = Shader.from({
       gl: { vertex: GROUND_VERTEX, fragment: GROUND_FRAGMENT, name: 'triadia-ground', preferredFragmentPrecision: 'highp' },
@@ -93,11 +96,13 @@ export class GroundMesh {
   }
 
   /** Gibt zurück, ob sich der Nebel gerade verändert. */
-  update(view: View, width: number, height: number, time: number, dt: number): boolean {
+  update(view: View, width: number, height: number, time: number, dt: number, planning: boolean): boolean {
     const { uniforms } = this.uniforms;
     uniforms.uView.set([(view.left + view.right) / 2, (view.top + view.bottom) / 2, view.right - view.left, view.bottom - view.top]);
     uniforms.uScreen.set([width, height]);
     uniforms.uTime = time;
+    this.focus += ((planning ? 1 : 0) - this.focus) * (1 - Math.exp(-dt * 9));
+    uniforms.uFocus = this.focus;
     const { center, territory, nation } = this.state.settlement;
     uniforms.uTerritory.set([center.x, center.y, territory, territory > 0 ? 1 : 0]);
     const [r, g, b] = rgb(NATIONS[nation].colors.primary);

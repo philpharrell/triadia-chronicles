@@ -40,6 +40,8 @@ function roleOf({ button, ctrlKey }: PointerEvent): Role | null {
 
 /** Klassische Strategiesteuerung: links wählen und Rahmen ziehen, rechts Befehl, rechts oder Mitte ziehen schiebt. */
 export class MouseInput {
+  /** Baumodus: Links setzt nur, zieht keinen Rahmen und kennt keinen Doppelklick. */
+  private placing = false;
   private press: Press | null = null;
   private pointer: ScreenPoint | null = null;
   private lastClick: { time: number; at: ScreenPoint } | null = null;
@@ -54,6 +56,11 @@ export class MouseInput {
   }
 
   get panning(): boolean { return this.press?.phase === 'pan'; }
+
+  setPlacing(placing: boolean): void {
+    if (placing && !this.placing) this.cancelBox();
+    this.placing = placing;
+  }
 
   /** Liefert true, wenn der Zeiger festgehalten werden soll. */
   down(event: PointerEvent, at: ScreenPoint): boolean {
@@ -119,6 +126,10 @@ export class MouseInput {
 
   private track(press: Press, at: ScreenPoint, time: number): void {
     if (press.phase === 'press') {
+      if (this.placing && press.role === 'select') {
+        press.last = at;
+        return;
+      }
       if (Math.hypot(at.x - press.start.x, at.y - press.start.y) < DRAG_FROM) return;
       // Beim Schieben wird der Schwellenweg nicht nachgeholt, damit nichts springt.
       press.phase = press.role === 'select' ? 'box' : 'pan';
@@ -133,10 +144,15 @@ export class MouseInput {
     if (press.phase === 'pan') this.fling.release(timeStamp, this.camera);
     else if (press.phase === 'box') this.handlers.onBox(press.start, press.last, shiftKey);
     else if (press.phase === 'press' && press.role === 'context') this.handlers.onContext(press.start);
-    else if (press.phase === 'press' && press.role === 'select') this.click(press.start, timeStamp, shiftKey);
+    else if (press.phase === 'press' && press.role === 'select') this.click(press, timeStamp, shiftKey);
   }
 
-  private click(at: ScreenPoint, time: number, additive: boolean): void {
+  private click({ start: at, last }: Press, time: number, additive: boolean): void {
+    if (this.placing) {
+      this.lastClick = null;
+      this.handlers.onClick(last, additive, false);
+      return;
+    }
     const before = this.lastClick;
     const repeated = !additive && before !== null && time - before.time < DOUBLE_CLICK.time
       && Math.hypot(at.x - before.at.x, at.y - before.at.y) <= DOUBLE_CLICK.distance;

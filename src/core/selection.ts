@@ -19,6 +19,10 @@ export function targetPosition(state: SimState, target: PointTarget): TilePos | 
     case 'node': return state.map.nodes.get(target.id) ?? null;
     case 'animal': return state.animals.find((animal) => animal.id === target.id) ?? null;
     case 'citizen': return state.citizens.find((citizen) => citizen.id === target.id) ?? null;
+    case 'rubble': {
+      const rubble = state.rubble.find((entry) => entry.id === target.id);
+      return rubble ? { x: rubble.x + 0.5, y: rubble.y + 0.5 } : null;
+    }
     case 'building': {
       const building = state.settlement.buildings.find((entry) => entry.id === target.id);
       return building ? { x: building.door.x + 0.5, y: building.door.y + 0.5 } : null;
@@ -26,10 +30,25 @@ export function targetPosition(state: SimState, target: PointTarget): TilePos | 
   }
 }
 
+/** Auswahl ohne inzwischen verschwundene Ziele. Unverändert dasselbe Objekt, wenn nichts fehlt. */
+export function livingSelection(state: SimState, selection: Selection | null): Selection | null {
+  if (!selection) return null;
+  if (selection.kind !== 'citizens') return targetPosition(state, selection) ? selection : null;
+  const alive = selection.ids.filter((id) => state.citizens.some((citizen) => citizen.id === id));
+  return alive.length === selection.ids.length ? selection : groupSelection(alive);
+}
+
+/** Alle genannten Bürger sitzen gerade im Unterricht. */
+export function allInClass(state: SimState, ids: readonly number[]): boolean {
+  return ids.length > 0 && ids.every((id) => state.citizens.some((citizen) => citizen.id === id && citizen.task === 'learn'));
+}
+
+/** Nächster Bürger, der einen Befehl annehmen kann: nicht im Unterricht und nicht auf dem Schulweg. */
 export function nearestCitizen(state: SimState, at: TilePos): number | null {
   let best: number | null = null;
   let bestDistance = Infinity;
   for (const citizen of state.citizens) {
+    if (citizen.task === 'learn' || citizen.task === 'toSchool') continue;
     const distance = torusDistance(state.map, citizen, at);
     if (distance < bestDistance) {
       best = citizen.id;

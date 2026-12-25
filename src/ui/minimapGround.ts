@@ -37,7 +37,7 @@ export function createGroundLayer(): GroundLayer {
   if (!context) throw new Error('Canvas 2D wird für die Minimap benötigt.');
   let base = new Uint8ClampedArray(0);
   let image: ImageData | null = null;
-  let nodeCount = -1;
+  let nodesRevision = -1;
   let fogKey = '';
   let sinceWear = 0;
 
@@ -57,7 +57,7 @@ export function createGroundLayer(): GroundLayer {
     for (const node of map.nodes.values()) {
       paint(base, Math.floor(node.y) * map.width + Math.floor(node.x), NODE_COLORS[node.kind]);
     }
-    nodeCount = map.nodes.size;
+    nodesRevision = map.nodesRevision;
   };
 
   const compose = ({ fog, wear }: SimState): void => {
@@ -88,13 +88,13 @@ export function createGroundLayer(): GroundLayer {
       canvas.height = map.height;
       base = new Uint8ClampedArray(map.width * map.height * 4);
       image = context.createImageData(map.width, map.height);
-      nodeCount = -1;
+      nodesRevision = -1;
       fogKey = '';
     },
     refresh(state, dt) {
       sinceWear += dt;
       const key = `${state.fog.enabled}:${state.fog.revision}`;
-      const nodesChanged = nodeCount !== state.map.nodes.size;
+      const nodesChanged = nodesRevision !== state.map.nodesRevision;
       if (!nodesChanged && key === fogKey && sinceWear < WEAR_REFRESH_SECONDS) return;
       if (nodesChanged) buildBase(state);
       fogKey = key;

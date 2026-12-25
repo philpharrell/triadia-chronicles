@@ -1,19 +1,21 @@
 import { createRenderer } from '../engine/createRenderer';
 import { Simulation } from '../sim/Simulation';
 import { createHud } from '../ui/createHud';
+import { BUILDINGS } from '../data/buildings';
 import { CONFIG } from './Config';
 import type {
-  CameraView, GameController, GameEvents, GameRenderer, GameSpeed, Hud, NationId, PointerInfo, PointTarget,
-  Selection, SimState,
+  BuildingId, CameraView, CommandResult, GameController, GameEvents, GameRenderer, GameSpeed, Hud, NationId,
+  PlacementCheck, PointerInfo, PointTarget, ProfessionId, Selection, SimState, TilePos, Trainee,
 } from './contracts';
 import { EventBus } from './EventBus';
-import { groupSelection, nearestCitizen, selectedCitizens, targetPosition } from './selection';
+import { allInClass, groupSelection, livingSelection, nearestCitizen, selectedCitizens, targetPosition } from './selection';
 
 /** Verbindet Simulation, Darstellung und HUD und treibt die Hauptschleife. */
 export class GameEngine implements GameController {
   private readonly bus = new EventBus<GameEvents>();
   private hud: Hud | null = null;
   private current: Selection | null = null;
+  private check: PlacementCheck | null = null;
   private accumulator = 0;
   private lastTime = 0;
   private frame = 0;
@@ -26,11 +28,11 @@ export class GameEngine implements GameController {
     const renderer = await createRenderer({
       host: gameHost,
       state: simulation.state,
-      onSelect: (target, additive) => engine?.pointSelect(target, additive),
+      onSelect: (info, additive) => engine?.pointSelect(info, additive),
       onBoxSelect: (ids, additive) => engine?.selectCitizens(ids, additive),
       onSelectAlike: (ids) => engine?.selectCitizens(ids, false),
       onContext: (info) => engine?.contextAt(info),
-      onHover: (info) => engine?.bus.emit('hoverChanged', { info }),
+      onHover: (info) => engine?.hoverAt(info),
     });
     engine = new GameEngine(simulation, renderer);
     engine.hud = createHud(hudHost, engine);
@@ -43,6 +45,7 @@ export class GameEngine implements GameController {
   get state(): SimState { return this.simulation.state; }
   get camera(): CameraView { return this.renderer.camera; }
   get selection(): Selection | null { return this.current; }
+  get placement(): PlacementCheck | null { return this.check; }
 
   on<K extends keyof GameEvents>(event: K, handler: (payload: GameEvents[K]) => void): () => void {
     return this.bus.on(event, handler);
@@ -55,6 +58,7 @@ export class GameEngine implements GameController {
 
   setNation(nation: NationId): void {
     this.simulation.setNation(nation);
+    if (this.check) this.setPlacement(this.simulation.city.checkPlacement(this.check.type, this.check.x, this.check.y));
     this.bus.emit('nationChanged', { nation });
   }
 
@@ -74,12 +78,31 @@ export class GameEngine implements GameController {
     if (!at) return;
     const chosen = selectedCitizens(this.current);
     const nearest = chosen.length > 0 ? null : nearestCitizen(this.state, at);
-    const accepted = this.simulation.command(nearest === null ? chosen : [nearest], target);
+    const accepted = this.simulation.economy.command(nearest === null ? chosen : [nearest], target);
     this.renderer.showCommand(at, accepted > 0);
-    if (accepted === 0) this.bus.emit('notice', { text: 'Dorthin führt kein Weg.', at, tone: 'warn' });
+    if (accepted > 0) return;
+    const text = allInClass(this.state, chosen) ? 'Im Unterricht nimmt niemand Befehle an.' : 'Dorthin führt kein Weg.';
+    this.bus.emit('notice', { text, at, tone: 'warn' });
   }
 
+  startPlacement(type: BuildingId): void {
+    this.select(null);
+    this.movePlacement(type, this.camera.center);
+  }
+
+  cancelPlacement(): void {
+    if (this.check) this.setPlacement(null);
+  }
+
+  demolish(buildingId: number): CommandResult { return this.simulation.city.demolish(buildingId); }
+  setPaused(buildingId: number, paused: boolean): CommandResult { return this.simulation.city.setPaused(buildingId, paused); }
+  train(who: Trainee, target: ProfessionId): CommandResult { return this.simulation.economy.train(who, target); }
+  cancelTraining(citizenId: number): CommandResult { return this.simulation.economy.cancelTraining(citizenId); }
+  setConversion(percent: number): void { this.simulation.economy.setConversion(percent); }
+  convertNow(): CommandResult { return this.simulation.economy.convertNow(); }
+
   newWorld(): void {
+    this.cancelPlacement();
     const { clock, fog, settlement, map } = this.state;
     const next = new Simulation((map.seed * 31 + 17 + Math.floor(performance.now())) >>> 0, settlement.nation);
     next.state.clock.speed = clock.speed;
@@ -100,8 +123,39 @@ export class GameEngine implements GameController {
     this.bus.clear();
   }
 
-  private pointSelect(target: PointTarget, additive: boolean): void {
-    if (additive && target.kind === 'citizen') this.selectCitizens([target.id], true);
+  private setPlacement(check: PlacementCheck | null): void {
+    this.check = check;
+    this.renderer.setPlacement(check);
+    this.bus.emit('placementChanged', { check });
+  }
+
+  /** Die Grundfläche liegt mittig unter dem Zeiger. */
+  private movePlacement(type: BuildingId, at: TilePos): void {
+    const offset = (BUILDINGS[type].size - 1) / 2;
+    this.setPlacement(this.simulation.city.checkPlacement(type, Math.floor(at.x - offset), Math.floor(at.y - offset)));
+  }
+
+  private hoverAt(info: PointerInfo | null): void {
+    if (this.check && info) this.movePlacement(this.check.type, info.at);
+    this.bus.emit('hoverChanged', { info });
+  }
+
+  /** Klick setzt das Gebäude, mit Umschalt bleibt der Baumodus an. Beim Tippen zeigt der erste Tipp nur die Vorschau. */
+  private placeAt(before: PlacementCheck, info: PointerInfo, keepBuilding: boolean): void {
+    this.movePlacement(before.type, info.at);
+    const check = this.check;
+    if (!check || (info.touch && (check.x !== before.x || check.y !== before.y))) return;
+    // Die Ablehnung zeigt das HUD anhand der roten Vorschau.
+    if (check.problems.length > 0) return;
+    const result = this.simulation.city.place(check.type, check.x, check.y);
+    if (result.ok && !keepBuilding) this.setPlacement(null);
+    else this.movePlacement(check.type, info.at);
+  }
+
+  private pointSelect(info: PointerInfo, additive: boolean): void {
+    const { target } = info;
+    if (this.check) this.placeAt(this.check, info, additive);
+    else if (additive && target.kind === 'citizen') this.selectCitizens([target.id], true);
     else if (!additive) this.select(target);
   }
 
@@ -118,7 +172,8 @@ export class GameEngine implements GameController {
   }
 
   private contextAt(info: PointerInfo): void {
-    if (selectedCitizens(this.current).length > 0) this.command(info.target);
+    if (this.check) this.setPlacement(null);
+    else if (selectedCitizens(this.current).length > 0) this.command(info.target);
     else this.bus.emit('contextRequested', { info });
   }
 
@@ -134,6 +189,9 @@ export class GameEngine implements GameController {
       steps += 1;
     }
     if (steps === CONFIG.maxStepsPerFrame) this.accumulator %= step;
+    for (const event of this.simulation.takeEvents()) this.bus.emit('simEvent', { event });
+    const alive = livingSelection(this.state, this.current);
+    if (alive !== this.current) this.select(alive);
     this.renderer.render(Math.min(1, this.accumulator / step), dt);
     this.hud?.update(dt);
     this.frame = requestAnimationFrame(this.loop);

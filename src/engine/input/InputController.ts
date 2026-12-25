@@ -39,6 +39,8 @@ export class InputController {
 
   get panning(): boolean { return this.mouse.panning; }
 
+  setPlacing(placing: boolean): void { this.mouse.setPlacing(placing); }
+
   destroy(): void {
     this.abort.abort();
     this.wheel.destroy();

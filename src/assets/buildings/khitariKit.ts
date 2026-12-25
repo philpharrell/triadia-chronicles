@@ -30,9 +30,9 @@ export function combWindow(b: Brush, shape: Shape, u: number, v: number, r: numb
     ctx.fill();
     hex(r * 0.92);
     const glow = ctx.createRadialGradient(0, r * 0.2, 0, 0, 0, r);
-    glow.addColorStop(0, '#fff3b8');
-    glow.addColorStop(0.55, KH.amber);
-    glow.addColorStop(1, '#c4601a');
+    glow.addColorStop(0, b.lit ? '#fff3b8' : '#8a7a78');
+    glow.addColorStop(0.55, b.lit ? KH.amber : '#5b4a56');
+    glow.addColorStop(1, b.lit ? '#c4601a' : '#33222f');
     ctx.fillStyle = glow;
     ctx.fill();
   });
@@ -102,7 +102,7 @@ export function hive(b: Brush, x: number, y: number, profile: Profile, color: st
   return shape;
 }
 
-const dome = (r: number, z: number, height: number): Profile => [
+export const dome = (r: number, z: number, height: number): Profile => [
   [r * 0.96, z], [r * 1.05, z + height * 0.2], [r * 0.99, z + height * 0.46], [r * 0.79, z + height * 0.7], [r * 0.45, z + height * 0.91], [0.01, z + height],
 ];
 
@@ -131,8 +131,8 @@ export function burrow(b: Brush, x: number, y: number, r: number, h: number): vo
   arch(0.92, 0);
   const inside = ctx.createLinearGradient(0, py - h, 0, py + w * 0.4);
   inside.addColorStop(0, '#2c161c');
-  inside.addColorStop(0.6, '#8a4318');
-  inside.addColorStop(1, '#ffb947');
+  inside.addColorStop(0.6, b.lit ? '#8a4318' : '#3c2430');
+  inside.addColorStop(1, b.lit ? '#ffb947' : '#6b5458');
   ctx.fillStyle = inside;
   ctx.fill();
   for (const side of [-1, 1]) horn(b, px + side * w * 1.2, py + w * 0.16, px + side * w * 0.62, py - h * 1.28, side * w * 0.72, 2);

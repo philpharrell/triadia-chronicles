@@ -1,19 +1,24 @@
 import './hud.css';
 import './hud-panels.css';
+import './hud-economy.css';
 import './hud-desktop.css';
 import './hud-compact.css';
 import type { GameController, Hud } from '../core/contracts';
 import { groupSelection } from '../core/selection';
 import { NATIONS } from '../data/nations';
 import { applyNationColors } from './colors';
+import { createBuildMenu } from './BuildMenu';
 import { createContextMenu } from './ContextMenu';
 import { el } from './dom';
+import { createEventTicker } from './EventTicker';
+import { createFeedback } from './Feedback';
 import { createHelpPanel } from './HelpPanel';
 import { bindInput } from './input';
 import { createInspector } from './Inspector';
 import { createMinimap } from './Minimap';
 import { createNationSwitcher } from './NationSwitcher';
-import { createNoticeTicker } from './NoticeTicker';
+import { createPlacementHint } from './PlacementHint';
+import { createResourceBar } from './ResourceBar';
 import { neighbourCitizen, nextNation, selectionPlace } from './selectionTools';
 import { createSpeedControl } from './SpeedControl';
 import { createToolbar, type PanelId } from './Toolbar';
@@ -30,26 +35,43 @@ export function createHud(host: HTMLElement, game: GameController): Hud {
   let open: PanelId | null = null;
 
   const showPanels = (): void => {
-    root.dataset.panel = open ?? (game.selection ? 'inspector' : 'none');
+    root.dataset.panel = open ?? (game.placement ? 'placing' : game.selection ? 'inspector' : 'none');
     toolbar.showPanel(open);
   };
   const setPanel = (panel: PanelId | null): void => {
     open = panel;
+    // Wer das Baumenü öffnet, wählt neu. Alles andere darf neben dem Bauplatz offen sein.
+    if (panel === 'build') {
+      game.cancelPlacement();
+      build.refresh();
+    }
     showPanels();
   };
   const togglePanel = (panel: PanelId): void => setPanel(open === panel ? null : panel);
+  const closePanel = (): void => setPanel(null);
 
+  // Zuerst, damit eine Antwort dem Tooltip des nächsten Bedienelements Platz macht.
+  const feedback = createFeedback(root);
   const village = createVillageCard(game);
-  const nations = createNationSwitcher(game);
-  const minimap = createMinimap(game);
-  const ticker = createNoticeTicker(game);
+  const resources = createResourceBar(game);
   const speed = createSpeedControl(game);
-  const inspector = createInspector(game);
-  const help = createHelpPanel(() => setPanel(null));
-  const toolbar = createToolbar(game, ticker, togglePanel);
-  const menu = createContextMenu(game, () => tooltips.hide());
-  const tooltips = createTooltips(root, game, () => menu.isOpen);
-  const parts = [village, nations, minimap, ticker, speed, inspector, help, toolbar, menu, tooltips];
+  const ticker = createEventTicker(root, game, closePanel);
+  const help = createHelpPanel(closePanel);
+  const minimap = createMinimap(game);
+  const inspector = createInspector(game, feedback);
+  const build = createBuildMenu(game, feedback, closePanel);
+  const placing = createPlacementHint(root, game, feedback);
+  const nations = createNationSwitcher(game);
+  const toolbar = createToolbar(game, feedback, togglePanel);
+  const openBuildMenu = (): void => {
+    setPanel('build');
+    build.focus();
+  };
+  const menu = createContextMenu(game, feedback, { onOpen: () => tooltips.hide(), openBuildMenu });
+  const tooltips = createTooltips(root, game, () => menu.isOpen || feedback.isOpen);
+  const parts = [
+    feedback, village, resources, speed, ticker, help, minimap, inspector, build, placing, nations, toolbar, menu, tooltips,
+  ];
 
   const section = (name: string, ...children: HTMLElement[]): HTMLElement => {
     const element = el('div', `hud-${name}`);
@@ -57,11 +79,17 @@ export function createHud(host: HTMLElement, game: GameController): Hud {
     return element;
   };
   root.append(
-    section('top', village.element, nations.element, speed.element),
+    section('top', village.element, resources.element, speed.element),
     section('middle', ticker.element, help.element),
-    section('bottom', minimap.element, section('deck', inspector.element), section('tools', toolbar.dock, toolbar.zoom)),
+    section(
+      'bottom',
+      minimap.element,
+      section('deck', inspector.element, build.element, placing.element),
+      section('tools', nations.element, ticker.history, toolbar.dock, toolbar.zoom),
+    ),
     menu.element,
     tooltips.element,
+    feedback.element,
   );
 
   const applyColors = (): void => applyNationColors(root, NATIONS[game.state.settlement.nation]);
@@ -76,11 +104,13 @@ export function createHud(host: HTMLElement, game: GameController): Hud {
     game.select({ kind: 'citizen', id });
     focusSelection();
   };
-  /** Ein Schritt je Druck: Menü, Bereich, Auswahl, zuletzt der Tastaturfokus. */
+  /** Ein Schritt je Druck: Menü, Bauplatz, Bereich, Auswahl, zuletzt der Tastaturfokus. */
   const cancel = (): void => {
     tooltips.hide();
+    feedback.hide();
     if (menu.close()) return;
-    if (open) setPanel(null);
+    if (game.placement) game.cancelPlacement();
+    else if (open) closePanel();
     else if (game.selection) game.select(null);
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   };
@@ -94,7 +124,11 @@ export function createHud(host: HTMLElement, game: GameController): Hud {
     game.on('stateReplaced', applyColors),
     game.on('selectionChanged', () => {
       // Auf dem Desktop ist neben der Auswahl Platz für die Hilfe, so lässt sich beim Lesen ausprobieren.
-      if (compact.matches || open !== 'help') setPanel(null);
+      if (compact.matches || open !== 'help') closePanel();
+      else showPanels();
+    }),
+    game.on('placementChanged', () => {
+      if (open === 'build' && game.placement) closePanel();
       else showPanels();
     }),
     bindInput(root, {
@@ -107,6 +141,10 @@ export function createHud(host: HTMLElement, game: GameController): Hud {
       nextCitizen: () => stepCitizen(1),
       previousCitizen: () => stepCitizen(-1),
       allCitizens: () => game.select(groupSelection(game.state.citizens.map(({ id }) => id))),
+      build: () => {
+        if (open === 'build') closePanel();
+        else openBuildMenu();
+      },
       fog: () => game.setFogEnabled(!game.state.fog.enabled),
       nation: () => game.setNation(nextNation(game.state.settlement.nation)),
       help: () => {

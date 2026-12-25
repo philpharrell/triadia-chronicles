@@ -6,6 +6,7 @@ import { barrel, box, contactShadow, crate, doorOn, flagPole, hanging, logPile, 
 import { cylinder, facing, leftWall, revolve } from '../kit/shapes';
 import { dab, line, poly } from '../kit/surface';
 import { AZ, azurierKit as kit, gear, lampString, softRoof } from './azurierKit';
+import { plotBrushes } from './plots';
 
 function townHall(b: Brush): void {
   kit.ground(b);
@@ -97,8 +98,10 @@ function warehouse(b: Brush): void {
   barrel(b, 0.86, 0.3);
 }
 
+export const MUSHROOM_CAPS = ['#d8503f', '#e08a3c', '#a8527a'] as const;
+
 /** Riesenpilz einer Beetreihe. */
-function mushroom(b: Brush, x: number, y: number, s: number, cap: string): void {
+export function mushroom(b: Brush, x: number, y: number, s: number, cap: string): void {
   contactShadow(b, x, y, 0.1 * s, 0.45);
   paintSurface(b.ctx, revolve(x, y, [[0.05 * s, 0], [0.035 * s, 5 * s], [0.045 * s, 9 * s]]), { color: '#f5e6cb', style: 'plain', rows: 1, columns: 1, rng: b.rng });
   const [gx, gy] = project([x, y, 8.4 * s]);
@@ -112,13 +115,14 @@ function mushroom(b: Brush, x: number, y: number, s: number, cap: string): void 
 }
 
 function plantation(b: Brush): void {
-  kit.ground(b);
-  kit.fence(b, 1.4, true);
+  const { base, crop, front } = plotBrushes(b);
+  kit.ground(base);
+  kit.fence(base, 1.4, true);
   const beds = [-0.95, -0.35, 0.25, 0.85];
   for (const bx of beds) {
     for (let i = 0; i < 90; i += 1) {
       const [px, py] = project([bx + (b.rng() - 0.5) * 0.34, (b.rng() - 0.5) * 2.4, 1.5]);
-      dab(b.ctx, px, py, 3.6, 1.9, 0, css(lit(jitter('#6b4432', 0.16, b.rng), 0.5 + b.rng() * 0.24)));
+      dab(base.ctx, px, py, 3.6, 1.9, 0, css(lit(jitter('#6b4432', 0.16, b.rng), 0.5 + b.rng() * 0.24)));
     }
   }
   const items: { depth: number; draw: () => void }[] = [];
@@ -128,14 +132,17 @@ function plantation(b: Brush): void {
       if (bx < -0.6 && y < -0.35) continue;
       const s = 0.95 + b.rng() * 0.5;
       const x = bx + (b.rng() - 0.5) * 0.1;
-      const cap = ['#d8503f', '#e08a3c', '#a8527a'][Math.floor(b.rng() * 3)] ?? '#d8503f';
-      items.push({ depth: x + y, draw: () => mushroom(b, x, y, s, cap) });
+      const variant = Math.floor(b.rng() * 3);
+      items.push({ depth: x + y, draw: () => {
+        b.crops.push({ x, y, s, variant });
+        mushroom(crop, x, y, s, MUSHROOM_CAPS[variant] ?? MUSHROOM_CAPS[0]);
+      } });
     }
   });
-  items.push({ depth: -1.5, draw: () => kit.house(b, { x: -0.9, y: -0.86, r: 0.36, h: 21, rise: 24, roof: '#a8527a', windows: 1 }) });
-  items.push({ depth: 1.55, draw: () => { barrel(b, 1.22, 0.4); sack(b, 1.24, 0.62, '#d9a07c'); } });
+  items.push({ depth: -1.5, draw: () => kit.house(base, { x: -0.9, y: -0.86, r: 0.36, h: 21, rise: 24, roof: '#a8527a', windows: 1 }) });
+  items.push({ depth: 1.55, draw: () => { barrel(front, 1.22, 0.4); sack(front, 1.24, 0.62, '#d9a07c'); } });
   items.sort((a, z) => a.depth - z.depth).forEach((item) => item.draw());
-  kit.fence(b, 1.4, false);
+  kit.fence(front, 1.4, false);
 }
 
 function watchtower(b: Brush): void {

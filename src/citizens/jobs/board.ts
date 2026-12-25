@@ -1,0 +1,105 @@
+/** Wer macht was? Reihenfolge der Arbeiten je Beruf und Spielerbefehle mit passender Arbeit. */
+import type { BuildingState, GoodId, PointTarget, ProfessionId, ResourceNode } from '../../core/contracts';
+import { torusDistance } from '../../core/torus';
+import { BUILDINGS } from '../../data/buildings';
+import { ClaimKind } from '../claims';
+import type { Order } from '../orders';
+import { NODE_REACH } from '../orders';
+import type { Services } from '../services';
+import { isSite } from '../town';
+import type { Job, Worker } from '../worker';
+import { tileCenter } from '../movement';
+import { AttendSchool } from './attendSchool';
+import { buildAt, findSite } from './build';
+import { findDelivery } from './deliver';
+import { clearRubble, findNode, findRubble, gatherNode } from './gather';
+import { findHarvest } from './harvest';
+import { Haul, UnloadFirst } from './haul';
+import { findPrey, huntAnimal } from './hunt';
+import { MoveOrder, Wait } from './idle';
+import { takePost } from './operate';
+import { findUnknown } from './scout';
+
+type Finder = (services: Services, worker: Worker) => Job | null;
+
+const findGood = (good: GoodId): Finder => (services, worker) => findNode(services, worker, good, worker.citizen);
+
+/** Arbeiten je Beruf, die wichtigste zuerst. Betreiberposten vergibt Posts. */
+const DUTIES: Partial<Record<ProfessionId, readonly Finder[]>> = {
+  carrier: [findDelivery, findHarvest, findRubble, findGood('food')],
+  builder: [findSite],
+  woodcutter: [findGood('wood')],
+  stonemason: [findRubble, findGood('stone')],
+  hunter: [findPrey],
+  scout: [findUnknown],
+};
+
+const GATHERED_BY: Partial<Record<ProfessionId, GoodId>> = { woodcutter: 'wood', stonemason: 'stone' };
+
+export const operatorOf = (building: BuildingState): ProfessionId | null => BUILDINGS[building.type].operator;
+
+export class JobBoard {
+  constructor(private readonly services: Services) {}
+
+  /** Nächste Aufgabe: zuerst Ware wegbringen, dann Schule, dann Arbeit, sonst warten. */
+  next(worker: Worker): Job {
+    if (worker.load > 0) return new Haul(this.services, worker);
+    if (worker.training) return new AttendSchool(this.services, worker, worker.training);
+    return this.work(worker) ?? new Wait(this.services, worker);
+  }
+
+  work(worker: Worker): Job | null {
+    for (const find of DUTIES[worker.citizen.profession] ?? []) {
+      const job = find(this.services, worker);
+      if (job) return job;
+    }
+    return null;
+  }
+
+  /** Aufgabe nach einem Spielerbefehl. Ohne passende Arbeit geht der Bürger nur hin. */
+  ordered(worker: Worker, target: PointTarget, order: Order): Job {
+    const work = this.matchingWork(worker, target, order.tile);
+    if (work) return worker.load > 0 ? new UnloadFirst(this.services, worker, work) : work;
+    const building = target.kind === 'building' ? this.services.town.find(target.id) : null;
+    return new MoveOrder(this.services, worker, order.tile, order.face, building);
+  }
+
+  private matchingWork(worker: Worker, target: PointTarget, tile: number): Job | null {
+    const { services } = this;
+    const { state, town } = services;
+    const { profession } = worker.citizen;
+    switch (target.kind) {
+      case 'node': {
+        const node = state.map.nodes.get(target.id);
+        return node && GATHERED_BY[profession] === node.good ? this.gather(worker, node, tile) : null;
+      }
+      case 'rubble': {
+        const rubble = state.rubble.find((entry) => entry.id === target.id);
+        if (!rubble || profession !== 'stonemason') return null;
+        return clearRubble(services, worker, rubble, services.nav.tileOf(rubble)) ?? findRubble(services, worker);
+      }
+      case 'animal': {
+        const animal = state.animals.find((entry) => entry.id === target.id);
+        return animal && profession === 'hunter' ? huntAnimal(services, worker, animal) : null;
+      }
+      case 'building': {
+        const building = town.find(target.id);
+        if (!building) return null;
+        if (isSite(building)) return profession === 'builder' ? buildAt(services, worker, building) : null;
+        return operatorOf(building) === profession ? takePost(services, worker, building) : null;
+      }
+      default:
+        return null;
+    }
+  }
+
+  /** Am gewünschten Rohstoff, wenn dort noch Platz und Vorrat ist, sonst am nächsten gleicher Art. */
+  private gather(worker: Worker, node: ResourceNode, tile: number): Job | null {
+    const { services } = this;
+    const { map } = services.state;
+    const own = tileCenter(services.state, services.nav.tileOf(node));
+    const isBeside = torusDistance(map, own, tileCenter(services.state, tile)) <= NODE_REACH
+      && services.claims.isFree(ClaimKind.Tile, tile, worker.citizen.id);
+    return (isBeside ? gatherNode(services, worker, node, tile) : null) ?? findNode(services, worker, node.good, node);
+  }
+}

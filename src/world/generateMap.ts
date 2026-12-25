@@ -117,5 +117,5 @@ export function generateMap(options: MapOptions): MapData {
   const low = quantile(tintNoise, 0.01);
   const span = Math.max(1e-6, quantile(tintNoise, 0.99) - low);
   const tint = Uint8Array.from(tintNoise, (v) => Math.round(Math.min(1, Math.max(0, (v - low) / span)) * 255));
-  return { width, height, seed, terrain, tint, nodes, nodeAt, buildingAt: new Int32Array(size).fill(-1) };
+  return { width, height, seed, terrain, tint, nodes, nodeAt, nodesRevision: 0, buildingAt: new Int32Array(size).fill(-1) };
 }

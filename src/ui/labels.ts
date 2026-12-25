@@ -1,7 +1,6 @@
 import {
   Terrain,
-  type AnimalKind, type AnimalState, type BuildingCategory, type CitizenState, type NodeKind,
-  type ProfessionId, type TerrainCode,
+  type AnimalKind, type AnimalState, type BuildingCategory, type CitizenTask, type NodeKind, type TerrainCode,
 } from '../core/contracts';
 
 export const TERRAIN_LABELS: Record<TerrainCode, string> = {
@@ -21,27 +20,33 @@ export const NODE_LABELS: Record<NodeKind, string> = {
   berries: 'Beerenstrauch',
 };
 
-/** Was ein Bürger dort tut, als Ergänzung zu „Rechtsklick:“. */
-export const NODE_WORK: Record<NodeKind, string> = {
-  broadleaf: 'Holz schlagen',
-  conifer: 'Holz schlagen',
-  birch: 'Holz schlagen',
-  rock: 'Stein hauen',
-  berries: 'Beeren pflücken',
-};
-
 export const ANIMAL_LABELS: Record<AnimalKind, string> = { deer: 'Hirsch', boar: 'Wildschwein', rabbit: 'Hase' };
 
 export const ANIMAL_ACTIVITY: Record<AnimalState['activity'], string> = {
   graze: 'frisst',
   wander: 'streift umher',
   flee: 'flieht',
+  raid: 'frisst deine Beete leer',
 };
 
-export const CITIZEN_ACTIVITY: Record<CitizenState['activity'], string> = {
-  idle: 'ruht sich aus',
-  walk: 'ist unterwegs',
-  work: 'arbeitet',
+/** Was ein Bürger gerade tut, als Satzteil ohne Namen. */
+export const TASK_LABELS: Record<CitizenTask, string> = {
+  free: 'hat nichts zu tun',
+  order: 'folgt deinem Befehl',
+  deliver: 'beliefert eine Baustelle',
+  haul: 'bringt Waren ins Lager',
+  build: 'baut',
+  chop: 'fällt Bäume',
+  mine: 'bricht Steine',
+  hunt: 'ist auf der Jagd',
+  plant: 'pflegt die Beete',
+  harvest: 'erntet',
+  pick: 'pflückt Beeren',
+  clearRubble: 'räumt Bauschutt',
+  scout: 'erkundet die Gegend',
+  operate: 'ist im Dienst',
+  toSchool: 'geht zur Schule',
+  learn: 'lernt in der Schule',
 };
 
 export const CATEGORY_LABELS: Record<BuildingCategory, string> = {
@@ -52,24 +57,4 @@ export const CATEGORY_LABELS: Record<BuildingCategory, string> = {
   culture: 'Kultur',
   trade: 'Handel',
   military: 'Militär',
-};
-
-export const PROFESSION_LABELS: Record<ProfessionId, string> = {
-  carrier: 'Träger',
-  builder: 'Baumeister',
-  woodcutter: 'Holzfäller',
-  stonemason: 'Steinmetz',
-  hunter: 'Jäger',
-  scholar: 'Gelehrter',
-  planter: 'Plantagenbauer',
-  scout: 'Späher',
-  trader: 'Händler',
-  diplomat: 'Diplomat',
-  policeman: 'Polizist',
-  innkeeper: 'Wirt',
-  newsboy: 'Zeitungsjunge',
-  banker: 'Bankier',
-  priest: 'Priester',
-  weaponsmith: 'Waffenschmied',
-  cityFounder: 'Stadtgründer',
 };

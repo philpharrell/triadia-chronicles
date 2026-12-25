@@ -24,6 +24,17 @@ export class Figure {
     this.hy = Math.sin(angle);
   }
 
+  /** Dieselbe Figur, deren Nullpunkt um `forward` nach vorn verschoben ist, etwa für einen gebeugten Kopf. */
+  shifted(forward: number): Pick<Figure, 'limb' | 'ball' | 'mark' | 'toward'> {
+    const move = ([f, s, z]: BodyPoint): BodyPoint => [f + forward, s, z];
+    return {
+      limb: (a, b, ra, rb, color, bias) => this.limb(move(a), move(b), ra, rb, color, bias),
+      ball: (at, r, color, bias) => this.ball(move(at), r, color, bias),
+      mark: (at, draw, bias) => this.mark(move(at), draw, bias),
+      toward: (f, s) => this.toward(f, s),
+    };
+  }
+
   /** Wie stark eine Körperrichtung zum Betrachter zeigt, -1 bis 1. */
   toward(f: number, s: number): number {
     return (f * this.hy + s * this.hx) / (Math.hypot(f, s) || 1);
