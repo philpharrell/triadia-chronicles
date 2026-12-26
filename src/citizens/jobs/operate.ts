@@ -24,8 +24,8 @@ export function nextBed(beds: readonly number[]): number {
   return best;
 }
 
-/** Gemeinsamer Rahmen: Posten halten, solange das Gebäude offen ist. */
-abstract class PostJob implements Job {
+/** Gemeinsamer Rahmen: Dienst tun, solange das Gebäude offen ist und der Posten dem Bürger gehört. */
+export abstract class PostJob implements Job {
   readonly rank = 'work';
   protected onDuty = false;
 
@@ -42,7 +42,8 @@ abstract class PostJob implements Job {
 
   tick(dt: number): JobResult {
     const { services, worker, building } = this;
-    if (!services.town.has(building) || !isOpen(building)) return 'done';
+    const isOwn = building.operatorId === worker.citizen.id;
+    if (!isOwn || !services.town.has(building) || !isOpen(building)) return 'done';
     if (this.onDuty) return this.operate(dt);
     const walk = services.nav.walkTo(worker, this.goal, dt);
     if (walk !== 'arrived') return walk === 'walking' ? 'busy' : 'failed';
@@ -54,13 +55,10 @@ abstract class PostJob implements Job {
   /** Der Schritt der Ankunft endet an der Tür, damit die Zielmarke eines Befehls dort erlischt. */
   protected arrive(): JobResult { return 'busy'; }
 
-  /** Gibt den Posten frei, damit ein anderer übernehmen kann. */
+  /** Verlässt den Arbeitsplatz. Der Posten selbst bleibt dem Bürger, siehe Posts. */
   end(): void {
     const { worker, building } = this;
-    worker.postId = null;
-    if (building.operatorId !== worker.citizen.id) return;
-    building.operatorId = null;
-    building.operatorPresent = false;
+    if (building.operatorId === worker.citizen.id) building.operatorPresent = false;
   }
 }
 
@@ -111,12 +109,10 @@ class PlantationPost extends PostJob {
   }
 }
 
-/** Setzt den Bürger als Betreiber ein. Null, wenn der Posten schon vergeben ist. */
-export function takePost(services: Services, worker: Worker, building: BuildingState): Job | null {
-  if (building.operatorId !== null || !isOpen(building)) return null;
-  building.operatorId = worker.citizen.id;
-  building.operatorPresent = false;
-  worker.postId = building.id;
+/** Dienst auf dem eigenen Posten. Null ohne Posten oder solange das Gebäude ruht. */
+export function findDuty(services: Services, worker: Worker): Job | null {
+  const building = worker.postId === null ? null : services.town.find(worker.postId);
+  if (!building || building.operatorId !== worker.citizen.id || !isOpen(building)) return null;
   return building.type === 'plantation'
     ? new PlantationPost(services, worker, building) : new IndoorPost(services, worker, building);
 }

@@ -132,7 +132,9 @@ export class CreatureLayer {
       // Dem Betrachter zugewandt trägt der Bürger vor der Brust, sonst sichtbar auf dem Rücken.
       const front = Math.cos(angle) > 0.4;
       const reach = front ? 6 : -7;
-      const goods = this.pool.frame(load, 0, x + Math.sin(angle) * reach, y + Math.cos(angle) * reach * 0.5 - (front ? 7.4 : 12) - hop, 1.12, y + 0.03);
+      // Von der Seite gesehen steckt die Last hinter der Schulter, sonst liegt sie vor dem Körper.
+      const depth = Math.abs(gait.facing) === 2 ? y - 0.03 : y + 0.03;
+      const goods = this.pool.frame(load, 0, x + Math.sin(angle) * reach, y + Math.cos(angle) * reach * 0.5 - (front ? 7.4 : 12) - hop, 1.12, depth);
       if (goods) goods.alpha = alpha;
     });
   }

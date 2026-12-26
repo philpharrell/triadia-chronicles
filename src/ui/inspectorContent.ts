@@ -85,13 +85,13 @@ function describeNode(state: SimState, node: ResourceNode): InspectorModel {
   };
 }
 
-function describeBuilding(state: SimState, building: BuildingState): InspectorModel {
+function describeBuilding(building: BuildingState): InspectorModel {
   const { names, description } = BUILDINGS[building.type];
   return {
     title: names[building.nation],
     subtitle: describeStatus(building),
     description,
-    rows: buildingRows(state, building),
+    rows: buildingRows(building),
     meter: building.status === 'site'
       ? { label: 'Baufortschritt', value: building.construction }
       : { label: 'Zustand', value: building.maxHp > 0 ? building.hp / building.maxHp : 0 },
@@ -138,6 +138,8 @@ function describeCitizen(state: SimState, citizen: CitizenState): InspectorModel
   }
   if (citizen.order) rows.push({ label: 'Befehl', value: `zu ${formatTile(citizen.order.x, citizen.order.y)}` });
   if (training) rows.push({ label: 'Neuer Beruf', value: PROFESSIONS[training.target].name });
+  const post = state.settlement.buildings.find(({ id }) => id === training?.postId);
+  if (post) rows.push({ label: 'Übernimmt dann', value: BUILDINGS[post.type].names[post.nation], target: { kind: 'building', id: post.id } });
   return {
     title: citizen.name,
     subtitle: PROFESSIONS[citizen.profession].name,
@@ -158,7 +160,7 @@ export function describeSelection(state: SimState, selection: PointTarget): Insp
     }
     case 'building': {
       const building = state.settlement.buildings.find((b) => b.id === selection.id);
-      return building ? describeBuilding(state, building) : null;
+      return building ? describeBuilding(building) : null;
     }
     case 'animal': {
       const animal = state.animals.find((a) => a.id === selection.id);

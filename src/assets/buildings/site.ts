@@ -9,7 +9,7 @@ import { horn } from './khitariKit';
 import type { PaintedBuilding } from './paintBuilding';
 import { KITS, paintLayers } from './paintBuilding';
 import { scaffoldBack, scaffoldFront } from './scaffold';
-import type { SiteBody } from './siteShells';
+import { bodyOf, ropeReach } from './siteLayout';
 import { SHELLS } from './siteShells';
 
 /** 0 nur abgesteckt, 1 Fundament, 2 bis 4 wachsende Wände, 5 Dachstuhl. */
@@ -21,34 +21,6 @@ const DOME_SHARE = [0, 0.1, 0.3, 0.52, 0.76, 0.76] as const;
 
 export const siteStep = (construction: number): SiteStep =>
   (construction <= 0 ? 0 : Math.min(SITE_STEPS - 1, 1 + Math.floor(construction * (SITE_STEPS - 1)))) as SiteStep;
-
-/** Die Rohbauten stehen dort, wo später der Hauptbau des fertigen Gebäudes steht. */
-const BODIES: Record<NationId, Partial<Record<BuildingId, SiteBody>>> = {
-  azurier: {
-    smallHouse: { x: -0.06, y: -0.06, w: 1.2, d: 1.2, h: 27, rise: 40 },
-    school: { x: -0.28, y: -0.22, w: 1.12, d: 1.12, h: 30, rise: 30 },
-    warehouse: { x: -0.1, y: -0.12, w: 1.36, d: 1.36, h: 30, rise: 26 },
-    plantation: { x: -0.9, y: -0.86, w: 0.72, d: 0.72, h: 21, rise: 24 },
-    watchtower: { x: 0, y: 0, w: 0.5, d: 0.5, h: 66, rise: 20 },
-  },
-  sylvaris: {
-    smallHouse: { x: -0.08, y: -0.12, w: 1.25, d: 1, h: 30, rise: 31 },
-    school: { x: -0.16, y: -0.26, w: 1.22, d: 0.66, h: 34, rise: 26 },
-    warehouse: { x: -0.06, y: -0.14, w: 1.42, d: 1.02, h: 30, rise: 25 },
-    plantation: { x: -0.72, y: -0.76, w: 0.8, d: 0.8, h: 23, rise: 25 },
-    watchtower: { x: 0, y: 0, w: 0.4, d: 0.4, h: 69, rise: 22 },
-  },
-  khitari: {
-    smallHouse: { x: -0.12, y: -0.04, w: 1.12, d: 1.12, h: 18, rise: 32 },
-    school: { x: -0.3, y: -0.2, w: 1.04, d: 1.04, h: 16, rise: 29 },
-    warehouse: { x: -0.1, y: -0.06, w: 1.2, d: 1.2, h: 16, rise: 26 },
-    plantation: { x: -0.86, y: -0.86, w: 0.84, d: 0.84, h: 10, rise: 25 },
-    watchtower: { x: 0, y: 0, w: 0.54, d: 0.54, h: 30, rise: 56 },
-  },
-};
-
-const bodyOf = (nation: NationId, type: BuildingId, size: number): SiteBody =>
-  BODIES[nation][type] ?? { x: 0, y: -0.04, w: size * 0.6, d: size * 0.54, h: 28 + size * 3, rise: 28 };
 
 const EARTH: Record<NationId, readonly [string, string]> = {
   azurier: ['#9c6f49', '#cdbca6'], sylvaris: ['#93795a', '#e6dcc4'], khitari: ['#94663a', '#d9ac62'],
@@ -69,7 +41,7 @@ function stake(b: Brush, x: number, y: number): void {
 
 /** Leine mit bunten Bändern um die hinteren oder vorderen Kanten. */
 function rope(b: Brush, back: boolean): void {
-  const r = b.size / 2 - 0.06;
+  const r = ropeReach(b.size);
   const s = back ? -1 : 1;
   const corners = [[-r, r], [s * r, s * r], [r, -r]] as const;
   const { primary, secondary } = b.nation.colors;
@@ -93,26 +65,40 @@ function rope(b: Brush, back: boolean): void {
   }
 }
 
-/** Baustelle in einem von sechs Bauabschnitten. */
+/** Boden, hintere und vordere Leine eines Bauplatzes. */
+export type PlotPart = 'ground' | 'back' | 'front';
+export type PlotSize = 1 | 2 | 3;
+const LOOK = { rim: 0.42, outline: 0.5, sun: 0.12 } as const;
+
+/** Abgesteckter Bauplatz in Teilen, damit Material und Rohbau zwischen den Leinen stehen können. */
+export function paintPlot(nation: NationId, size: PlotSize, part: PlotPart): PaintedBuilding {
+  const width = size * 64 + 24;
+  const above = size * 16 + 24;
+  const sheet = { width, height: above + size * 16 + 10, anchorX: width / 2, anchorY: above, seed: size * 57 + nation.length * 19, size };
+  return paintLayers(nation, sheet, { lit: false }, LOOK, (b) => {
+    const [earth, slab] = EARTH[nation];
+    if (part === 'ground') groundPatch(b, earth, slab, 0.05);
+    else rope(b, part === 'back');
+  });
+}
+
+/** Rohbau mit Gerüst in einem von sechs Bauabschnitten. Im ersten steht noch nichts auf dem Bauplatz. */
 export function paintSite(nation: NationId, type: BuildingId, step: SiteStep): PaintedBuilding {
   const { size } = BUILDINGS[type];
-  const body = bodyOf(nation, type, size);
-  const width = size * 64 + 24;
-  const above = Math.ceil(size * 16 + body.h + body.rise + 24);
+  const body = bodyOf(nation, type);
+  const width = step > 0 ? size * 64 + 24 : 2;
+  const above = step > 0 ? Math.ceil(size * 16 + body.h + body.rise + 24) : 1;
   const share = (nation === 'khitari' ? DOME_SHARE : WALL_SHARE)[step];
-  const sheet = { width, height: above + size * 16 + 10, anchorX: width / 2, anchorY: above, seed: type.length * 57 + nation.length * 19, size };
+  const sheet = { width, height: step > 0 ? above + size * 16 + 10 : 2, anchorX: width / 2, anchorY: above, seed: type.length * 57 + nation.length * 19, size };
   const { walls, roof } = SHELLS[nation];
   const wallTop = nation === 'khitari' ? (body.h + body.rise) * share : body.h * share;
   const top = Math.min(wallTop + 15, wallTop < 12 ? 0 : body.h + body.rise * 0.6);
-  return paintLayers(nation, sheet, { lit: false }, { rim: 0.42, outline: 0.5, sun: 0.12 }, (b) => {
-    const [earth, slab] = EARTH[nation];
-    groundPatch(b, earth, slab, 0.05);
-    rope(b, true);
+  return paintLayers(nation, sheet, { lit: false }, LOOK, (b) => {
+    if (step === 0) return;
     if (type === 'plantation' && step >= 3) KITS[nation].fence(b, 1.4, true);
     if (top > 0) scaffoldBack(b, nation, body, top);
-    if (step > 0) walls(b, body, share);
+    walls(b, body, share);
     if (step === SITE_STEPS - 1) roof(b, body);
     if (top > 0) scaffoldFront(b, nation, body, top);
-    rope(b, false);
   });
 }

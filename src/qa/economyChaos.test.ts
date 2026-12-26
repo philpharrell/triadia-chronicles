@@ -58,7 +58,8 @@ describe('Abriss und Pause mitten in jeder Aufgabe', () => {
         });
         const waitsInSchool = action === 'pause' && type === 'school';
         if (!waitsInSchool) expect(citizen.inside).toBeNull();
-        expect(building.operatorId).toBeNull();
+        expect(building.operatorPresent).toBe(false);
+        if (action === 'demolish') expect(building.operatorId).toBeNull();
         expect(workerOf(sim, citizen).job).not.toBeNull();
       }
     }
@@ -86,6 +87,10 @@ function playWild(seed: number, minutes: number): Simulation {
     () => { const { x, y } = near(); return city.place(pick(TYPES), x, y); },
     () => economy.train({ from: pick(PROFESSIONS) }, pick(PROFESSIONS)),
     () => economy.train({ ids: [pick(state.citizens).id, pick(state.citizens).id] }, pick(PROFESSIONS)),
+    () => economy.assignOperator(pick(state.settlement.buildings).id, { ids: [pick(state.citizens).id, pick(state.citizens).id] }),
+    () => economy.assignOperator(pick(state.settlement.buildings).id, { from: pick(PROFESSIONS) }),
+    () => rng() < 0.5 && economy.assignOperator(pick(state.settlement.buildings).id, null),
+    () => economy.setAutoOperators(rng() < 0.5),
     () => economy.cancelTraining(pick(state.citizens).id),
     () => rng() < 0.4 && city.demolish(pick(state.settlement.buildings).id),
     () => { const b = pick(state.settlement.buildings); return city.setPaused(b.id, !b.paused); },

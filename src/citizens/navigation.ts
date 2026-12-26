@@ -42,6 +42,11 @@ export class Navigator {
     return this.regions.connected(this.tileOf(worker.citizen), tile);
   }
 
+  /** Wie canReach, aber wer gerade aus einer Baustelle hinausläuft, gilt auch: Er kommt gleich an. */
+  isWithinReach(worker: Worker, tile: number): boolean {
+    return !this.paths.isWalkable(this.tileOf(worker.citizen)) || this.canReach(worker, tile);
+  }
+
   /** Geht weiter zur Kachel. Jeden Schritt mit demselben Ziel aufrufen, bis `arrived` kommt. */
   walkTo(worker: Worker, tile: number, dt: number): WalkResult {
     if (worker.destination !== tile) {

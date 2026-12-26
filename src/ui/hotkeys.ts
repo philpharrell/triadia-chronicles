@@ -1,7 +1,7 @@
 /** Einzige Liste aller HUD-Tasten. Tastatursteuerung, Tooltips und Hilfe lesen dieselben Einträge. */
 export type HudAction =
   | 'pause' | 'speed1' | 'speed2' | 'speed4' | 'village' | 'centre' | 'nextCitizen' | 'previousCitizen'
-  | 'allCitizens' | 'build' | 'fog' | 'nation' | 'help' | 'cancel';
+  | 'allCitizens' | 'build' | 'fog' | 'nation' | 'settings' | 'help' | 'cancel';
 
 export interface Hotkey {
   /** Wert von KeyboardEvent.key, Buchstaben klein. */
@@ -30,6 +30,7 @@ export const HOTKEYS: Readonly<Record<HudAction, Hotkey>> = {
   build: { key: 'b', label: 'Baumenü' },
   fog: { key: 'f', label: 'Nebel ein und aus' },
   nation: { key: 'v', label: 'Nächstes Volk ansehen' },
+  settings: { key: 'e', label: 'Einstellungen' },
   help: { key: '?', label: 'Steuerung anzeigen' },
   cancel: { key: 'Escape', label: 'Schließen, Abbrechen' },
 };

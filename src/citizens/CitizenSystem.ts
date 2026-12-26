@@ -25,7 +25,7 @@ export class CitizenSystem implements SimSystem {
   private readonly byId = new Map<number, Worker>();
   private readonly board: JobBoard;
   private readonly planner: OrderPlanner;
-  private readonly posts: Posts;
+  readonly posts: Posts;
   private cursor = 0;
 
   constructor(private readonly services: Services) {
@@ -71,6 +71,7 @@ export class CitizenSystem implements SimSystem {
     const worker: Worker = {
       citizen, index, laneX, laneY, destination: -1, path: [], step: 0, stampedTile: tile, job: null, load: 0,
       seekAt: 0, working: false, orderTile: -1, exit: -1, cutOffSince: null, training: null, postId: null, avoid: null,
+      unloadWait: 0, restUntil: 0,
     };
     state.citizens.push(citizen);
     this.workers.push(worker);
@@ -93,8 +94,11 @@ export class CitizenSystem implements SimSystem {
     };
     const orders = this.planner.plan(chosen.map((worker) => worker.citizen), target, isTaken);
     const accepted = chosen.filter((worker) => orders.has(worker.citizen.id));
+    const building = target.kind === 'building' ? town.find(target.id) : null;
+    const heir = building && this.posts.heir(accepted, building);
     // Erst alle Reservierungen der Gruppe lösen, dann neu vergeben.
     for (const worker of accepted) this.interrupt(worker);
+    if (building && heir && heir.postId !== building.id) this.posts.appoint(heir, building);
     for (const worker of accepted) {
       const order = orders.get(worker.citizen.id);
       if (!order) continue;

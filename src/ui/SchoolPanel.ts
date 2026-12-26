@@ -57,7 +57,7 @@ export function createSchoolPanel(game: GameController, feedback: Feedback): Sch
         setText(name, entry.name);
         setText(state, entry.state);
         setHidden(state, !entry.isLearning);
-        setText(target, `wird ${entry.target}${entry.isLearning ? '' : `, ${entry.state}`}`);
+        setText(target, `wird ${entry.target}${entry.post && ` ${entry.post}`}${entry.isLearning ? '' : `, ${entry.state}`}`);
         bar.set(entry.progress);
       },
     };

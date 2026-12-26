@@ -1,8 +1,9 @@
-import type { BuildGood, NationId, Refusal, SimEvent } from '../core/contracts';
+import type { BuildGood, BuildingId, NationId, Refusal, SimEvent } from '../core/contracts';
 import { BUILDINGS } from '../data/buildings';
 import { NATIONS } from '../data/nations';
 import { PROFESSIONS } from '../data/professions';
 import { STORED_GOODS } from './economyContent';
+import { foodAdvice } from './labels';
 
 /** Ein ganzer Satz je Ablehnung. Fehlt einer, meldet das der Compiler. */
 export const REFUSALS: Readonly<Record<Refusal, string>> = {
@@ -23,6 +24,7 @@ export const REFUSALS: Readonly<Record<Refusal, string>> = {
   noCandidate: 'Dafür ist gerade niemand verfügbar.',
   sameProfession: 'Das ist schon der jetzige Beruf.',
   alreadyTraining: 'Diese Ausbildung läuft schon.',
+  alreadyOperator: 'Dieser Bürger führt das Gebäude schon.',
   nothingToConvert: 'Es liegt nichts zum Umwandeln im Lager.',
   storageFull: 'Im Lager ist dafür kein Platz mehr.',
 };
@@ -34,6 +36,8 @@ export interface Message {
   /** Zusatz in kleiner Schrift, leer wenn nicht nötig. */
   detail: string;
   tone: Tone;
+  /** Ein Klick öffnet das Menü dieses Gebäudes am Ort der Meldung. */
+  opens?: BuildingId;
   /** Betrifft das Ereignis eins von mehreren Dingen, sammelt eine einzige Meldung alle und beschreibt sie zusammen. */
   part?: MessagePart;
 }
@@ -62,8 +66,8 @@ export function describeEvent(event: SimEvent, nation: NationId): Message {
       return { text: `${BUILDINGS[event.building].names[nation]} abgerissen`, detail: '', tone: 'info' };
     case 'operatorMissing': {
       const { names, operator } = BUILDINGS[event.building];
-      const wanted = operator ? `, gesucht: ${PROFESSIONS[operator].name}` : '';
-      return { text: 'Dem Gebäude fehlt ein Betreiber', detail: `${names[nation]}${wanted}`, tone: 'warn' };
+      const wanted = operator ? `: Hier klicken und einen ${PROFESSIONS[operator].name} zuweisen.` : '';
+      return { text: 'Dem Gebäude fehlt ein Betreiber', detail: `${names[nation]}${wanted}`, tone: 'warn', opens: event.building };
     }
     case 'operationStarted':
       return { text: 'Ein Gebäude hat seinen Betrieb aufgenommen', detail: BUILDINGS[event.building].names[nation], tone: 'info' };
@@ -83,9 +87,9 @@ export function describeEvent(event: SimEvent, nation: NationId): Message {
     case 'animalsEating':
       return { text: 'Tiere fressen deine Plantagen auf!', detail: 'Ein Jäger in der Nähe hält sie fern.', tone: 'warn' };
     case 'foodScarce':
-      return { text: 'In einer Stadt wird die Nahrung knapp', detail: 'So lange kommt niemand dazu.', tone: 'warn' };
+      return { text: 'In einer Stadt wird die Nahrung knapp', detail: foodAdvice(nation), tone: 'warn' };
     case 'foodGone':
-      return { text: 'Hungersnot', detail: 'Niemand kommt dazu, alle arbeiten halb so schnell.', tone: 'warn' };
+      return { text: 'Hungersnot', detail: `Alle arbeiten langsamer. ${foodAdvice(nation)}`, tone: 'warn' };
     case 'goldGone':
       return { text: 'Dein Gold ist aufgebraucht', detail: 'Pausierte Gebäude kosten keinen Unterhalt.', tone: 'warn' };
   }

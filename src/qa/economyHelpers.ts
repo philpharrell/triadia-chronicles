@@ -154,10 +154,17 @@ export function brokenRule(sim: Simulation, previousStock: Readonly<Record<strin
     const { citizen, load, training } = worker;
     if ((citizen.carrying !== null) !== (load > 0)) return `${citizen.name} trägt ${citizen.carrying} ${load}`;
     if (citizen.inside !== null && !buildings.some((b) => b.id === citizen.inside)) return `${citizen.name} sitzt im Nichts`;
+    if (worker.postId !== null && !buildings.some((b) => b.id === worker.postId && b.operatorId === citizen.id)) {
+      return `${citizen.name} hält einen Posten, den es nicht gibt`;
+    }
+    if (training && worker.postId !== null) return `${citizen.name} lernt und hält einen Posten`;
     if (training && !training.school.queue.includes(training.order)) return `${citizen.name} lernt ohne Schule`;
   }
+  const planned = buildings.flatMap(({ queue }) => queue.flatMap(({ postId }) => (postId === null ? [] : [postId])));
+  if (new Set(planned).size !== planned.length) return 'Zwei Schüler für denselben Posten';
   for (const { type, operatorId, operatorPresent, id, queue, beds } of buildings) {
     if (operatorId === null ? operatorPresent : citizens.workerOf(operatorId)?.postId !== id) return `Betreiber von ${type}`;
+    if (queue.some(({ postId }) => postId !== null && !buildings.some((b) => b.id === postId))) return `Vormerkung in ${type}`;
     if (queue.some((order) => citizens.workerOf(order.citizenId)?.training?.order !== order)) return `Warteschlange von ${type}`;
     if (beds.some((growth) => growth < 0 || growth > 1)) return `Beete von ${type}`;
   }

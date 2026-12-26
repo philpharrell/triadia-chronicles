@@ -1,9 +1,9 @@
 # STATE.md – Projektstatus
 
 - **Projekt:** Triadia: Chronicles of Three Tribes
-- **Aktuelle Phase:** Phase 0, 1 und 2 umgesetzt. Phase 3 beginnt erst nach Phils „Weiter“.
-- **Letzter Build-Check:** `npx tsc --noEmit` und `npm run build` fehlerfrei, `npm test` 426 von 426 Tests bestanden (25.12.2026)
-- **QA-Berichte:** `docs/qa/phase-2.md`, `docs/qa/phase-1.md`
+- **Aktuelle Phase:** Phase 0, 1 und 2 umgesetzt, Phase 2 nach Phils Test nachgebessert. Phase 3 beginnt erst nach Phils „Weiter“.
+- **Letzter Build-Check:** `npx tsc --noEmit` und `npm run build` fehlerfrei, `npm test` 636 von 636 Tests bestanden (26.12.2026)
+- **QA-Berichte:** `docs/qa/phase-2-nachbesserung.md`, `docs/qa/phase-2.md`, `docs/qa/phase-1.md`
 - **Spielregeln der Simulation:** `SPEC.md`, Abschnitt „Phase 2“
 
 ## Fertig
@@ -26,6 +26,7 @@
 - **Bürger:** freie Träger, Baumeister, Holzfäller, Steinmetz, Jäger, Plantagenbauer, Späher; Ausbildung und Umschulung mit Warteschlange je Schule; neue Träger bei genug Wohnraum und Nahrung
 - **Wirtschaft:** Betreiber-Pflicht, Plantagen mit 9 Beeten, Wildtiere als Plage und Beute, Lagerkapazität, Konverter von 0 bis 100 % und Sofort-Umwandeln, Steuern und Unterhalt
 - **HUD:** Ressourcen-Leiste, Baumenü, Menüs für Schule, Lager und Gebäude, Ereignis-Ticker mit Sprung zum Ort, Chronik; Völker-Umschalter als kleines Symbol neben der Hilfe
+- **Nach Phils Test:** Baumaterial liegt räumlich hinter der vorderen Leine; Betreiber lassen sich im Gebäudemenü zuweisen, ersetzen und abziehen; Einstellungen (Zahnrad oder E) mit Schalter für die automatische Zuweisung; ein Klick auf eine Ware oben erklärt Herkunft, Zweck und Menge; Beeren sind knapper, ein wachsendes Dorf braucht Jäger oder Plantage
 - **Figuren:** Bürger etwa 15 % größer, mit Berufskleidung, Werkzeug und sichtbar getragener Ware
 
 ## Module
@@ -47,7 +48,7 @@ Forschung, Motivation, Bank und weitere Städte (Phase 3), Handel und Militär (
 
 ## Offene Punkte
 - **Auf echten Geräten prüfen:** Safari auf dem Mac, Trackpad und Maus, danach iPhone.
-- **Spielbalance:** Kosten, Bauzeiten, Hunger, Überfälle und Nachwachsen sind erste Werte. Nahrung wird in ruhigen Partien nie knapp, weil freie Träger Beeren sammeln; der Konverter ist deshalb bisher selten nötig. Sie stehen in `src/data/` und als Konstanten am Anfang der Fachmodule.
+- **Spielbalance:** Kosten, Bauzeiten, Hunger, Überfälle und Nachwachsen sind erste Werte. Die Nahrung ist nach Messungen in 24 Welten eingestellt, siehe QA-Bericht zur Nachbesserung. Sie stehen in `src/data/` und als Konstanten am Anfang der Fachmodule.
 - **Mehrere Baustellen:** Material geht zuerst an die älteste Baustelle, neuere können warten.
 - **Phase 3:** `foraging` und `restoration` beschreiben Boni ohne eigenes Feld in `TechDef`; Vertrag vor der Umsetzung ergänzen.
 - **Phase 4:** `UNIT_REQUIRED_TECH` in `src/data/units.ts` trennt Basis- und Eliteeinheiten; dieses Feld in `UnitDef` übernehmen. Die Sylvaris haben vor `eliteTraining` keine Nahkämpferin.
@@ -56,6 +57,8 @@ Forschung, Motivation, Bank und weitere Städte (Phase 3), Handel und Militär (
 Phils Test anhand der Checkliste unten, danach „Weiter“ für Phase 3.
 
 ## Test-Checkliste Phase 2
+Für die Nachbesserung gibt es eine eigene Liste mit sechs Schritten in `docs/qa/phase-2-nachbesserung.md`.
+
 Zuerst in Safari, dann in Chrome:
 1. **Bauen:** B drücken, Lagerhaus wählen. Über dem Rathaus ist die Vorschau rot, auf freier Wiese grün. Ein Klick beginnt den Bau.
 2. **Baustelle:** zusehen, wie Träger Holz und Stein bringen und der Baumeister das Haus hochzieht. Danach steht im Lager 50 statt 25.

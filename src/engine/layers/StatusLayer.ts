@@ -2,7 +2,7 @@ import type { BuildingState } from '../../core/contracts';
 import type { StatusKind } from '../../assets/symbols';
 import { SpritePool } from '../SpritePool';
 import { forEachImage } from '../view';
-import { outlineKey } from './buildingArt';
+import { topOf } from './buildingArt';
 import type { Frame, Layers } from './scene';
 import { fogAlpha } from './scene';
 
@@ -36,7 +36,7 @@ export class StatusLayer {
       const alpha = fogAlpha(Math.max(fog.level(centerX, centerY), fog.level(building.door.x, building.door.y)));
       const art = store.get(`status/${kind}`);
       if (!art || alpha < 0.01) continue;
-      const top = store.get(outlineKey(building))?.top ?? building.size * 40;
+      const top = topOf(store, building) ?? building.size * 40;
       const lively = kind === 'raided' ? 2.4 : 1;
       const bob = Math.sin(time * 2.1 * lively + building.id) * 1.6 * lively * scale;
       forEachImage(map, centerX, centerY, view, 320, (x, y) => {

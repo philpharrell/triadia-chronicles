@@ -1,5 +1,5 @@
 /** Verbindet Lager, Rohstoffe, Wildtiere, Schule, Bevölkerung und Bürger. */
-import type { CityService, EconomyService, ProfessionId, SimContext } from '../core/contracts';
+import type { CityService, EconomyService, ProfessionId, SimContext, TilePos } from '../core/contracts';
 import { ClaimKind, Claims } from '../citizens/claims';
 import { CitizenSystem } from '../citizens/CitizenSystem';
 import { Navigator } from '../citizens/navigation';
@@ -11,6 +11,7 @@ import { NodeSystem } from './NodeSystem';
 import { PlantationSystem } from './plantations';
 import { PopulationSystem } from './PopulationSystem';
 import { School } from './School';
+import { Staffing } from './Staffing';
 import { Storage } from './Storage';
 import { WildlifeSystem } from './wildlife/WildlifeSystem';
 
@@ -32,7 +33,11 @@ export function createEconomy(context: SimContext, city: CityService): Economy {
   const nav = new Navigator(state);
   const town = new Town(state);
   const storage = new Storage(context, claims, announcer);
-  const nodes = new NodeSystem(context, (tile) => claims.holder(ClaimKind.Tile, tile) !== null);
+  const isReachable = (pos: TilePos): boolean => {
+    const door = town.hall?.door;
+    return door !== undefined && nav.regions.connected(nav.tileOf(pos), nav.tileOf(door));
+  };
+  const nodes = new NodeSystem(context, (tile) => claims.holder(ClaimKind.Tile, tile) !== null, isReachable);
   // Tiere beißen in Beete, Plantagen rufen Tiere: der Biss wird erst im Spiel aufgelöst.
   const wildlife = new WildlifeSystem(context, nav, (plantation) => plantations.bite(plantation));
   const plantations = new PlantationSystem(context, announcer, (plantation, count) => wildlife.raid(plantation, count));
@@ -40,7 +45,8 @@ export function createEconomy(context: SimContext, city: CityService): Economy {
     context, state, city, claims, nav, town, places: new Places(nav, claims), storage, nodes, wildlife, announcer,
   };
   const citizens = new CitizenSystem(services);
-  const school = new School(context, town, nav, citizens);
+  const school = new School(context, town, nav, citizens, citizens.posts);
+  const staffing = new Staffing(services, citizens, school);
 
   /** Neue Bürger treten aus einem offenen Wohnhaus, sonst aus dem Rathaus. */
   const birthTile = (): number => {
@@ -82,6 +88,12 @@ export function createEconomy(context: SimContext, city: CityService): Economy {
       nav.refresh();
       return school.train(who, target);
     },
+    assignOperator(buildingId, who) {
+      town.refresh();
+      nav.refresh();
+      return staffing.assign(buildingId, who);
+    },
+    setAutoOperators: (enabled) => citizens.posts.setAuto(enabled),
     cancelTraining: (citizenId) => school.cancel(citizenId),
     setConversion: (percent) => storage.setConversion(percent),
     convertNow: () => storage.convertNow(),

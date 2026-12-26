@@ -16,7 +16,7 @@ const SCOUT_SIGHT = 7;
 /** Sicht von Baustellen und von Gebäuden ohne Betreiber. */
 const IDLE_SIGHT = 4;
 const FOG_INTERVAL_TICKS = 3;
-const START_STOCK: Record<GoodId, number> = { wood: 18, stone: 18, food: 20, iron: 0, weapons: 0, special: 0, luxury: 0 };
+const START_STOCK: Record<GoodId, number> = { wood: 18, stone: 18, food: 15, iron: 0, weapons: 0, special: 0, luxury: 0 };
 const START_GOLD = 300;
 
 /** Kopflose Simulation: kein DOM, kein Rendering, deterministisch über den Seed. */
@@ -43,6 +43,7 @@ export class Simulation {
       storage: { stock: { ...START_STOCK }, capacityPerGood: 25, specialToFoodPercent: 50 },
       finance: { gold: START_GOLD, taxIncome: 0, tradeIncome: 0, upkeep: 0, researchBudget: 0, cycle: 0 },
       population: { limit: 0, growth: 0, hunger: 'none' },
+      options: { autoOperators: true },
       clock: { tick: 0, seconds: 0, speed: 1 },
     };
     const context: SimContext = { state: this.state, rng, nextId, emit: (event) => this.events.push(event) };

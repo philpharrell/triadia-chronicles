@@ -67,9 +67,9 @@ const FIXED: Record<string, readonly [number, number]> = {
 function defaults(key: SpriteKey, image: HTMLImageElement): Omit<SpriteArt, 'image' | 'emitters' | 'crops'> {
   const [group, first, second] = keyParts(key);
   const { naturalWidth: width, naturalHeight: height } = image;
-  if (group === 'building' || group === 'unlit' || group === 'site' || group === 'plantation') {
+  if (group === 'building' || group === 'unlit' || group === 'site' || group === 'plantation' || group === 'plot') {
     const name = group === 'plantation' ? group : second.split('-')[0];
-    const { size } = BUILDINGS[BUILDING_IDS.find((id) => id === name) ?? 'smallHouse'];
+    const size = group === 'plot' ? Number(name) : BUILDINGS[BUILDING_IDS.find((id) => id === name) ?? 'smallHouse'].size;
     const scale = width / (size * 64);
     return { columns: 1, rows: 1, scale, anchor: [0.5, Math.max(0.3, 1 - (size * 16 * scale) / height)] };
   }
@@ -111,6 +111,7 @@ export async function loadOverride(key: SpriteKey): Promise<SpriteArt | null> {
     const art: SpriteArt = { image, emitters: [], crops: group === 'plantation' ? EVEN_CROPS : [], ...defaults(key, image), ...extra };
     return {
       ...art,
+      own: true,
       emitters: found.resting ? art.emitters.filter(({ kind }) => kind === 'banner') : art.emitters,
       crops: found.bare ? [] : art.crops,
     };
