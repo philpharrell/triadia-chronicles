@@ -56,11 +56,16 @@ export interface Worker {
   training: Training | null;
   /** Gebäude, das der Bürger betreibt oder gleich betreibt. */
   postId: number | null;
+  /** So lange steht er schon mit Ware vor einem vollen Lager, auch über neue Befehle hinweg. */
+  unloadWait: number;
+  /** Vorher bricht ein Jäger nicht zur nächsten Jagd auf. */
+  restUntil: number;
   /** Tier, das diesem Jäger entkommen ist, und bis wann er es meidet. */
   avoid: { animalId: number; until: number } | null;
 }
 
 export function clearLoad(worker: Worker): void {
+  worker.unloadWait = 0;
   worker.load = 0;
   worker.citizen.carrying = null;
 }

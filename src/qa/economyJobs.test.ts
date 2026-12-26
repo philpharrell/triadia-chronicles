@@ -117,7 +117,8 @@ describe('Warenfluss', () => {
       grown += now.wood - before.wood;
       before = now;
     }
-    expect(grown).toBeLessThan(25);
+    // Höchstens 7 neue Bäume in 300 Sekunden, keiner hat mehr als 7 Holz.
+    expect(grown).toBeLessThanOrEqual(49);
   });
 
   it('nimmt Ware beim Abholen aus dem Lager und bucht sie erst bei der Ankunft ein', () => {

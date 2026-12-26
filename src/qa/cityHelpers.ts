@@ -55,6 +55,7 @@ export function worldOn(map: MapData, seed = 1, edit?: (settlement: SettlementSt
     finance: { gold: 300, taxIncome: 0, tradeIncome: 0, upkeep: 0, researchBudget: 0, cycle: 0 },
     population: { limit: 0, growth: 0, hunger: 'none' },
     clock: { tick: 0, seconds: 0, speed: 1 },
+    options: { autoOperators: true },
   };
   // Ohne laufende Sicht gilt die Karte als erkundet, Nebel prüfen die Tests einzeln.
   state.fog.values.fill(Fog.Explored);

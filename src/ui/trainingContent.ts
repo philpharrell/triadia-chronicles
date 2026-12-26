@@ -2,6 +2,7 @@ import type { ProfessionId, SimState, Trainee } from '../core/contracts';
 import { CURRENT_PHASE, PROFESSIONS } from '../data/professions';
 import { trainingOrders } from './economyContent';
 import { formatPercent } from './format';
+import { forBuilding } from './labels';
 
 /** Berufe, die es im jetzigen Entwicklungsstand gibt, in Katalogreihenfolge. */
 export const TRAINABLE: readonly ProfessionId[] =
@@ -57,6 +58,8 @@ export interface QueueEntry {
   citizenId: number;
   name: string;
   target: string;
+  /** „für die Pilzfarm“, wenn danach ein Posten wartet, sonst leer. */
+  post: string;
   state: string;
   /** Sitzt vorn und lernt, `state` ist dann der Fortschritt. */
   isLearning: boolean;
@@ -69,8 +72,13 @@ export function describeQueue(state: SimState, buildingId: number): QueueEntry[]
   const queue = state.settlement.buildings.find(({ id }) => id === buildingId)?.queue ?? [];
   // Nur der vorderste Anwesende lernt, alle anderen warten oder sind noch unterwegs.
   const learner = queue.find(({ arrived }) => arrived)?.citizenId;
-  return queue.map(({ citizenId, target, arrived, progress }) => ({
+  const postText = (postId: number | null): string => {
+    const post = state.settlement.buildings.find(({ id }) => id === postId);
+    return post ? forBuilding(post) : '';
+  };
+  return queue.map(({ citizenId, target, arrived, progress, postId }) => ({
     citizenId,
+    post: postText(postId),
     name: state.citizens.find(({ id }) => id === citizenId)?.name ?? 'Unbekannt',
     target: PROFESSIONS[target].name,
     state: !arrived ? 'unterwegs' : citizenId === learner ? formatPercent(progress) : 'wartet',

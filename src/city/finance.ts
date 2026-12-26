@@ -1,7 +1,7 @@
 import type { SimState } from '../core/contracts';
+import { FINANCE_CYCLE_SECONDS } from '../data/rules';
 import { totalUpkeep } from './capacity';
 
-export const FINANCE_CYCLE_SECONDS = 60;
 export const TAX_PER_CITIZEN = 3;
 /** Fängt Rundungsfehler ab, damit jede Abrechnung genau 600 Schritte dauert. */
 const EPSILON = 1e-6;

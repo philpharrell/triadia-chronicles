@@ -5,10 +5,10 @@ import { isProtected } from './protection';
 import { RAID_AFTERMATH_SECONDS } from './wildlife/WildlifeSystem';
 
 /** Ein bepflanztes Beet reift ohne Pflege in dieser Zeit, solange der Betreiber da ist. */
-export const GROW_SECONDS = 80;
+export const GROW_SECONDS = 140;
 /** So oft kann eine ungeschützte Plantage Tiere anlocken. */
 export const RAID_CHECK_SECONDS = 25;
-export const RAID_CHANCE = 0.6;
+export const RAID_CHANCE = 0.15;
 /** Erst Beete mit zusammen so viel Wachstum riechen verlockend. */
 export const TEMPTING_GROWTH = 1;
 export const MAX_RAIDERS = 3;

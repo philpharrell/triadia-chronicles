@@ -1,0 +1,77 @@
+/* Aussehen von Betreiberauswahl, Einstellungen und Vorratskarten, unabhängig von der Anordnung. */
+
+/* Betreiber */
+.hud-person { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 8px; line-height: 1.3; }
+.hud-person > * { grid-column: 1; }
+.hud .hud-person .hud-link { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hud-person small { font-size: 13px; color: var(--ink-soft); }
+.hud-holder .hud-link { font: 700 16px/1.3 var(--serif); }
+.hud .hud-holder .hud-link { font-weight: 700; }
+.hud-vacancy { font-weight: 700; color: var(--warn); }
+.hud-part-post { display: grid; gap: 7px; align-content: start; }
+.hud-part-post > .hud-heading { margin-bottom: -1px; }
+.hud-post-actions { display: flex; gap: 8px; }
+.hud-post-actions .hud-btn { flex: 1 1 0; padding: 0 10px; }
+.hud-successor { padding-top: 7px; border-top: 1px solid var(--line); }
+.hud-successor .hud-meter-bar { grid-column: 1 / -1; height: 5px; margin: 4px 0 0; }
+.hud-successor .hud-btn { grid-area: 1 / 2 / 4 / 3; min-width: 32px; height: 32px; }
+.hud-successor .hud-btn .hud-icon { width: 18px; height: 18px; }
+.hud-part-novices .hud-hint { margin-bottom: 8px; }
+.hud-hint.is-short { color: var(--warn); font-weight: 600; }
+.hud .hud-candidate small { grid-column: 1 / -1; white-space: normal; }
+.hud-queue .hud-link + .hud-queue-state { white-space: nowrap; }
+
+/* Einstellungen */
+.hud-settings .hud-panel-header { padding: 0 0 6px 8px; }
+.hud-setting {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; width: 100%;
+  padding: 10px 8px 12px; text-align: left; line-height: 1.3; background: transparent; border: 0; border-top: 1px solid var(--line);
+  transition: background-color 0.15s;
+}
+.hud .hud-setting { touch-action: pan-y; }
+.hud-setting strong { font-weight: 700; }
+.hud-setting small { grid-column: 1 / -1; font-size: 13px; line-height: 1.4; color: var(--ink-soft); }
+.hud-switch {
+  position: relative; width: 58px; height: 26px; border-radius: 13px; padding: 0 9px;
+  font: 700 12px/26px system-ui, sans-serif; text-align: right; color: var(--ink);
+  background: rgba(94, 64, 36, 0.24); transition: background-color 0.15s;
+}
+.hud-switch::before { content: "Aus"; }
+.hud-switch::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%;
+  background: #fffdf6; box-shadow: 0 1px 3px rgba(28, 18, 10, 0.45); transition: transform 0.15s;
+}
+.hud-setting[aria-checked="true"] .hud-switch { text-align: left; background: var(--nation); color: var(--nation-ink); }
+.hud-setting[aria-checked="true"] .hud-switch::before { content: "An"; }
+.hud-setting[aria-checked="true"] .hud-switch::after { transform: translateX(32px); }
+
+/* Vorratskarte */
+.hud-res[aria-expanded="true"] { background: #fffdf6; box-shadow: inset 0 0 0 2px var(--nation); }
+.hud-explain .hud-panel-header { position: sticky; top: 0; z-index: 1; padding: 9px 8px 7px 14px; background: var(--paper); }
+.hud-explain .hud-crest { width: 40px; height: 40px; }
+.hud-explain-amount { font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.hud-explain-body { display: grid; gap: 7px; padding: 0 14px 14px; line-height: 1.35; }
+.hud-explain-body > .hud-meter-bar { margin: 0; }
+.hud-explain-verdict { font-weight: 600; }
+.hud-explain:is([data-level="low"], [data-level="empty"]) .hud-explain-verdict { color: var(--warn); }
+.hud-explain:is([data-level="low"], [data-level="empty"]) .hud-explain-body > .hud-meter-bar .hud-meter-fill { background: var(--warn); }
+.hud-explain-body .hud-rows > div { padding: 3px 0; font-size: 14px; }
+.hud-explain-body > .hud-heading { margin-top: 4px; font-size: 15px; }
+.hud-explain-body > p:not(.hud-explain-verdict) { font-size: 14px; }
+.hud-explain :is(.hud-card-sources, .hud-steps) { margin: 0; padding: 0; list-style: none; }
+.hud-card-sources { display: grid; gap: 6px; }
+.hud-card-sources li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; align-items: baseline; }
+.hud-card-sources strong { font-weight: 700; }
+.hud-card-now { font-size: 13px; font-weight: 600; }
+.hud-card-sources small { grid-column: 1 / -1; font-size: 13.5px; color: var(--ink-soft); }
+.hud-advice { margin-top: 3px; padding: 8px 11px 9px; border-radius: 11px; background: rgba(94, 64, 36, 0.1); }
+.hud-advice.is-urgent { background: #fff6dd; box-shadow: inset 4px 0 0 var(--warn), inset 0 0 0 1px rgba(168, 66, 31, 0.4); padding-left: 15px; }
+.hud-advice .hud-heading { margin-bottom: 2px; font-size: 15px; }
+.hud-steps { display: grid; gap: 3px; font-size: 14px; }
+.hud-explain-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 3px; }
+.hud-explain-actions .hud-btn { flex: 1 1 auto; height: 36px; gap: 6px; padding: 0 6px; font-size: 14px; }
+.hud-explain-actions .hud-icon { width: 20px; height: 20px; }
+
+@media (hover: hover) {
+  .hud-setting:hover, .hud-candidate:hover { background: rgba(94, 64, 36, 0.1); }
+}

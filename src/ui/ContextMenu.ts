@@ -47,7 +47,7 @@ export function createContextMenu(game: GameController, feedback: Feedback, hook
     const at = target.kind === 'citizen' ? null : targetPosition(state, target);
     const nearest = at && nearestCitizen(state, at);
     const citizen = state.citizens.find(({ id }) => id === nearest);
-    const effect = citizen && !isTaught(state, citizen.id) && describeCommand(state, target, [citizen.profession]);
+    const effect = citizen && !isTaught(state, citizen.id) && describeCommand(state, target, [citizen]);
     if (!effect) return null;
     return effect === 'hierher gehen' ? 'Nächsten Bürger hierher schicken' : `Nächsten Bürger schicken: ${effect}`;
   };

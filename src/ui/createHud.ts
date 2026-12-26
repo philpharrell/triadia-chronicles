@@ -1,6 +1,7 @@
 import './hud.css';
 import './hud-panels.css';
 import './hud-economy.css';
+import './hud-explain.css';
 import './hud-desktop.css';
 import './hud-compact.css';
 import type { GameController, Hud } from '../core/contracts';
@@ -19,7 +20,9 @@ import { createMinimap } from './Minimap';
 import { createNationSwitcher } from './NationSwitcher';
 import { createPlacementHint } from './PlacementHint';
 import { createResourceBar } from './ResourceBar';
+import { createResourceCard } from './ResourceCard';
 import { neighbourCitizen, nextNation, selectionPlace } from './selectionTools';
+import { createSettingsPanel } from './SettingsPanel';
 import { createSpeedControl } from './SpeedControl';
 import { createToolbar, type PanelId } from './Toolbar';
 import { createTooltips } from './Tooltip';
@@ -37,6 +40,7 @@ export function createHud(host: HTMLElement, game: GameController): Hud {
   const showPanels = (): void => {
     root.dataset.panel = open ?? (game.placement ? 'placing' : game.selection ? 'inspector' : 'none');
     toolbar.showPanel(open);
+    resources.mark(open === 'resource' ? card.current : null);
   };
   const setPanel = (panel: PanelId | null): void => {
     open = panel;
@@ -53,7 +57,12 @@ export function createHud(host: HTMLElement, game: GameController): Hud {
   // Zuerst, damit eine Antwort dem Tooltip des nächsten Bedienelements Platz macht.
   const feedback = createFeedback(root);
   const village = createVillageCard(game);
-  const resources = createResourceBar(game);
+  const resources = createResourceBar(game, (id, entry) => {
+    const isOpen = open === 'resource' && card.current === id;
+    card.show(id, entry);
+    setPanel(isOpen ? null : 'resource');
+  });
+  const card = createResourceCard(game, { close: closePanel, openBuildMenu: () => openBuildMenu() });
   const speed = createSpeedControl(game);
   const ticker = createEventTicker(root, game, closePanel);
   const help = createHelpPanel(closePanel);
@@ -62,6 +71,7 @@ export function createHud(host: HTMLElement, game: GameController): Hud {
   const build = createBuildMenu(game, feedback, closePanel);
   const placing = createPlacementHint(root, game, feedback);
   const nations = createNationSwitcher(game);
+  const settings = createSettingsPanel(game, closePanel);
   const toolbar = createToolbar(game, feedback, togglePanel);
   const openBuildMenu = (): void => {
     setPanel('build');
@@ -70,7 +80,8 @@ export function createHud(host: HTMLElement, game: GameController): Hud {
   const menu = createContextMenu(game, feedback, { onOpen: () => tooltips.hide(), openBuildMenu });
   const tooltips = createTooltips(root, game, () => menu.isOpen || feedback.isOpen);
   const parts = [
-    feedback, village, resources, speed, ticker, help, minimap, inspector, build, placing, nations, toolbar, menu, tooltips,
+    feedback, village, resources, card, speed, ticker, help, minimap, inspector, build, placing, nations, settings, toolbar,
+    menu, tooltips,
   ];
 
   const section = (name: string, ...children: HTMLElement[]): HTMLElement => {
@@ -80,12 +91,12 @@ export function createHud(host: HTMLElement, game: GameController): Hud {
   };
   root.append(
     section('top', village.element, resources.element, speed.element),
-    section('middle', ticker.element, help.element),
+    section('middle', ticker.element, card.element, help.element),
     section(
       'bottom',
       minimap.element,
       section('deck', inspector.element, build.element, placing.element),
-      section('tools', nations.element, ticker.history, toolbar.dock, toolbar.zoom),
+      section('tools', nations.element, settings.element, ticker.history, toolbar.dock, toolbar.zoom),
     ),
     menu.element,
     tooltips.element,
@@ -147,6 +158,10 @@ export function createHud(host: HTMLElement, game: GameController): Hud {
       },
       fog: () => game.setFogEnabled(!game.state.fog.enabled),
       nation: () => game.setNation(nextNation(game.state.settlement.nation)),
+      settings: () => {
+        togglePanel('settings');
+        if (open === 'settings') settings.focus();
+      },
       help: () => {
         togglePanel('help');
         if (open === 'help') help.focus();

@@ -26,7 +26,7 @@ export interface PlacementCheck {
 export type Refusal =
   | PlacementProblem
   | 'notFound' | 'notAllowed' | 'lastSchool' | 'noSchool' | 'noCandidate' | 'sameProfession'
-  | 'alreadyTraining' | 'nothingToConvert' | 'storageFull';
+  | 'alreadyTraining' | 'alreadyOperator' | 'nothingToConvert' | 'storageFull';
 export type CommandResult = { ok: true } | { ok: false; reason: Refusal };
 
 export interface PopulationState {
@@ -35,6 +35,12 @@ export interface PopulationState {
   /** 0..1 bis zum nächsten neuen Träger. */
   growth: number;
   hunger: 'none' | 'scarce' | 'famine';
+}
+
+/** Einstellungen des Spielers, die den Ablauf der Simulation ändern. */
+export interface SimOptions {
+  /** Freie Bürger mit passendem Beruf übernehmen Gebäude ohne Betreiber von selbst. */
+  autoOperators: boolean;
 }
 
 /** Bauschutt auf genau einer Kachel. Begehbar, blockiert aber neue Gebäude. */
@@ -90,6 +96,13 @@ export interface EconomyService extends SimSystem {
   train(who: Trainee, target: ProfessionId): CommandResult;
   /** Erstattet das Gold, solange die Ausbildung noch nicht begonnen hat. */
   cancelTraining(citizenId: number): CommandResult;
+  /**
+   * Teilt einen Betreiber von Hand ein und löst den bisherigen ab. Ohne passenden Beruf wird der Bürger erst
+   * ausgebildet (Kosten und Schule wie bei train) und übernimmt danach, so lange bleibt der bisherige im Dienst.
+   * null zieht den Betreiber ab.
+   */
+  assignOperator(buildingId: number, who: Trainee | null): CommandResult;
+  setAutoOperators(enabled: boolean): void;
   /** 0..100 */
   setConversion(percent: number): void;
   /** Wandelt den gesamten Spezialrohstoff sofort um, soweit Nahrung Platz hat. */

@@ -30,7 +30,6 @@ export class Haul implements Job {
   readonly rank = 'work';
   readonly task = 'haul';
   private depot: BuildingState | null = null;
-  private waited = 0;
 
   constructor(private readonly services: Services, private readonly worker: Worker) {}
 
@@ -52,8 +51,8 @@ export class Haul implements Job {
     }
     if (walk === 'walking') return 'busy';
     worker.load -= services.storage.deposit(citizen.carrying, worker.load, this.depot.door);
-    this.waited += dt;
-    if (worker.load <= 0 || this.waited >= DROP_AFTER_SECONDS) {
+    worker.unloadWait += dt;
+    if (worker.load <= 0 || worker.unloadWait >= DROP_AFTER_SECONDS) {
       clearLoad(worker);
       return 'done';
     }
