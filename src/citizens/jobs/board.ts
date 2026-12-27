@@ -17,14 +17,14 @@ import { findHarvest } from './harvest';
 import { Haul, UnloadFirst } from './haul';
 import { findPrey, huntAnimal } from './hunt';
 import { MoveOrder, Wait } from './idle';
-import { takePost } from './operate';
+import { findDuty } from './operate';
 import { findUnknown } from './scout';
 
 type Finder = (services: Services, worker: Worker) => Job | null;
 
 const findGood = (good: GoodId): Finder => (services, worker) => findNode(services, worker, good, worker.citizen);
 
-/** Arbeiten je Beruf, die wichtigste zuerst. Betreiberposten vergibt Posts. */
+/** Arbeiten je Beruf, die wichtigste zuerst. Ein eigener Posten geht immer vor. */
 const DUTIES: Partial<Record<ProfessionId, readonly Finder[]>> = {
   carrier: [findDelivery, findHarvest, findRubble, findGood('food')],
   builder: [findSite],
@@ -49,6 +49,8 @@ export class JobBoard {
   }
 
   work(worker: Worker): Job | null {
+    const duty = findDuty(this.services, worker);
+    if (duty) return duty;
     for (const find of DUTIES[worker.citizen.profession] ?? []) {
       const job = find(this.services, worker);
       if (job) return job;
@@ -86,7 +88,8 @@ export class JobBoard {
         const building = town.find(target.id);
         if (!building) return null;
         if (isSite(building)) return profession === 'builder' ? buildAt(services, worker, building) : null;
-        return operatorOf(building) === profession ? takePost(services, worker, building) : null;
+        // Wer übernimmt, steht schon fest. Alle anderen gehen nur hin.
+        return worker.postId === building.id ? findDuty(services, worker) : null;
       }
       default:
         return null;

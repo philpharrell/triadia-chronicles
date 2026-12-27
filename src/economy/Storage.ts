@@ -2,10 +2,8 @@
 import type { CommandResult, GoodId, SimContext, StorageState, TilePos } from '../core/contracts';
 import type { Claims } from '../citizens/claims';
 import { ClaimKind } from '../citizens/claims';
+import { FOOD_PER_SPECIAL } from '../data/rules';
 import type { Announcer } from './Announcer';
-
-/** 1 Spezialrohstoff wird zu so viel Nahrung. */
-export const FOOD_PER_SPECIAL = 2;
 
 const GOOD_INDEX: Record<GoodId, number> = { wood: 0, stone: 1, food: 2, iron: 3, weapons: 4, special: 5, luxury: 6 };
 
@@ -25,8 +23,8 @@ export class Storage {
   free(good: GoodId): number {
     const { specialToFoodPercent } = this.state;
     const own = this.space(good) - this.claims.total(ClaimKind.StockIn, goodIndex(good));
-    // Nur wenn alles umgewandelt wird, braucht der Spezialrohstoff keinen eigenen Platz.
-    const converted = good === 'special' && specialToFoodPercent >= 100
+    // Ist das Lager für den Spezialrohstoff voll, wird er ganz zu Nahrung.
+    const converted = good === 'special' && specialToFoodPercent > 0
       ? Math.floor(this.foodSpaceForConversion() / FOOD_PER_SPECIAL) : 0;
     return Math.max(0, Math.floor(own + converted));
   }
@@ -89,7 +87,9 @@ export class Storage {
   /** Eine Einheit im eingestellten Verhältnis umwandeln oder einlagern. */
   private acceptSpecial(): boolean {
     const { stock, specialToFoodPercent } = this.state;
-    const share = this.conversionShare + specialToFoodPercent / 100;
+    // Was nicht mehr ins Lager passt, wird ganz zu Nahrung, außer der Konverter ist ausgeschaltet.
+    const isOverflow = specialToFoodPercent > 0 && this.space('special') < 1;
+    const share = this.conversionShare + (isOverflow ? 100 : specialToFoodPercent) / 100;
     if (share >= 1 - 1e-9 && this.foodSpaceForConversion() >= FOOD_PER_SPECIAL) {
       stock.food += FOOD_PER_SPECIAL;
       this.conversionShare = Math.max(0, share - 1);

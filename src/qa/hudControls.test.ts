@@ -113,7 +113,7 @@ describe('Hinweise unter dem Zeiger', () => {
     let checked = 0;
     for (let index = 0; index < state.map.terrain.length; index += 7) {
       const target = tileAt(index);
-      if (state.map.terrain[index] !== Terrain.Water || describeCommand(state, target, [first.profession]) !== null) continue;
+      if (state.map.terrain[index] !== Terrain.Water || describeCommand(state, target, [first]) !== null) continue;
       expect(new Simulation(12, 'azurier').economy.command([first.id], target)).toBe(0);
       checked += 1;
     }

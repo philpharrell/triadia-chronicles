@@ -30,6 +30,11 @@ function createEntryList(host: HTMLElement, game: GameController, className: str
     button.addEventListener('click', () => {
       if (entry.at) game.camera.focus(entry.at);
       onUse(entry);
+      const { opens, at } = entry;
+      const building = game.state.settlement.buildings.find(({ type, door }) => (
+        type === opens && door.x === at?.x && door.y === at.y
+      ));
+      if (building) game.select({ kind: 'building', id: building.id });
     });
     return {
       button,
@@ -39,7 +44,7 @@ function createEntryList(host: HTMLElement, game: GameController, className: str
         setText(count, `${entry.count}×`);
         setHidden(count, entry.count < 2);
         setText(time, formatClock(entry.clock));
-        setTip(button, entry.at ? 'Zum Ort springen' : className === 'hud-notice' ? 'Meldung schließen' : 'Ohne festen Ort');
+        setTip(button, entry.opens ? 'Hinspringen und Gebäudemenü öffnen' : entry.at ? 'Zum Ort springen' : className === 'hud-notice' ? 'Meldung schließen' : 'Ohne festen Ort');
       },
     };
   };

@@ -107,7 +107,7 @@
 }
 .hud-menu-item .hud-icon { width: 20px; height: 20px; }
 .hud .hud-menu-item:focus { background: var(--nation); color: var(--nation-ink); }
-.hud .hud-menu-item:focus-visible { outline-offset: -3px; outline-width: 2px; outline-color: currentColor; box-shadow: none; }
+.hud :is(.hud-menu-item, .hud-setting):focus-visible { outline-offset: -3px; outline-width: 2px; outline-color: currentColor; box-shadow: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .hud *, .hud *::before, .hud *::after { animation: none !important; transition: none !important; }

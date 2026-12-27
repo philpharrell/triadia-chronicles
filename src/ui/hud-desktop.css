@@ -32,6 +32,16 @@
     .hud-help-keys .hud-rows { columns: 2; column-gap: 28px; }
     .hud-help-keys .hud-rows > div { break-inside: avoid; align-items: center; min-height: 31px; }
 
+    /* Die Vorratskarte hängt unter ihrem Eintrag und lässt den Meldungen links ihren Platz. */
+    .hud-explain {
+      display: none; position: absolute; z-index: 1; width: 372px; top: calc(var(--edge-top) + 52px + var(--gap));
+      left: clamp(
+        var(--edge-left) + 376px + var(--gap), var(--anchor, 50%) - 186px, 100% - 372px - var(--edge-right)
+      );
+      max-height: calc(100% - var(--edge-top) - 52px - var(--gap) - var(--edge-bottom));
+    }
+    .hud[data-panel="resource"] .hud-explain { display: block; }
+
     /* Pult unten */
     .hud-bottom { flex: none; display: flex; align-items: flex-end; gap: var(--gap); }
     .hud-map { width: 300px; }
@@ -42,10 +52,12 @@
     .hud-zoom { flex-direction: column; }
     .hud-zoom .hud-btn { flex: 1 1 0; }
 
-    /* Die Völker klappen über den Werkzeugen auf, die Chronik ersetzt links die Meldungen. */
-    .hud-nations, .hud-log { display: none; position: absolute; z-index: 1; }
-    .hud-nations { right: 0; bottom: calc(100% + var(--gap)); }
-    .hud[data-panel="nation"] .hud-nations, .hud[data-panel="log"] .hud-log { display: block; }
+    /* Völker und Einstellungen klappen über den Werkzeugen auf, die Chronik ersetzt links die Meldungen. */
+    .hud-nations, .hud-settings, .hud-log { display: none; position: absolute; z-index: 1; }
+    .hud-nations, .hud-settings { right: 0; bottom: calc(100% + var(--gap)); }
+    .hud[data-panel="nation"] .hud-nations, .hud[data-panel="settings"] .hud-settings,
+    .hud[data-panel="log"] .hud-log { display: block; }
+    .hud-settings { width: 360px; padding: 8px 8px 6px; }
     .hud-nations { width: 252px; padding: 10px 8px 8px; }
     .hud-nations .hud-heading { padding: 0 8px 6px; }
     .hud-nation { width: 100%; padding: 6px 8px; }
@@ -97,6 +109,12 @@
     .hud-building > .hud-part { flex: 1 1 0; }
     .hud-building .hud-about { flex-grow: 1.4; align-content: start; }
     .hud-building .hud-part-beds { flex: none; }
+    .hud-inspector:has(.hud-building[data-menu="post"]) { min-width: min(100%, 880px); }
+    /* Feste Höhe: Kommt oder geht ein Nachfolger, rutschen die Knöpfe nicht unter dem Zeiger weg. */
+    .hud-building .hud-part-post { flex: 0 0 236px; min-height: 178px; }
+    .hud-choice { display: flex; gap: 14px 26px; }
+    .hud-choice > .hud-part { flex: 1 1 0; }
+    .hud-part-ready .hud-jobs { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
     .hud-building .hud-part-stock { min-width: 180px; }
     .hud-building .hud-part-converter { min-width: 206px; flex-grow: 1.15; }
     .hud-building .hud-part:is(.hud-part-people, .hud-part-money) { min-width: 158px; }
@@ -123,6 +141,7 @@
       .hud-building .hud-part-stock { min-width: 172px; }
       .hud-building .hud-part-converter { min-width: 196px; }
       .hud-building .hud-part-queue { flex-basis: 226px; }
+      .hud-building .hud-part-post { flex-basis: 214px; }
       .hud-building .hud-part > .hud-heading { font-size: 14px; white-space: nowrap; }
     }
     @container (max-width: 640px) {
@@ -132,7 +151,9 @@
       }
       .hud-building { flex-wrap: wrap; font-size: inherit; }
       .hud-building > .hud-part { flex: 1 1 calc(50% - 13px); }
-      .hud-building .hud-part:is(.hud-about, .hud-part-queue, .hud-part-training) { flex: 1 1 100%; }
+      .hud-building .hud-part:is(.hud-about, .hud-part-post, .hud-choice, .hud-part-queue, .hud-part-training) { flex: 1 1 100%; }
+      .hud-choice { flex-direction: column; }
+      .hud-choice > .hud-part { flex: none; }
       .hud-placing-key { display: none; }
       .hud-inspector {
         max-height: 384px; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto;

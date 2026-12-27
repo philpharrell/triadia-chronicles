@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Fog, type AnimalState, type BuildingState } from '../core/contracts';
 import { torusDistance } from '../core/torus';
-import { SAPLING_SCALE, treeAtStage, TREE_STAGES } from '../economy/NodeSystem';
+import { BERRY_BATCH, BERRY_SECONDS, SAPLING_SCALE, treeAtStage, TREE_STAGES } from '../economy/NodeSystem';
 import { isTempting, tastiestBed } from '../economy/plantations';
 import { hungerOf } from '../economy/PopulationSystem';
 import { isProtected, PROTECTION_RADIUS } from '../economy/protection';
@@ -63,7 +63,7 @@ describe('Plantage', () => {
     runUntil(sim, 60, 'Betrieb', () => plantation.operatorPresent);
     sim.city.setPaused(plantation.id, true);
     run(sim, 0.5);
-    expect(plantation).toMatchObject({ operatorId: null, operatorPresent: false });
+    expect(plantation).toMatchObject({ operatorId: planter.id, operatorPresent: false });
     expect(planter.task).not.toBe('plant');
     const beds = [...plantation.beds];
     run(sim, 20);
@@ -75,7 +75,7 @@ describe('Überfälle', () => {
   it.each([1, 2, 3, 4])('Seed %i: ohne Jäger fressen Tiere die Beete leer', (seed) => {
     const sim = start(seed);
     const plantation = ripePlantation(sim);
-    runUntil(sim, 300, 'Fraß', () => plantation.beds.some((growth) => growth === 0));
+    runUntil(sim, 1200, 'Fraß', () => plantation.beds.some((growth) => growth === 0));
     expect(sim.state.animals.some(({ activity }) => activity === 'raid')).toBe(true);
     expect(plantation.raidedUntil).toBeGreaterThan(sim.state.clock.seconds);
     expect(eventsOf(sim)).toContain('animalsEating');
@@ -227,15 +227,16 @@ describe('Rohstoffe wachsen nach', () => {
     for (const node of map.nodes.values()) expect(map.nodeAt[indexOf(map, node.x, node.y)]).toBe(node.id);
   });
 
-  it('Beeren füllen sich wieder auf', () => {
-    const sim = start(10);
-    const { map, storage } = sim.state;
-    run(sim, 120, () => { storage.stock.food = 5; return false; });
-    const bushes = [...map.nodes.values()].filter(({ kind, amount, maxAmount }) => kind === 'berries' && amount < maxAmount);
-    expect(bushes.length).toBeGreaterThan(0);
-    onlyWorking(sim, []);
-    run(sim, 300);
-    expect(bushes.every(({ amount, maxAmount }) => amount === maxAmount)).toBe(true);
+  it('Beeren reifen auf jeder Karte gleich schnell nach', () => {
+    for (const seed of [10, 11, 12]) {
+      const sim = start(seed);
+      const berries = (): number => [...sim.state.map.nodes.values()]
+        .reduce((sum, { kind, amount }) => sum + (kind === 'berries' ? amount : 0), 0);
+      onlyWorking(sim, []);
+      const before = berries();
+      run(sim, 310);
+      expect(berries() - before).toBe((300 / BERRY_SECONDS) * BERRY_BATCH);
+    }
   });
 });
 
@@ -250,7 +251,7 @@ describe('Nahrung und Bevölkerung', () => {
     onlyWorking(sim, []);
     run(sim, 180.5);
     expect(citizens).toHaveLength(6);
-    expect(storage.stock.food).toBe(20 - 12);
+    expect(storage.stock.food).toBe(15 - 12);
   });
 
   it('wächst bis zum Limit, ein Träger je 40 Sekunden für 2 Nahrung', () => {

@@ -3,18 +3,17 @@ import { createBar, createThrottle, el, setAttr, setHidden, setText, setTip, set
 import { describeResources, LEVEL_WORDS, type ResourceEntry, type ResourceId } from './economyContent';
 import { icon } from './icons';
 
-/** Vorräte, freie Träger und Gold. Jeder Eintrag erklärt sich im Tooltip und öffnet das passende Gebäude. */
-export function createResourceBar(game: GameController): HudPart {
+export interface ResourceBar extends HudPart {
+  /** Markiert den Eintrag, dessen Karte offen ist. */
+  mark(open: ResourceId | null): void;
+}
+
+/** Vorräte, freie Träger und Gold. Ein Klick öffnet die Karte, die den Eintrag erklärt. */
+export function createResourceBar(game: GameController, onPick: (id: ResourceId, entry: HTMLElement) => void): ResourceBar {
   const element = el('section', 'hud-card hud-resources');
   element.setAttribute('aria-label', 'Vorräte und Gold');
 
-  /** Lernen kann man in der Schule, alles andere verwaltet das Rathaus. */
-  const open = (id: ResourceId): void => {
-    const { buildings } = game.state.settlement;
-    const school = id === 'carriers' ? buildings.find(({ type, status }) => type === 'school' && status !== 'site') : undefined;
-    const building = school ?? buildings.find(({ type }) => type === 'townHall');
-    if (building) game.select({ kind: 'building', id: building.id });
-  };
+  const buttons = new Map<ResourceId, HTMLButtonElement>();
 
   const createItem = ({ id }: ResourceEntry): ((entry: ResourceEntry) => void) => {
     const button = el('button', 'hud-res');
@@ -31,7 +30,10 @@ export function createResourceBar(game: GameController): HudPart {
     amount.append(value, extra, word);
     const bar = createBar();
     button.append(symbol, caption, amount, bar.element);
-    button.addEventListener('click', () => open(id));
+    button.setAttribute('aria-controls', 'hud-panel-resource');
+    button.setAttribute('aria-expanded', 'false');
+    button.addEventListener('click', () => onPick(id, button));
+    buttons.set(id, button);
     element.append(button);
     let shownIcon = '';
     return (entry) => {
@@ -47,7 +49,7 @@ export function createResourceBar(game: GameController): HudPart {
       setHidden(bar.element, entry.fill === null);
       bar.set(entry.fill ?? 0);
       setTip(button, `${entry.label}: ${entry.value}`);
-      setTipFacts(button, entry.facts, id === 'carriers' ? 'Klick: Schule öffnen' : 'Klick: Rathaus öffnen');
+      setTipFacts(button, entry.facts, 'Klick: Woher und wofür?');
       setAttr(button, 'aria-label', `${entry.label}: ${entry.value}. ${entry.facts.join(' ')}`);
     };
   };
@@ -59,6 +61,9 @@ export function createResourceBar(game: GameController): HudPart {
   const offs = [game.on('nationChanged', refresh), game.on('stateReplaced', refresh)];
   return {
     element,
+    mark(open) {
+      for (const [id, button] of buttons) setAttr(button, 'aria-expanded', String(id === open));
+    },
     update: (dt) => { if (due(dt)) refresh(); },
     destroy: () => offs.forEach((off) => off()),
   };

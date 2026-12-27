@@ -8,6 +8,8 @@ import type { View } from '../view';
 /** Reihenfolge der Weltebenen von unten nach oben. */
 export interface Layers {
   world: Container;
+  /** Flacher Boden von Bauplätzen, Schatten fallen darauf. */
+  ground: Container;
   shadows: Container;
   markers: Container;
   /** Nach Fußpunkt sortiert. */
@@ -21,14 +23,15 @@ export interface Layers {
 
 export function createLayers(): Layers {
   const world = new Container();
+  const ground = new Container();
   const shadows = new Container();
   const markers = new Container();
   const objects = new Container({ sortableChildren: true });
   const effects = new Container();
   const plan = new Container();
   const overlay = new Container();
-  world.addChild(shadows, markers, objects, effects, plan, overlay);
-  return { world, shadows, markers, objects, effects, plan, overlay };
+  world.addChild(ground, shadows, markers, objects, effects, plan, overlay);
+  return { world, ground, shadows, markers, objects, effects, plan, overlay };
 }
 
 /** Alles, was eine Ebene zum Zeichnen eines Bilds braucht. */

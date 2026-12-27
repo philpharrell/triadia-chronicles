@@ -116,9 +116,25 @@ export function gatherNode(services: Services, worker: Worker, node: ResourceNod
   return new GatherJob(services, worker, nodeSource(services, node), tile, units);
 }
 
+/** Nächster Strauch mit Beeren. Es sind wenige, deshalb ohne Suche über die Karte. */
+function findBerries(services: Services, worker: Worker, from: TilePos): Job | null {
+  const { state: { map }, claims, nodes, places } = services;
+  let best: ResourceNode | null = null;
+  let bestDistance = Infinity;
+  for (const bush of nodes.foraged) {
+    if (bush.amount < 1 || claims.total(ClaimKind.Node, bush.id) > 0) continue;
+    const distance = torusDistance(map, from, bush);
+    if (distance >= bestDistance || places.atNode(worker, bush) === -1) continue;
+    best = bush;
+    bestDistance = distance;
+  }
+  return best && gatherNode(services, worker, best, places.atNode(worker, best));
+}
+
 /** Nächster freier Rohstoff dieser Art rund um `from`. Junge Bäume dürfen wachsen. */
 export function findNode(services: Services, worker: Worker, good: GoodId, from: TilePos): Job | null {
   if (roomFor(services, good) < 1) return null;
+  if (good === 'food') return findBerries(services, worker, from);
   const { state: { map }, claims, nodes, places } = services;
   const nodeOn = (tile: number): ResourceNode | undefined => map.nodes.get(map.nodeAt[tile] ?? -1);
   const found = searchRings(map, from, GATHER_RADIUS, (tile, distance) => {

@@ -5,8 +5,8 @@ import type { PileCount, RubbleLevel } from './buildings/debris';
 import { paintPile, paintRubble } from './buildings/debris';
 import type { PaintedBuilding } from './buildings/paintBuilding';
 import { paintBuilding } from './buildings/paintBuilding';
-import type { SiteStep } from './buildings/site';
-import { paintSite } from './buildings/site';
+import type { PlotPart, PlotSize, SiteStep } from './buildings/site';
+import { paintPlot, paintSite } from './buildings/site';
 import { ANIMAL_CELL, ANIMAL_COLUMNS, paintAnimalSheet } from './figures/animals';
 import { CITIZEN_CELL, paintCitizenSheet } from './figures/citizens';
 import type { CarriedGood } from './figures/goods';
@@ -33,6 +33,7 @@ export type SpriteKey =
   | `building/${NationId}/${BuildingId}`
   | `unlit/${NationId}/${BuildingId}`
   | `site/${NationId}/${BuildingId}-${SiteStep}`
+  | `plot/${NationId}/${PlotSize}-${PlotPart}`
   | `plantation/${NationId}/${PlantationPart}`
   | `crop/${NationId}/${CropStage}-${CropVariant}`
   | `pile/${BuildGood}/${PileCount}`
@@ -59,6 +60,8 @@ export interface SpriteArt {
   emitters: readonly Emitter[];
   /** Nur Plantagen: Plätze der Pflanzen von hinten nach vorn. */
   crops: readonly CropSpot[];
+  /** Eigenes PNG aus public/assets. */
+  own?: boolean;
 }
 
 const still = (surface: Surface, emitters: readonly Emitter[] = [], crops: readonly CropSpot[] = []): SpriteArt => ({
@@ -80,6 +83,10 @@ export function paintSprite(key: SpriteKey): SpriteArt {
     case 'site': {
       const [building, step] = second.split('-');
       return built(paintSite(first as NationId, building as BuildingId, Number(step) as SiteStep));
+    }
+    case 'plot': {
+      const [size, part] = second.split('-');
+      return built(paintPlot(first as NationId, Number(size) as PlotSize, part as PlotPart));
     }
     case 'plantation': return built(paintBuilding(first as NationId, 'plantation', { lit: second !== 'unlit', part: second === 'front' ? 'front' : 'base' }));
     case 'crop': {

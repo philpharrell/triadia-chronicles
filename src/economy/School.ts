@@ -4,6 +4,8 @@ import type {
 } from '../core/contracts';
 import { torusDistance } from '../core/torus';
 import type { Navigator } from '../citizens/navigation';
+import type { Posts } from '../citizens/Posts';
+import { burden } from '../citizens/Posts';
 import type { Town } from '../citizens/town';
 import type { Worker } from '../citizens/worker';
 import { CURRENT_PHASE, PROFESSIONS } from '../data/professions';
@@ -36,30 +38,37 @@ export class School implements SimSystem {
     private readonly town: Town,
     private readonly nav: Navigator,
     private readonly pupils: Pupils,
+    private readonly posts: Posts,
   ) {}
 
   tick(dt: number): void {
     for (const worker of this.pupils.workers) {
       const { training } = worker;
-      if (training && (!this.town.has(training.school) || training.stranded >= STRANDED_SECONDS)) this.dismiss(worker);
+      if (!training) continue;
+      const { order, school, stranded } = training;
+      if (order.postId !== null && !this.town.find(order.postId)) order.postId = null;
+      if (!this.town.has(school) || stranded >= STRANDED_SECONDS) this.dismiss(worker);
     }
     for (const building of this.town.buildings) if (isTeaching(building)) this.teach(building, dt);
   }
 
-  /** Bei mehreren Bürgern genügt es, wenn einer aufgenommen wird. */
-  train(who: Trainee, target: ProfessionId): CommandResult {
+  /**
+   * Bei mehreren Bürgern genügt es, wenn einer aufgenommen wird.
+   * Mit `postId` übernimmt der Schüler nach dem Abschluss dieses Gebäude.
+   */
+  train(who: Trainee, target: ProfessionId, postId: number | null = null): CommandResult {
     if (PROFESSIONS[target].phase > CURRENT_PHASE) return refuse('notAllowed');
     const schools = this.town.buildings.filter(isTeaching);
     if (schools.length === 0) return refuse('noSchool');
     if ('from' in who) {
       if (who.from === target) return refuse('sameProfession');
       const candidate = this.nearestCandidate(who.from, schools);
-      return candidate ? this.enrol(candidate, target, schools) : refuse('noCandidate');
+      return candidate ? this.enrol(candidate, target, schools, postId) : refuse('noCandidate');
     }
     let answer: CommandResult | null = null;
     for (const id of new Set(who.ids)) {
       const worker = this.pupils.workerOf(id);
-      const result = worker ? this.enrol(worker, target, schools) : refuse('notFound');
+      const result = worker ? this.enrol(worker, target, schools, postId) : refuse('notFound');
       if (!answer || (!answer.ok && result.ok)) answer = result;
     }
     return answer ?? refuse('noCandidate');
@@ -72,7 +81,9 @@ export class School implements SimSystem {
     return { ok: true };
   }
 
-  private enrol(worker: Worker, target: ProfessionId, schools: readonly BuildingState[]): CommandResult {
+  private enrol(
+    worker: Worker, target: ProfessionId, schools: readonly BuildingState[], postId: number | null,
+  ): CommandResult {
     const { finance } = this.context.state;
     if (worker.training) return refuse('alreadyTraining');
     if (worker.citizen.profession === target) return refuse('sameProfession');
@@ -81,8 +92,10 @@ export class School implements SimSystem {
     const { cost } = PROFESSIONS[target];
     if (finance.gold < cost) return refuse('gold');
     finance.gold -= cost;
-    const order: TrainingOrder = { citizenId: worker.citizen.id, target, arrived: false, progress: 0 };
+    if (postId !== null) this.posts.dropPlans(postId);
+    const order: TrainingOrder = { citizenId: worker.citizen.id, target, arrived: false, progress: 0, postId };
     school.queue.push(order);
+    this.posts.vacate(worker);
     this.pupils.interrupt(worker);
     worker.training = { school, order, stranded: 0 };
     return { ok: true };
@@ -103,17 +116,16 @@ export class School implements SimSystem {
     return best;
   }
 
-  /** Freie Bürger zuerst, danach zählt der Weg zur Schule. */
+  /** Freie Bürger zuerst, Betreiber zuletzt, danach zählt der Weg zur Schule. */
   private nearestCandidate(from: ProfessionId, schools: readonly BuildingState[]): Worker | null {
     const { map } = this.context.state;
     let best: Worker | null = null;
     let bestScore = Infinity;
     for (const worker of this.pupils.workers) {
       if (worker.citizen.profession !== from || worker.training) continue;
-      const busy = worker.job !== null && worker.job.rank !== 'idle' ? 1000 : 0;
       for (const school of schools) {
         if (!this.isReachable(worker, school)) continue;
-        const score = busy + torusDistance(map, worker.citizen, school.door);
+        const score = burden(worker) * 1000 + torusDistance(map, worker.citizen, school.door);
         if (score >= bestScore) continue;
         best = worker;
         bestScore = score;
@@ -123,10 +135,7 @@ export class School implements SimSystem {
   }
 
   private isReachable(worker: Worker, school: BuildingState): boolean {
-    const { x, y } = worker.citizen;
-    const here = this.nav.tileOf({ x, y });
-    // Wer gerade aus einer Baustelle hinausläuft, steht auf keiner Landfläche, kommt aber gleich an.
-    return !this.nav.paths.isWalkable(here) || this.nav.canReach(worker, this.nav.tileOf(school.door));
+    return this.nav.isWithinReach(worker, this.nav.tileOf(school.door));
   }
 
   private teach(school: BuildingState, dt: number): void {
@@ -140,6 +149,8 @@ export class School implements SimSystem {
     this.pupils.interrupt(worker);
     worker.training = null;
     worker.citizen.profession = order.target;
+    const post = order.postId === null ? null : this.town.find(order.postId);
+    if (post) this.posts.appoint(worker, post);
     this.context.emit({
       kind: 'trainingFinished', profession: order.target, name: worker.citizen.name, at: { ...school.door },
     });

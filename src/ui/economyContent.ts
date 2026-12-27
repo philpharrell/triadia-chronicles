@@ -1,5 +1,6 @@
 import type { FinanceState, GoodId, NationId, SimState, TrainingOrder } from '../core/contracts';
 import { NATIONS } from '../data/nations';
+import { FINANCE_CYCLE_SECONDS, MEAL_SECONDS } from '../data/rules';
 import { formatDuration, formatSigned } from './format';
 import type { IconName } from './icons';
 
@@ -9,10 +10,6 @@ export type StoredGood = (typeof STORED_GOODS)[number];
 
 /** Darunter gelten Holz und Stein als knapp. */
 const LOW_STOCK = 5;
-/** SPEC.md: Jeder Bürger isst 1 Nahrung in 90 Sekunden. */
-export const SECONDS_PER_MEAL = 90;
-/** SPEC.md: Abrechnung alle 60 Sekunden. */
-export const CYCLE_SECONDS = 60;
 
 export type Level = 'normal' | 'low' | 'empty' | 'full';
 export type ResourceId = StoredGood | 'carriers' | 'gold';
@@ -30,18 +27,11 @@ export interface ResourceEntry {
   /** Füllstand 0..1, null ohne Obergrenze. */
   fill: number | null;
   level: Level;
-  /** Erklärung für Tooltip und Vorlesehilfe. */
+  /** Kurze Angaben für Tooltip und Vorlesehilfe. Alles Weitere steht auf der Karte, siehe resourceContent.ts. */
   facts: readonly string[];
 }
 
 const SPECIAL_ICON: Readonly<Record<NationId, IconName>> = { azurier: 'mushroom', sylvaris: 'cocoa', khitari: 'grub' };
-const SOURCE: Readonly<Record<StoredGood, string>> = {
-  wood: 'Kommt von Holzfällern, gebraucht auf Baustellen.',
-  stone: 'Kommt von Steinmetzen und aus Bauschutt.',
-  food: 'Kommt von Jägern, Beeren und aus umgewandelter Ernte.',
-  special: 'Wächst auf der Plantage. Aus 1 werden 2 Nahrung.',
-};
-
 export function goodIcon(good: StoredGood, nation: NationId): IconName {
   return good === 'special' ? SPECIAL_ICON[nation] : good;
 }
@@ -77,13 +67,13 @@ export function balanceOf({ taxIncome, tradeIncome, upkeep, researchBudget }: Fi
 
 /** Sekunden, die der Vorrat ohne Nachschub reicht. */
 export function foodLasts(state: SimState): number {
-  return state.citizens.length === 0 ? Infinity : (state.storage.stock.food * SECONDS_PER_MEAL) / state.citizens.length;
+  return state.citizens.length === 0 ? Infinity : (state.storage.stock.food * MEAL_SECONDS) / state.citizens.length;
 }
 
 function warningFor(level: Level, good: StoredGood): string | null {
   switch (level) {
     case 'full': return 'Lager voll: Es passt nichts mehr hinein.';
-    case 'empty': return good === 'food' ? 'Hungersnot: kein Wachstum, halbes Arbeitstempo.' : 'Aufgebraucht: Baustellen müssen warten.';
+    case 'empty': return good === 'food' ? 'Hungersnot: Alle arbeiten langsamer.' : 'Aufgebraucht: Baustellen müssen warten.';
     case 'low': return 'Der Vorrat wird knapp.';
     case 'normal': return null;
   }
@@ -98,7 +88,6 @@ function describeStock(state: SimState, good: StoredGood): ResourceEntry {
   const facts = [`${amount} von ${capacityPerGood} im Lager`];
   if (warning) facts.push(warning);
   if (good === 'food' && amount > 0) facts.push(`Reicht ohne Nachschub etwa ${formatDuration(foodLasts(state))}.`);
-  facts.push(SOURCE[good]);
   return {
     id: good, icon: goodIcon(good, nation), label: NATIONS[nation].goods[good],
     value: String(amount), extra: `/${capacityPerGood}`, level, facts,
@@ -111,10 +100,7 @@ function describeCarriers(state: SimState): ResourceEntry {
   return {
     id: 'carriers', icon: 'carrier', label: 'Freie Träger', value: String(count), extra: '', fill: null,
     level: count === 0 ? 'empty' : 'normal',
-    facts: [
-      count === 0 ? 'Alle Bürger haben einen Beruf oder lernen gerade.' : `${idle} davon ohne Aufgabe`,
-      'Sie tragen Waren und können in der Schule einen Beruf lernen.',
-    ],
+    facts: [count === 0 ? 'Alle Bürger haben einen Beruf oder lernen gerade.' : `${idle} davon ohne Aufgabe`],
   };
 }
 
@@ -123,9 +109,9 @@ function describeGold({ finance }: SimState): ResourceEntry {
   const gold = Math.floor(finance.gold);
   const facts = [
     `Steuern ${formatSigned(finance.taxIncome + finance.tradeIncome)}, Unterhalt ${formatSigned(-finance.upkeep)}`,
-    `Bilanz ${formatSigned(balance)} je Abrechnung, die nächste in ${formatDuration((1 - finance.cycle) * CYCLE_SECONDS)}`,
+    `Bilanz ${formatSigned(balance)} je Abrechnung, die nächste in ${formatDuration((1 - finance.cycle) * FINANCE_CYCLE_SECONDS)}`,
   ];
-  if (balance < 0 && gold > 0) facts.push(`Reicht noch etwa ${formatDuration((gold / -balance) * CYCLE_SECONDS)}.`);
+  if (balance < 0 && gold > 0) facts.push(`Reicht noch etwa ${formatDuration((gold / -balance) * FINANCE_CYCLE_SECONDS)}.`);
   return {
     id: 'gold', icon: 'gold', label: 'Gold', value: String(gold), extra: formatSigned(balance), fill: null, facts,
     level: gold <= 0 ? 'empty' : balance < 0 && gold < -balance * 3 ? 'low' : 'normal',

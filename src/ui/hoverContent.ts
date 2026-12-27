@@ -1,5 +1,6 @@
 import {
-  Fog, Terrain, type GoodId, type PointTarget, type ProfessionId, type Selection, type SimState, type TerrainCode,
+  Fog, Terrain,
+  type BuildingState, type CitizenState, type GoodId, type PointTarget, type Selection, type SimState, type TerrainCode,
 } from '../core/contracts';
 import { selectedCitizens } from '../core/selection';
 import { tileIndex } from '../core/torus';
@@ -12,6 +13,7 @@ import { trainingOrders } from './economyContent';
 import { formatPercent } from './format';
 import { fogAt } from './inspectorContent';
 import { ANIMAL_ACTIVITY, ANIMAL_LABELS, NODE_LABELS, TASK_LABELS, TERRAIN_LABELS } from './labels';
+import { postOf } from './operatorContent';
 
 export interface HoverText {
   title: string;
@@ -44,7 +46,8 @@ function describe(state: SimState, target: PointTarget): Omit<HoverText, 'action
       const building = state.settlement.buildings.find(({ id }) => id === target.id);
       if (!building) return null;
       const facts = [describeStatus(building)];
-      if (building.status === 'site') facts.push(...buildingRows(state, building).map(({ label, value }) => `${label}: ${value}`));
+      if (building.status === 'site') facts.push(...buildingRows(building).map(({ label, value }) => `${label}: ${value}`));
+      if (postOf(building) && building.operatorId === null) facts.push('Anklicken und jemanden zuweisen.');
       if (building.queue.length > 0) facts.push(`In Ausbildung: ${building.queue.length}`);
       return { title: BUILDINGS[building.type].names[building.nation], facts };
     }
@@ -85,8 +88,20 @@ function gathering(state: SimState, good: GoodId, units: number, work: string): 
   return Math.floor(capacityPerGood - stock[good]) >= units ? work : 'nur hingehen, das Lager ist voll';
 }
 
-/** Arbeit, die ein Beruf am Ziel aufnimmt, null wenn der Bürger nur hingeht. */
-function workFor(state: SimState, profession: ProfessionId, target: PointTarget): string | null {
+/** Ein Bürger, der einen Befehl bekommen soll. */
+export type Commanded = Pick<CitizenState, 'id' | 'profession'>;
+
+/** Wer mit passendem Beruf auf ein Gebäude geschickt wird, übernimmt es, auch von jemand anderem. */
+function takeOver(state: SimState, { operatorId, type }: BuildingState, { id, profession }: Commanded): string | null {
+  if (id === operatorId) return 'zurück an die Arbeit gehen';
+  if (BUILDINGS[type].operator !== profession || trainingOrders(state).has(id)) return null;
+  const holder = state.citizens.find((citizen) => citizen.id === operatorId);
+  return holder ? `Betrieb übernehmen und ${holder.name} ablösen` : 'Betrieb übernehmen';
+}
+
+/** Arbeit, die ein Bürger am Ziel aufnimmt, null wenn er nur hingeht. */
+function workFor(state: SimState, citizen: Commanded, target: PointTarget): string | null {
+  const { profession } = citizen;
   switch (target.kind) {
     case 'node': {
       const node = state.map.nodes.get(target.id);
@@ -103,8 +118,7 @@ function workFor(state: SimState, profession: ProfessionId, target: PointTarget)
       const building = state.settlement.buildings.find(({ id }) => id === target.id);
       if (!building) return null;
       if (building.status === 'site') return profession === 'builder' ? 'hier bauen' : null;
-      const isVacant = building.operatorId === null && !building.paused;
-      return isVacant && BUILDINGS[building.type].operator === profession ? 'Betrieb übernehmen' : null;
+      return takeOver(state, building, citizen);
     }
     case 'tile': case 'citizen': return null;
   }
@@ -114,11 +128,14 @@ function workFor(state: SimState, profession: ProfessionId, target: PointTarget)
  * Was ein Befehl dort bewirkt, null wenn nichts. In einer Gruppe zählt die erste passende Arbeit.
  * Unerforschtes bekommt immer denselben Text, sonst verriete er Wasser.
  */
-export function describeCommand(state: SimState, target: PointTarget, professions: readonly ProfessionId[]): string | null {
+export function describeCommand(state: SimState, target: PointTarget, citizens: readonly Commanded[]): string | null {
   const node = target.kind === 'node' ? state.map.nodes.get(target.id) : undefined;
   if (node && fogAt(state, node) === Fog.Hidden) return 'hierher gehen';
-  for (const profession of professions) {
-    const work = workFor(state, profession, target);
+  // Gehört der Betreiber zur Gruppe, bleibt er es.
+  const building = target.kind === 'building' ? state.settlement.buildings.find(({ id }) => id === target.id) : undefined;
+  const operator = citizens.find(({ id }) => id === building?.operatorId);
+  for (const citizen of operator ? [operator] : citizens) {
+    const work = workFor(state, citizen, target);
     if (work) return work;
   }
   switch (target.kind) {
@@ -142,8 +159,7 @@ export function describeHover(state: SimState, selection: Selection | null, targ
   if (!text) return null;
   const chosen = selectedCitizens(selection);
   const onItself = target.kind === 'citizen' && chosen.length === 1 && chosen[0] === target.id;
-  const professions = state.citizens
-    .filter(({ id }) => chosen.includes(id) && !isTaught(state, id)).map(({ profession }) => profession);
-  const effect = professions.length > 0 && !onItself ? describeCommand(state, target, professions) : null;
+  const citizens = state.citizens.filter(({ id }) => chosen.includes(id) && !isTaught(state, id));
+  const effect = citizens.length > 0 && !onItself ? describeCommand(state, target, citizens) : null;
   return { ...text, action: effect ? `Rechtsklick: ${effect}` : null };
 }

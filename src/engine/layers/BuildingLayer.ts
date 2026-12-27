@@ -1,17 +1,24 @@
+import type { Sprite } from 'pixi.js';
 import type { BuildingState, NationId } from '../../core/contracts';
 import { SITE_STEPS, siteStep } from '../../assets/buildings/site';
+import type { PileCount } from '../../assets/buildings/debris';
+import type { PlotPart, PlotSize } from '../../assets/buildings/site';
+import { pileSpot } from '../../assets/buildings/siteLayout';
 import type { CropVariant } from '../../assets/buildings/crops';
 import type { SpriteKey } from '../../assets/spriteRegistry';
+import { backEdge, Curtain, frontEdge } from '../Curtain';
 import { SpritePool } from '../SpritePool';
 import type { Sprite2D } from '../TextureStore';
 import { forEachImage } from '../view';
 import type { Spot } from './Atmosphere';
 import { Atmosphere } from './Atmosphere';
-import { bedsOf, buildingKey, cropLook, isResting, PILE_SPOTS, pileCount } from './buildingArt';
+import { bedsOf, buildingKey, cropLook, isResting, pileCount } from './buildingArt';
 import type { Frame, Layers } from './scene';
 import { fogAlpha, fogTint } from './scene';
 
 const MARGIN = 300;
+/** So weit hinter der Mitte steht das Haus einer Plantage. Pflanzen und Vorbeigehende sortieren sich daran. */
+const HUT_BEHIND = 28;
 
 /** Eine Torus-Kopie eines Gebäudes. */
 interface Placed extends Spot { building: BuildingState; hovered: boolean }
@@ -21,6 +28,8 @@ interface Chosen { art: Sprite2D; nation: NationId }
 export class BuildingLayer {
   private readonly pool: SpritePool;
   private readonly shadows: SpritePool;
+  private readonly ground: SpritePool;
+  private readonly curtain = new Curtain();
   private readonly air: Atmosphere;
   /** Volk, dessen Grafik ein Gebäude gerade zeigt. Nach einem Volkswechsel bleibt es stehen, bis die neue fertig ist. */
   private readonly shown = new Map<number, NationId>();
@@ -30,6 +39,7 @@ export class BuildingLayer {
   constructor(layers: Layers) {
     this.pool = new SpritePool(layers.objects);
     this.shadows = new SpritePool(layers.shadows);
+    this.ground = new SpritePool(layers.ground);
     this.air = new Atmosphere(layers, this.pool);
   }
 
@@ -40,6 +50,7 @@ export class BuildingLayer {
     const { state: { settlement, map }, view, fog, hover } = frame;
     this.pool.begin();
     this.shadows.begin();
+    this.ground.begin();
     this.air.begin();
     for (const building of settlement.buildings) {
       const centerX = building.x + building.size / 2;
@@ -59,6 +70,7 @@ export class BuildingLayer {
     }
     this.pool.end();
     this.shadows.end();
+    this.ground.end();
     this.air.end();
   }
 
@@ -76,8 +88,19 @@ export class BuildingLayer {
     return null;
   }
 
-  private body(art: Sprite2D, { x, y, tint, alpha, hovered }: Placed, depth: number, scale = 1): void {
-    const sprite = this.pool.frame(art, 0, x, y, scale, depth);
+  private body(art: Sprite2D, placed: Placed, depth: number): void {
+    this.dress(this.pool.frame(art, 0, placed.x, placed.y, 1, depth), placed);
+  }
+
+  /** Zaun oder Leine entlang der Kanten, jeder Streifen auf der Tiefe seines eigenen Bodenpunkts. */
+  private edges(art: Sprite2D, placed: Placed, depthAt: (across: number) => number): void {
+    for (const { texture, left, center } of this.curtain.strips(art)) {
+      const sprite = this.pool.take(texture, 0, art.anchorY, art.unit, placed.x + left, placed.y, placed.y + depthAt(center));
+      this.dress(sprite, placed);
+    }
+  }
+
+  private dress(sprite: Sprite | null, { tint, alpha, hovered }: Placed): void {
     if (!sprite) return;
     sprite.alpha = alpha;
     sprite.tint = tint;
@@ -105,10 +128,11 @@ export class BuildingLayer {
     if (placed.busy) this.air.sparks(frame, { ...placed, x }, art.top, building.size * 13);
   }
 
+  /** Von hinten nach vorn: Boden, hintere Leine, Rohbau mit Gerüst, Baustoffe an ihrem Platz, vordere Leine. */
   private site(frame: Frame, placed: Placed): void {
     const { store } = frame;
     const { building, x, y, tint, alpha } = placed;
-    const { type, size } = building;
+    const { type } = building;
     const step = siteStep(building.construction);
     const steps = (nation: NationId): SpriteKey[] => {
       const keys: SpriteKey[] = [];
@@ -116,25 +140,51 @@ export class BuildingLayer {
       return keys;
     };
     const chosen = this.choose(frame, building, steps);
-    if (chosen) {
-      const { art, nation } = chosen;
-      const [key] = steps(nation);
-      if (key && step > 0) this.shadow(frame, key, placed);
-      this.body(art, placed, y);
-      // Der nächste Abschnitt soll fertig gemalt sein, bevor er gebraucht wird.
-      store.get(step + 1 < SITE_STEPS ? `site/${nation}/${type}-${(step + 1) as typeof step}` : buildingKey({ nation, type }));
-    }
+    if (!chosen) return;
+    const { art, nation } = chosen;
+    this.plot(frame, placed, art, nation);
+    const [key] = steps(nation);
+    if (key && step > 0) this.shadow(frame, key, placed);
+    this.body(art, placed, y);
+    // Der nächste Abschnitt soll fertig gemalt sein, bevor er gebraucht wird.
+    store.get(step + 1 < SITE_STEPS ? `site/${nation}/${type}-${(step + 1) as typeof step}` : buildingKey({ nation, type }));
     for (const good of ['wood', 'stone'] as const) {
       const count = pileCount(building, good);
-      if (count === 0) continue;
-      const pile = store.get(`pile/${good}/${count}`);
+      const pile = count > 0 ? store.get(`pile/${good}/${count as PileCount}`) : null;
       if (!pile) continue;
-      const [across, along] = PILE_SPOTS[good];
-      const sprite = this.pool.frame(pile, 0, x + (across - along) * size * 32, y + (across + along) * size * 16, size === 1 ? 0.72 : 0.94, y + 0.05);
+      const spot = pileSpot(nation, type, good);
+      const pileX = x + (spot.x - spot.y) * 32;
+      const pileY = y + (spot.x + spot.y) * 16;
+      const cast = store.shadow(`pile/${good}/${count as PileCount}`);
+      if (cast) this.shadows.effect(cast, pileX, pileY, spot.scale).alpha = alpha * 0.5;
+      const sprite = this.pool.frame(pile, 0, pileX, pileY, spot.scale, pileY);
       if (!sprite) continue;
       sprite.alpha = alpha;
       sprite.tint = tint;
     }
+  }
+
+  /** Ein eigenes Baustellenbild zeigt Boden und Leine selbst. Dazu passen nur ebenfalls eigene Teile. */
+  private plot({ store }: Frame, placed: Placed, site: Sprite2D, nation: NationId): void {
+    const { x, y, building } = placed;
+    const size = building.size as PlotSize;
+    const edge = size * 16;
+    const part = (name: PlotPart): Sprite2D | null => {
+      const art = store.get(`plot/${nation}/${size}-${name}`);
+      return art && (art.own || !site.own) ? art : null;
+    };
+    const ground = part('ground');
+    if (ground) {
+      const sprite = this.ground.frame(ground, 0, x, y, 1, 0);
+      if (sprite) {
+        sprite.alpha = placed.alpha;
+        sprite.tint = placed.tint;
+      }
+    }
+    const back = part('back');
+    if (back) this.edges(back, placed, backEdge(edge));
+    const front = part('front');
+    if (front) this.edges(front, placed, frontEdge(edge));
   }
 
   /** Boden mit Haus, darauf jede Pflanze einzeln nach Wachstum ihres Beets, davor der vordere Zaun. */
@@ -152,9 +202,10 @@ export class BuildingLayer {
     this.shadow(frame, key, placed);
     // Jede Pflanze steht auf ihrer eigenen Tiefe, damit auch Bürger zwischen den Reihen richtig verdeckt werden.
     const edge = building.size * 16;
-    this.body(art, placed, y - edge + 2);
+    const behind = backEdge(edge);
+    this.edges(art, placed, (across) => Math.max(-HUT_BEHIND, behind(across)));
     const front = store.get(`plantation/${nation}/front`);
-    if (front) this.body(front, placed, y + edge - 2);
+    if (front) this.edges(front, placed, frontEdge(edge));
     let beds = this.beds.get(art);
     if (!beds) {
       beds = bedsOf(art.crops);

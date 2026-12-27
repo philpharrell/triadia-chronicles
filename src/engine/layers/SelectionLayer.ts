@@ -2,7 +2,7 @@ import type { CitizenState, PointTarget, Selection } from '../../core/contracts'
 import { selectedCitizens } from '../../core/selection';
 import { SpritePool } from '../SpritePool';
 import { forEachImage } from '../view';
-import { outlineKey } from './buildingArt';
+import { topOf } from './buildingArt';
 import { nodeKey } from './NatureLayer';
 import type { Frame, Layers } from './scene';
 import { entityAt } from './scene';
@@ -80,9 +80,8 @@ export class SelectionLayer {
       case 'building': {
         const building = state.settlement.buildings.find(({ id }) => id === target.id);
         if (!building) return null;
-        const art = store.get(outlineKey(building));
         // Über Gebäuden mit Hinweisschild wäre der Pfeil im Weg, die Raute genügt.
-        const top = statusOf(building) ? 0 : art?.top ?? 110;
+        const top = statusOf(building) ? 0 : topOf(store, building) ?? 110;
         const half = building.size / 2;
         return { x: building.x + half, y: building.y + half, marker: 'diamond', size: building.size, top };
       }

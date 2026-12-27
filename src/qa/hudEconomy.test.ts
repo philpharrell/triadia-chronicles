@@ -3,16 +3,14 @@ import type { BuildingState, CitizenState, PointTarget, ProfessionId, SimState }
 import { BUILDINGS } from '../data/buildings';
 import { NATIONS } from '../data/nations';
 import { CURRENT_PHASE, PROFESSIONS } from '../data/professions';
-import { FINANCE_CYCLE_SECONDS } from '../city/finance';
-import { MEAL_SECONDS } from '../economy/PopulationSystem';
 import { Simulation } from '../sim/Simulation';
 import { BUILD_MENU, describeBuildOption, placementHint } from '../ui/buildContent';
 import {
   buildingRows, demolishNote, describeConversion, describeConvertNow, describeStatus, financeRows, isPausable, needsAttention, populationRows,
 } from '../ui/buildingContent';
-import { CYCLE_SECONDS, describeResources, foodLasts, freeCarriers, SECONDS_PER_MEAL } from '../ui/economyContent';
+import { describeResources, foodLasts, freeCarriers } from '../ui/economyContent';
 import { formatDuration, formatSigned } from '../ui/format';
-import { describeCommand, describeHover } from '../ui/hoverContent';
+import { describeCommand, describeHover, type Commanded } from '../ui/hoverContent';
 import { REFUSALS } from '../ui/messages';
 import { availableByProfession, describeJob, describeQueue, TRAINABLE } from '../ui/trainingContent';
 import { appoint, buildingOf, byProfession, must, placeFinished, placeSite, run, runUntil } from './economyHelpers';
@@ -41,8 +39,6 @@ describe('Ressourcenleiste', () => {
   });
 
   it('rechnet mit denselben Zeiten wie die Simulation', () => {
-    expect(SECONDS_PER_MEAL).toBe(MEAL_SECONDS);
-    expect(CYCLE_SECONDS).toBe(FINANCE_CYCLE_SECONDS);
     state.storage.stock.food = 6;
     expect(foodLasts(state)).toBe(90);
   });
@@ -121,17 +117,15 @@ describe('Gebäudemenü', () => {
     sim.city.tick(0.1);
     expect(describeStatus(farm)).toBe('Dem Gebäude fehlt ein Betreiber');
     expect(needsAttention(farm)).toBe(true);
-    expect(valueOf(buildingRows(state, farm), 'Betreiber')).toBe('Plantagenbauer gesucht');
     const farmer = appoint(sim, carrier(), 'planter');
     run(sim, 2, () => farm.operatorId !== null);
     expect(farm.operatorId).toBe(farmer.id);
-    expect(buildingRows(state, farm)).toContainEqual({ label: 'Betreiber', value: farmer.name, target: { kind: 'citizen', id: farmer.id } });
     runUntil(sim, 90, 'Betrieb läuft', () => farm.status === 'active');
     expect(farm.operatorPresent).toBe(true);
     expect(describeStatus(farm)).toBe('In Betrieb');
     expect(sim.city.setPaused(farm.id, true).ok).toBe(true);
     expect(describeStatus(farm)).toBe('Pausiert, ohne Wirkung und Unterhalt');
-    expect(valueOf(buildingRows(state, farm), 'Unterhalt')).toBe('entfällt');
+    expect(valueOf(buildingRows(farm), 'Unterhalt')).toBe('entfällt');
   });
 
   it('bietet Pausieren nur an, wo die Simulation es annimmt', () => {
@@ -141,7 +135,7 @@ describe('Gebäudemenü', () => {
 
   it('zeigt auf der Baustelle Material und Folgen des Abrisses', () => {
     const site = placeSite(sim, 'school');
-    expect(buildingRows(state, site)[0]).toEqual({ label: 'Holz geliefert', value: '0 von 14' });
+    expect(buildingRows(site)[0]).toEqual({ label: 'Holz geliefert', value: '0 von 14' });
     expect(demolishNote(site)).toContain('kommt zurück ins Lager');
     expect(demolishNote(buildingOf(sim, 'school'))).toContain('Bauschutt');
   });
@@ -174,6 +168,9 @@ describe('Gebäudemenü', () => {
 });
 
 describe('Wirkung des Rechtsklicks', () => {
+  /** Irgendein Bürger mit diesem Beruf, der noch kein Gebäude führt. */
+  const as = (profession: ProfessionId): Commanded => ({ id: -1, profession });
+
   /** Gibt den Befehl wirklich und liefert, was der Bürger daraufhin tut. */
   function taskAfter(profession: ProfessionId, target: PointTarget): string {
     const citizen = appoint(sim, carrier(), profession);
@@ -190,12 +187,12 @@ describe('Wirkung des Rechtsklicks', () => {
       )), 'erreichbarer Rohstoff');
       const target: PointTarget = { kind: 'node', id: node.id };
       expect(scout.task).toBe('order');
-      expect(describeCommand(state, target, ['carrier'])).toBe('hierher gehen');
+      expect(describeCommand(state, target, [as('carrier')])).toBe('hierher gehen');
       state.storage.stock[good] = 5;
-      expect(describeCommand(state, target, [profession])).toBe(text);
+      expect(describeCommand(state, target, [as(profession)])).toBe(text);
       expect(taskAfter(profession, target)).toBe(task);
       state.storage.stock[good] = state.storage.capacityPerGood;
-      expect(describeCommand(state, target, [profession])).toBe('nur hingehen, das Lager ist voll');
+      expect(describeCommand(state, target, [as(profession)])).toBe('nur hingehen, das Lager ist voll');
       expect(taskAfter(profession, target)).toBe('order');
       state.fog.enabled = true;
     });
@@ -207,7 +204,7 @@ describe('Wirkung des Rechtsklicks', () => {
     for (const food of [0, state.storage.capacityPerGood]) {
       state.storage.stock.food = food;
       expect(sim.economy.command([hunter.id], { kind: 'animal', id: prey.id })).toBe(1);
-      expect(describeCommand(state, { kind: 'animal', id: prey.id }, ['hunter'])).toBe(hunter.task === 'hunt' ? 'jagen' : 'nur hingehen, das Lager ist voll');
+      expect(describeCommand(state, { kind: 'animal', id: prey.id }, [as('hunter')])).toBe(hunter.task === 'hunt' ? 'jagen' : 'nur hingehen, das Lager ist voll');
     }
     expect(hunter.task).toBe('order');
     state.fog.enabled = true;
@@ -215,15 +212,15 @@ describe('Wirkung des Rechtsklicks', () => {
 
   it('kennt Baumeister und Betreiber', () => {
     const site: PointTarget = { kind: 'building', id: placeSite(sim, 'smallHouse').id };
-    expect(describeCommand(state, site, ['carrier', 'builder'])).toBe('hier bauen');
+    expect(describeCommand(state, site, [as('carrier'), as('builder')])).toBe('hier bauen');
     const tower: PointTarget = { kind: 'building', id: placeFinished(sim, 'watchtower').id };
     sim.city.tick(0.1);
-    expect(describeCommand(state, tower, ['scout'])).toBe('Betrieb übernehmen');
+    expect(describeCommand(state, tower, [as('scout')])).toBe('Betrieb übernehmen');
     expect(taskAfter('scout', tower)).toBe('operate');
-    expect(describeCommand(state, tower, ['carrier'])).toBe('zum Eingang gehen');
-    // Der Posten ist jetzt vergeben, ein zweiter Späher geht nur hin.
-    expect(describeCommand(state, tower, ['scout'])).toBe('zum Eingang gehen');
-    expect(taskAfter('scout', tower)).toBe('order');
+    expect(describeCommand(state, tower, [as('carrier')])).toBe('zum Eingang gehen');
+    // Ein zweiter Späher löst den ersten ab.
+    expect(describeCommand(state, tower, [as('scout')])).toMatch(/^Betrieb übernehmen und .+ ablösen$/);
+    expect(taskAfter('scout', tower)).toBe('operate');
   });
 
   it('verspricht nichts für Bürger, die gerade im Unterricht sitzen', () => {

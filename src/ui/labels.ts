@@ -1,7 +1,9 @@
 import {
   Terrain,
-  type AnimalKind, type AnimalState, type BuildingCategory, type CitizenTask, type NodeKind, type TerrainCode,
+  type AnimalKind, type AnimalState, type BuildingCategory, type BuildingId, type BuildingState, type CitizenTask,
+  type NationId, type NodeKind, type TerrainCode,
 } from '../core/contracts';
+import { BUILDINGS } from '../data/buildings';
 
 export const TERRAIN_LABELS: Record<TerrainCode, string> = {
   [Terrain.Water]: 'Wasser',
@@ -58,3 +60,18 @@ export const CATEGORY_LABELS: Record<BuildingCategory, string> = {
   trade: 'Handel',
   military: 'Militär',
 };
+
+/** Artikel im vierten Fall für Gebäude mit Betreiber. Er passt für die Namen aller Völker. */
+const POST_ARTICLE: Partial<Record<BuildingId, string>> = { plantation: 'die', watchtower: 'den' };
+
+/** „für die Pilzfarm“, „für den Spähturm“. */
+export function forBuilding({ type, nation }: Pick<BuildingState, 'type' | 'nation'>): string {
+  const name = BUILDINGS[type].names[nation];
+  const article = POST_ARTICLE[type];
+  return article ? `für ${article} ${name}` : `für: ${name}`;
+}
+
+/** Was bei Hunger hilft, mit dem Namen der Plantage dieses Volkes. */
+export function foodAdvice(nation: NationId, hasPlantation = false): string {
+  return `Bilde in der Schule einen Jäger aus oder baue ${hasPlantation ? 'noch eine' : 'eine'} ${BUILDINGS.plantation.names[nation]}.`;
+}

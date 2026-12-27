@@ -5,7 +5,8 @@ import type { Vec3 } from '../kit/iso3d';
 import { project } from '../kit/iso3d';
 import { dab, line, poly } from '../kit/surface';
 import { horn } from './khitariKit';
-import type { SiteBody } from './siteShells';
+import type { SiteBody } from './siteLayout';
+import { frameOf } from './siteLayout';
 import { SY } from './sylvarisKit';
 
 interface ScaffoldStyle {
@@ -50,29 +51,19 @@ const STYLES: Record<NationId, ScaffoldStyle> = {
   },
 };
 
-/** Abstand des Gerüsts zur Wand, höchstens bis zum Rand der Grundfläche. */
-function frameOf({ x, y, w, d }: SiteBody, size: number): { x0: number; x1: number; y0: number; y1: number } {
-  const limit = size / 2 - 0.05;
-  const gap = 0.17;
-  return {
-    x0: Math.max(-limit, x - w / 2 - gap), x1: Math.min(limit, x + w / 2 + gap),
-    y0: Math.max(-limit, y - d / 2 - gap), y1: Math.min(limit, y + d / 2 + gap),
-  };
-}
-
-/** Laufsteg entlang einer Kante, `out` zeigt nach außen. */
+/** Laufsteg zwischen Wand und Stangen, `out` zeigt nach außen. */
 function deck(b: Brush, { plank, edge }: ScaffoldStyle, from: Vec3, to: Vec3, out: readonly [number, number]): void {
   const shift = ([x, y, z]: Vec3, k: number, drop = 0): Vec3 => [x + out[0] * k, y + out[1] * k, z - drop];
   const quad = (points: readonly Vec3[], color: string): void => poly(b.ctx, points.map(project), color);
-  quad([shift(from, 0.1), shift(to, 0.1), shift(to, 0.1, 2.4), shift(from, 0.1, 2.4)], edge);
-  quad([shift(from, -0.05), shift(to, -0.05), shift(to, 0.1), shift(from, 0.1)], css(lit(plank, out[1] > 0 ? 0.76 : 0.6)));
-  const a = project(shift(from, 0.03));
-  const z = project(shift(to, 0.03));
+  quad([shift(from, 0.03), shift(to, 0.03), shift(to, 0.03, 2.4), shift(from, 0.03, 2.4)], edge);
+  quad([shift(from, -0.12), shift(to, -0.12), shift(to, 0.03), shift(from, 0.03)], css(lit(plank, out[1] > 0 ? 0.76 : 0.6)));
+  const a = project(shift(from, -0.04));
+  const z = project(shift(to, -0.04));
   line(b.ctx, [a, z], 'rgba(70,40,28,0.4)', 0.6);
 }
 
 function ladder(b: Brush, x: number, y: number, z: number): void {
-  const foot = project([x, y + 0.16, 0]);
+  const foot = project([x, y + 0.05, 0]);
   const head = project([x, y, z + 3]);
   for (const side of [-2, 2]) line(b.ctx, [[foot[0] + side, foot[1]], [head[0] + side, head[1]]], '#5d3828', 1.7);
   const rungs = Math.round(z / 3.6);
@@ -110,6 +101,6 @@ export function scaffoldFront(b: Brush, nation: NationId, body: SiteBody, top: n
   }
   const feet = wide ? [[x0, y1], [x1, y0], [mx, y1], [x1, my], [x1, y1]] as const : [[x0, y1], [x1, y0], [x1, y1]] as const;
   for (const [x, y] of feet) style.pole(b, x, y, top);
-  if (top > LEVEL + 4) ladder(b, x0 + (x1 - x0) * 0.28, y1 + 0.1, LEVEL);
+  if (top > LEVEL + 4) ladder(b, x0 + (x1 - x0) * 0.28, y1 + 0.02, LEVEL);
 }
 

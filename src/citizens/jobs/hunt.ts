@@ -24,6 +24,13 @@ export const HUNT_TIMEOUT_SECONDS = 60;
 export const AVOID_SECONDS = 60;
 /** Von sich aus jagt niemand die letzten Tiere einer Art. */
 export const SPARED_PER_KIND = 2;
+/**
+ * Nach dem Erlegen ruht der Jäger, bis seit dem Aufbruch je Nahrung so viel Zeit vergangen ist. Das hält den Ertrag
+ * auf jeder Karte ähnlich, und er bewacht so lange die Plantage. Bei Hunger jagt er ohne Pause.
+ */
+export const SECONDS_PER_MEAT = 30;
+/** So viele Kacheln Umweg ist eine Nahrung mehr je Tier wert. */
+export const MEAT_BONUS = 5;
 /** So viele Kacheln Umweg ist ein Tier in der Nähe einer Plantage wert. */
 export const PLANTATION_BONUS = 20;
 
@@ -39,9 +46,11 @@ class HuntJob implements Job {
   private age = 0;
   private hauling = false;
   private readonly haul: Haul;
+  private readonly startedAt: number;
 
   constructor(private readonly services: Services, private readonly worker: Worker, private readonly animal: AnimalState) {
     this.haul = new Haul(services, worker);
+    this.startedAt = services.state.clock.seconds;
   }
 
   get task(): CitizenTask { return this.hauling ? 'haul' : 'hunt'; }
@@ -71,6 +80,7 @@ class HuntJob implements Job {
     if (!services.wildlife.strike(animal, worker.citizen)) return 'busy';
     worker.load = MEAT[animal.kind];
     worker.citizen.carrying = 'food';
+    worker.restUntil = this.startedAt + worker.load * SECONDS_PER_MEAT;
     this.hauling = true;
     return 'busy';
   }
@@ -108,7 +118,8 @@ export function huntAnimal(services: Services, worker: Worker, animal: AnimalSta
 
 /** Nächstes Tier, bevorzugt in der Nähe einer Plantage und bereits verletzte. */
 export function findPrey(services: Services, worker: Worker): Job | null {
-  const { state: { map, animals, clock }, claims, nav, storage } = services;
+  const { state: { map, animals, clock, population }, claims, nav, storage } = services;
+  if (population.hunger === 'none' && clock.seconds < worker.restUntil) return null;
   const plantations = services.town.buildings.filter((b) => b.type === 'plantation');
   const room = storage.free('food');
   const count: Record<AnimalKind, number> = { deer: 0, boar: 0, rabbit: 0 };
@@ -120,7 +131,8 @@ export function findPrey(services: Services, worker: Worker): Job | null {
     if (worker.avoid?.animalId === animal.id && clock.seconds < worker.avoid.until) continue;
     if (!nav.canReach(worker, nav.tileOf(animal))) continue;
     const nearPlantation = plantations.some((p) => torusDistance(map, buildingCenter(p), animal) <= PROTECTION_RADIUS + 3);
-    const score = torusDistance(map, worker.citizen, animal) - (nearPlantation ? PLANTATION_BONUS : 0) - animal.hits * 4;
+    const score = torusDistance(map, worker.citizen, animal) - (nearPlantation ? PLANTATION_BONUS : 0) - animal.hits * 4
+      - MEAT[animal.kind] * MEAT_BONUS;
     if (score >= bestScore) continue;
     best = animal;
     bestScore = score;

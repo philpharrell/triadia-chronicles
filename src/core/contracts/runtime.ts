@@ -1,7 +1,7 @@
 /** Laufzeitverträge zwischen Simulation, Darstellung und HUD. */
 import type { BuildingId, NationId, ProfessionId } from './catalog';
 import type {
-  CommandResult, PlacementCheck, PopulationState, RubbleState, SimEvent, Trainee,
+  CommandResult, PlacementCheck, PopulationState, RubbleState, SimEvent, SimOptions, Trainee,
 } from './simulation';
 import type { FinanceState, StorageState } from './society';
 import type { AnimalState, CitizenState, MapData, SettlementState, TilePos } from './world';
@@ -46,6 +46,7 @@ export interface SimState {
   readonly storage: StorageState;
   readonly finance: FinanceState;
   readonly population: PopulationState;
+  readonly options: SimOptions;
   readonly clock: SimClock;
 }
 
@@ -132,6 +133,7 @@ export interface GameEvents {
   /** Bauvorschau geändert, null = Baumodus beendet. */
   placementChanged: { check: PlacementCheck | null };
   simEvent: { event: SimEvent };
+  optionsChanged: { options: SimOptions };
   notice: { text: string; at: TilePos | null; tone: 'info' | 'warn' };
 }
 
@@ -155,6 +157,10 @@ export interface GameController {
   setPaused(buildingId: number, paused: boolean): CommandResult;
   train(who: Trainee, target: ProfessionId): CommandResult;
   cancelTraining(citizenId: number): CommandResult;
+  /** Betreiber einteilen, ablösen oder mit null abziehen. */
+  assignOperator(buildingId: number, who: Trainee | null): CommandResult;
+  /** Gilt auch für neue Welten. */
+  setAutoOperators(enabled: boolean): void;
   setConversion(percent: number): void;
   convertNow(): CommandResult;
   /** Neue Zufallswelt. */

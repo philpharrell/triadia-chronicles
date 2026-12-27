@@ -9,6 +9,8 @@ export interface TrainingOrder {
   arrived: boolean;
   /** 0..1, nur der vorderste anwesende Schüler macht Fortschritt. */
   progress: number;
+  /** Gebäude, das der Schüler nach dem Abschluss als Betreiber übernimmt, sonst null. */
+  postId: number | null;
 }
 
 export interface StorageState {

@@ -19,6 +19,7 @@ Triadia malt alle Grafiken selbst. Sobald hier ein PNG mit dem passenden Namen l
 | Getragene Waren | `goods/<volk>/<ware>.png` | `goods/sylvaris/wood.png` |
 | Gebäude ohne Betrieb, Fenster dunkel | `unlit/<volk>/<gebäude>.png` | `unlit/azurier/school.png` |
 | Baustelle in sechs Bauabschnitten | `site/<volk>/<gebäude>-<0 bis 5>.png` | `site/khitari/smallHouse-3.png` |
+| Bauplatz: Boden, hintere und vordere Leine | `plot/<volk>/<1 bis 3>-<ground, back oder front>.png` | `plot/azurier/2-front.png` |
 | Gelieferte Baustoffe | `pile/<wood oder stone>/<1 bis 6>.png` | `pile/wood/4.png` |
 | Trümmer, von wenig bis viel | `rubble/<volk>/<1 bis 3>.png` | `rubble/sylvaris/2.png` |
 | Pflanzung ohne Ernte | `plantation/<volk>/base.png`, `unlit.png`, `front.png` | `plantation/azurier/base.png` |
@@ -61,6 +62,17 @@ Die Raute füllt die ganze Breite, ihre vordere Ecke berührt den unteren Bildra
 `unlit` und `site` haben dieselben Maße. Fehlt das Bild unter `unlit`, zeigt ein ruhendes Gebäude dein normales Gebäudebild ohne Rauch und Lichter.
 
 Bauabschnitte: 0 abgestecktes Feld, 1 Fundament, 2 bis 4 wachsende Mauern mit Gerüst, 5 Dach. Danach steht das fertige Gebäude.
+
+### Bauplatz
+
+Die gemalten Baustellen bestehen aus Teilen, damit Holz, Stein und Bürger richtig dazwischen stehen. Die Zahl im Namen ist die Kantenlänge in Kacheln, die Maße sind die eines Gebäudes dieser Größe.
+
+- `ground` liegt flach unter allem, `back` ist die Leine an den beiden hinteren Kanten, `front` die an den beiden vorderen.
+- **Ein einziges Bild:** Ein eigenes Bild unter `site` darf wie bisher alles zeigen, auch Boden und Leine. Das Spiel lässt die gemalten Teile dann weg. Holz und Stein liegen vor dem Bild.
+- **Mit Tiefe:** Zeigt dein Bild unter `site` nur Rohbau und Gerüst, kommen Boden und Leinen aus eigenen Bildern unter `plot`. Das Material liegt dann hinter der vorderen Leine.
+- **Platz für Material:** Holz liegt vorn links, Stein vorn rechts, jeweils knapp innerhalb der Leine. Der Rohbau steht deshalb etwas weiter hinten.
+
+`back` und `front` sollten niedrig sein und nur an ihren Kanten etwas zeigen. Das Spiel schneidet sie in senkrechte Streifen und sortiert jeden an der Stelle ein, an der er auf dem Boden steht. Für `front` und `base` der Pflanzung gilt dasselbe, ihr Haus gehört in die hintere Ecke.
 
 ### Pflanzung
 

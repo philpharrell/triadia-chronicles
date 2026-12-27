@@ -1,9 +1,8 @@
 /** Essen, Hunger und Nachwuchs. */
 import type { PopulationState, SimContext, SimSystem } from '../core/contracts';
+import { MEAL_SECONDS } from '../data/rules';
 import type { Announcer } from './Announcer';
 
-/** Jeder Bürger isst in dieser Zeit 1 Nahrung. */
-export const MEAL_SECONDS = 90;
 /** Darunter gilt die Nahrung als knapp. */
 export const SCARCE_FOOD = 5;
 export const GROWTH_SECONDS = 40;

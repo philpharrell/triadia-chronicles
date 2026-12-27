@@ -98,15 +98,25 @@ export class GameEngine implements GameController {
   setPaused(buildingId: number, paused: boolean): CommandResult { return this.simulation.city.setPaused(buildingId, paused); }
   train(who: Trainee, target: ProfessionId): CommandResult { return this.simulation.economy.train(who, target); }
   cancelTraining(citizenId: number): CommandResult { return this.simulation.economy.cancelTraining(citizenId); }
+  assignOperator(buildingId: number, who: Trainee | null): CommandResult {
+    return this.simulation.economy.assignOperator(buildingId, who);
+  }
+
+  setAutoOperators(enabled: boolean): void {
+    this.simulation.economy.setAutoOperators(enabled);
+    this.bus.emit('optionsChanged', { options: this.state.options });
+  }
+
   setConversion(percent: number): void { this.simulation.economy.setConversion(percent); }
   convertNow(): CommandResult { return this.simulation.economy.convertNow(); }
 
   newWorld(): void {
     this.cancelPlacement();
-    const { clock, fog, settlement, map } = this.state;
+    const { clock, fog, settlement, map, options } = this.state;
     const next = new Simulation((map.seed * 31 + 17 + Math.floor(performance.now())) >>> 0, settlement.nation);
     next.state.clock.speed = clock.speed;
     next.state.fog.enabled = fog.enabled;
+    next.economy.setAutoOperators(options.autoOperators);
     this.simulation = next;
     this.accumulator = 0;
     this.select(null);

@@ -1,8 +1,8 @@
 import type { BuildingState, PointTarget, SimState } from '../core/contracts';
 import { BUILDINGS } from '../data/buildings';
 import { NATIONS } from '../data/nations';
-import { PROFESSIONS } from '../data/professions';
-import { balanceOf, CYCLE_SECONDS, foodLasts, SECONDS_PER_MEAL } from './economyContent';
+import { FINANCE_CYCLE_SECONDS, FOOD_PER_SPECIAL, MEAL_SECONDS } from '../data/rules';
+import { balanceOf, foodLasts } from './economyContent';
 import { formatDuration, formatPercent, formatSigned } from './format';
 
 /** Zeile aus Bezeichnung und Wert. Mit `target` wird der Wert zum Sprung dorthin. */
@@ -48,20 +48,12 @@ export function needsAttention({ status, issue, paused, operatorId }: BuildingSt
   return !paused && (issue !== null || (status === 'waiting' && operatorId === null));
 }
 
-function operatorRow(state: SimState, building: BuildingState): Row | null {
-  const { operator } = BUILDINGS[building.type];
-  if (!operator || building.status === 'site') return null;
-  const person = state.citizens.find(({ id }) => id === building.operatorId);
-  if (!person) return { label: 'Betreiber', value: `${PROFESSIONS[operator].name} gesucht` };
-  return { label: 'Betreiber', value: person.name, target: { kind: 'citizen', id: person.id } };
-}
-
 export function ripeBeds({ beds }: BuildingState): number {
   return beds.filter((bed) => bed >= RIPE).length;
 }
 
 /** Was dieses Gebäude leistet und kostet, auf der Baustelle das gelieferte Material. */
-export function buildingRows(state: SimState, building: BuildingState): Row[] {
+export function buildingRows(building: BuildingState): Row[] {
   const { cost, upkeep, population, storageBonus } = BUILDINGS[building.type];
   if (building.status === 'site') {
     return [
@@ -70,8 +62,6 @@ export function buildingRows(state: SimState, building: BuildingState): Row[] {
     ];
   }
   const rows: Row[] = [];
-  const operator = operatorRow(state, building);
-  if (operator) rows.push(operator);
   if (building.beds.length > 0) rows.push({ label: 'Reife Beete', value: `${ripeBeds(building)} von ${building.beds.length}` });
   if (population > 0) rows.push({ label: 'Wohnraum', value: `${population} Bürger` });
   if (storageBonus > 0) rows.push({ label: 'Lagerplatz', value: `+${storageBonus} je Ware` });
@@ -90,7 +80,7 @@ function growthText({ citizens, population }: SimState): string {
 
 export function populationRows(state: SimState): Row[] {
   const { citizens, population, storage } = state;
-  const eaten = (citizens.length * 60) / SECONDS_PER_MEAL;
+  const eaten = (citizens.length * 60) / MEAL_SECONDS;
   return [
     { label: 'Bürger', value: `${citizens.length} von ${population.limit}` },
     { label: 'Zuwachs', value: growthText(state) },
@@ -104,7 +94,7 @@ export function financeRows({ finance }: SimState): Row[] {
     { label: 'Steuern', value: formatSigned(finance.taxIncome + finance.tradeIncome) },
     { label: 'Unterhalt', value: formatSigned(-finance.upkeep) },
     { label: 'Bilanz', value: formatSigned(balanceOf(finance)) },
-    { label: 'Fällig in', value: formatDuration((1 - finance.cycle) * CYCLE_SECONDS) },
+    { label: 'Fällig in', value: formatDuration((1 - finance.cycle) * FINANCE_CYCLE_SECONDS) },
   ];
 }
 
@@ -113,17 +103,17 @@ export function describeConversion({ storage, settlement }: SimState): string {
   const special = NATIONS[settlement.nation].goods.special;
   const percent = storage.specialToFoodPercent;
   if (percent <= 0) return `Alles bleibt als ${special} im Lager.`;
-  if (percent >= 100) return 'Die ganze Ernte wird zu Nahrung, aus 1 werden 2.';
-  return `${percent} % der Ernte werden zu Nahrung, aus 1 werden 2. Der Rest bleibt.`;
+  if (percent >= 100) return `Die ganze Ernte wird zu Nahrung, aus 1 werden ${FOOD_PER_SPECIAL}.`;
+  return `${percent} % der Ernte werden zu Nahrung, aus 1 werden ${FOOD_PER_SPECIAL}. Der Rest bleibt.`;
 }
 
 /** Was „Sofort umwandeln“ jetzt bewirkt. */
 export function describeConvertNow({ storage, settlement }: SimState): string {
   const special = Math.floor(storage.stock.special);
   if (special === 0) return 'Es liegt nichts zum Umwandeln im Lager.';
-  const used = Math.min(special, Math.floor(Math.max(0, storage.capacityPerGood - storage.stock.food) / 2));
+  const used = Math.min(special, Math.floor(Math.max(0, storage.capacityPerGood - storage.stock.food) / FOOD_PER_SPECIAL));
   if (used === 0) return 'Im Lager ist kein Platz für mehr Nahrung.';
-  return `${used} ${NATIONS[settlement.nation].goods.special} werden zu ${used * 2} Nahrung.`;
+  return `${used} ${NATIONS[settlement.nation].goods.special} werden zu ${used * FOOD_PER_SPECIAL} Nahrung.`;
 }
 
 /** Folgen eines Abrisses, als Hinweis vor dem zweiten Druck. */

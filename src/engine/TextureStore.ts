@@ -10,7 +10,7 @@ const PADDING = 8;
 /** Kleinere Einzelbilder teilen sich einen Atlas, größere bekommen eine eigene Textur. */
 const ATLAS_LIMIT = 520;
 /** Grafiken mit geworfenem Schatten. Ruhende Gebäude benutzen den ihres normalen Bilds. */
-const SHADOWED = new Set(['building', 'site', 'node', 'rubble']);
+const SHADOWED = new Set(['building', 'site', 'node', 'rubble', 'pile']);
 const MIP = { scaleMode: 'linear', mipmapFilter: 'linear', autoGenerateMipmaps: true } as const;
 
 type Picture = HTMLCanvasElement | HTMLImageElement;
@@ -29,6 +29,8 @@ export interface Sprite2D {
   height: number;
   emitters: SpriteArt['emitters'];
   crops: SpriteArt['crops'];
+  /** Eigenes PNG statt der gemalten Grafik. */
+  own: boolean;
   /** Höhe des obersten sichtbaren Punkts über dem Fußpunkt in Weltpixeln. */
   top: number;
   /** Prüft einen Punkt relativ zum Fußpunkt in Weltpixeln. */
@@ -117,7 +119,7 @@ export class TextureStore {
     this.sprites.set(key, {
       frames, columns: art.columns, rows: art.rows, unit: 1 / art.scale,
       anchorX: art.anchor[0], anchorY: art.anchor[1], width: cellWidth / art.scale, height: cellHeight / art.scale,
-      emitters: art.emitters, crops: art.crops, ...outline,
+      emitters: art.emitters, crops: art.crops, own: art.own === true, ...outline,
     });
     if (single && SHADOWED.has(key.slice(0, key.indexOf('/')))) this.shadows.set(key, this.castShadow(art));
   }

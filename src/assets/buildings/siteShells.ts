@@ -8,10 +8,8 @@ import { cylinder, leftWall, revolve, rightWall, topFace } from '../kit/shapes';
 import { dab, line } from '../kit/surface';
 import { AZ } from './azurierKit';
 import { dome, KH, ribs } from './khitariKit';
+import type { SiteBody } from './siteLayout';
 import { stairs, SY } from './sylvarisKit';
-
-/** Baukörper einer Baustelle, passend zum späteren Gebäude: Mitte, Breite und Tiefe in Kacheln, Höhen in Pixeln. */
-export interface SiteBody { x: number; y: number; w: number; d: number; h: number; rise: number }
 
 export interface ShellPainter {
   /** Rohbau bis zum Anteil `share` der Wandhöhe, von oben offen. */

@@ -27,7 +27,7 @@
   .hud-facts > div:nth-child(2) dt { display: none; }
   .hud-facts dd { white-space: nowrap; }
 
-  /* Nur Symbol, Zahl und Füllstand. Ein Tippen öffnet das Gebäude mit allen Angaben. */
+  /* Nur Symbol, Zahl und Füllstand. Ein Tippen öffnet die Karte mit allen Angaben. */
   .hud-resources { grid-area: resources; height: 46px; grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.28fr); }
   .hud-res { grid-template-columns: auto auto; justify-content: center; gap: 0 4px; padding: 2px 2px 5px; }
   .hud-res-amount b { font-size: 15px; }
@@ -50,11 +50,14 @@
   .hud[data-panel="map"] .hud-map,
   .hud[data-panel="nation"] .hud-nations,
   .hud[data-panel="log"] .hud-log,
+  .hud[data-panel="settings"] .hud-settings,
+  .hud[data-panel="resource"] .hud-explain,
   .hud[data-panel="build"] .hud-build,
   .hud[data-panel="help"] .hud-help { display: block; }
   .hud[data-panel="inspector"] .hud-inspector { display: flex; flex-direction: column; }
 
-  .hud-nations { padding: 12px 8px 8px; }
+  .hud-nations, .hud-settings { padding: 12px 8px 8px; }
+  .hud-choice { display: grid; gap: 14px; }
   .hud-nations .hud-heading { padding: 0 8px 6px; }
   .hud-nation { width: 100%; min-height: 52px; padding: 6px 8px; }
 
@@ -89,10 +92,11 @@
     .hud-inspector-actions { padding: 4px 8px 8px; }
     /* Hier rollt der ganze Bereich, sonst bliebe zwischen Kopf und Knöpfen kein Platz für den Inhalt. */
     .hud .hud-inspector { overflow: auto; }
-    .hud .hud-panel:is(.hud-inspector, .hud-build, .hud-log, .hud-help) { width: min(100%, 560px); }
+    .hud .hud-panel:is(.hud-inspector, .hud-build, .hud-log, .hud-help, .hud-explain) { width: min(100%, 560px); }
     .hud-inspector > * { flex: none; }
     .hud-building { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; overflow: visible; }
     .hud-building > .hud-part-training { grid-column: 1 / -1; }
+    .hud-building > .hud-choice { grid-column: 1 / -1; }
     .hud-inspector-body, .hud-group, .hud-retrain { overflow: visible; }
     .hud-plans { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     @media (min-width: 600px) {

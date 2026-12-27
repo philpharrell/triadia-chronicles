@@ -180,6 +180,7 @@ export function createInspector(game: GameController, feedback: Feedback): HudPa
   const onSelection = (selection: Selection | null): void => {
     setHidden(element, selection === null);
     demolition.reset();
+    building.reset();
     if (!selection) return;
     setAttr(element, 'data-kind', selection.kind);
     const type = chosenBuilding()?.type;

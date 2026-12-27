@@ -37,7 +37,7 @@ Phil hat den Look aus Phase 1 am 25.12.2026 als Referenz für alle weiteren Phas
 Kein laufender Server (`npm run dev`, `vite preview`). Geprüft wird mit `npx tsc --noEmit`, `npm run build` und `npm test`. Sichtprüfungen öffnen den fertigen Build ohne Server in einem Chrome, der sich danach selbst beendet.
 
 ## Phase 2: Regeln der Simulation
-**Start:** Rathaus, ein kleines Wohnhaus und eine Schule stehen fertig. Bürger: 1 Baumeister, 1 Holzfäller, 4 Träger. Lager: 18 Holz, 18 Stein, 20 Nahrung, 300 Gold.
+**Start:** Rathaus, ein kleines Wohnhaus und eine Schule stehen fertig. Bürger: 1 Baumeister, 1 Holzfäller, 4 Träger. Lager: 18 Holz, 18 Stein, 15 Nahrung, 300 Gold.
 
 **Gebäude im Baumenü:** kleines Wohnhaus, Schule, Lagerhaus, Spezial-Plantage, Spähturm. Forschung gibt es erst in Phase 3, deshalb wird `requiresTech` bis dahin nicht geprüft.
 
@@ -47,22 +47,24 @@ Kein laufender Server (`npm run dev`, `vite preview`). Geprüft wird mit `npx ts
 
 **Abriss:** Das Gebäude verschwindet sofort. Auf seinen Kacheln bleibt Bauschutt mit zusammen der Hälfte des verbauten Steins (mindestens 1). Steinmetze und freie Träger bringen ihn ins Lager. Unverbautes Holz und Stein einer Baustelle kommt vollständig zurück, soweit Platz ist. Das Rathaus und die letzte fertige Schule lassen sich nicht abreißen, damit eine Stadt nie ohne Ausbildung festsitzt.
 
-**Betrieb:** Plantage braucht einen Plantagenbauer, Spähturm einen Späher. Der nächste freie Bürger mit passendem Beruf übernimmt von selbst. Pausierte Gebäude kosten keinen Unterhalt und wirken nicht (kein Wohnraum, keine Lagerkapazität, keine Ausbildung).
+**Betrieb:** Plantage braucht einen Plantagenbauer, Spähturm einen Späher. Pausierte Gebäude kosten keinen Unterhalt und wirken nicht (kein Wohnraum, keine Lagerkapazität, keine Ausbildung).
+
+**Betreiber zuweisen:** Der Spieler kann jeden Posten selbst besetzen, ablösen oder leeren. Ein Bürger ohne passenden Beruf geht zuerst in die Schule und übernimmt nach dem Abschluss, so lange arbeitet der bisherige Betreiber weiter. Wer eingeteilt ist, behält seinen Posten: Nach einem Laufbefehl oder einer Pause des Gebäudes kehrt er dorthin zurück. Die Einstellung „Betreiber automatisch zuweisen“ ist anfangs an. Dann übernimmt der nächste freie Bürger mit passendem Beruf leere Posten von selbst, verdrängt aber niemanden. Wen der Spieler abzieht, den setzt die Automatik nicht wieder in dasselbe Gebäude. Ist sie aus, bleiben Posten leer, bis der Spieler jemanden einteilt.
 
 **Bevölkerung:** Limit = Rathaus 3 + 3 je kleinem Wohnhaus. Bei genug Nahrung und freiem Platz entsteht etwa alle 40 Sekunden ein Träger, gegen 2 Nahrung. Über dem Limit wächst nichts, niemand verschwindet.
 
-**Nahrung:** Jeder Bürger isst 1 Nahrung in 90 Sekunden. Unter 5 Nahrung gilt sie als „knapp“, dann wächst die Bevölkerung nicht mehr. Bei 0 herrscht „Hungersnot“, dann sinkt zusätzlich das Arbeitstempo auf die Hälfte. Weitere Folgen kommen mit der Motivation in Phase 3.
+**Nahrung:** Jeder Bürger isst 1 Nahrung in 90 Sekunden. Unter 5 Nahrung gilt sie als „knapp“, dann wächst die Bevölkerung nicht mehr. Bei 0 herrscht „Hungersnot“, dann sinkt zusätzlich das Arbeitstempo auf die Hälfte. Beeren allein ernähren das Startdorf und einige Bürger mehr. Mit etwa 12 Bürgern wird Nahrung ohne Jäger oder Plantage nach rund 5 Minuten knapp, mit etwa 18 braucht es eine weitere Quelle. Ein hungerndes Dorf erholt sich, sobald ein Jäger oder eine Plantage dazukommt. Weitere Folgen kommen mit der Motivation in Phase 3.
 
 **Ausbildung:** Ein Schüler lernt zur Zeit, die übrigen warten. Jede Schule hat eine eigene Warteschlange. Kosten und Dauer stehen in `src/data/professions.ts`. Nach Abbruch einer begonnenen Ausbildung bleibt der alte Beruf, das Gold ist verloren.
 
-**Rohstoffe:** Holzfäller fällen Bäume, Steinmetze brechen Felsen, Träger pflücken Beeren. Abgeerntete Bäume und Felsen verschwinden. Bäume wachsen langsam nach, Beerensträucher bleiben stehen und füllen sich wieder, Felsen kommen nicht zurück.
+**Rohstoffe:** Holzfäller fällen Bäume, Steinmetze brechen Felsen, Träger pflücken Beeren. Abgeerntete Bäume und Felsen verschwinden. Bäume wachsen langsam nach, Beerensträucher bleiben stehen. Rund ums Dorf (30 Kacheln, mindestens die 8 nächsten Sträucher) reifen zusammen alle 20 Sekunden 2 Beeren, auf jeder Karte gleich viele. Zum Start tragen die 2 nächsten Sträucher. Felsen kommen nicht zurück.
 
-**Jagd:** Drei Schläge erlegen ein Tier, der Jäger trägt Fleisch ins Lager (Hase 2, Hirsch 5, Wildschwein 6). Der Bestand erholt sich langsam und stirbt nie aus.
+**Jagd:** Drei Schläge erlegen ein Tier, der Jäger trägt Fleisch ins Lager (Hase 2, Hirsch 5, Wildschwein 6). Danach ruht der Jäger etwa 30 Sekunden je Fleisch, bei knapper Nahrung jagt er ohne Pause. Der Bestand erholt sich langsam und stirbt nie aus.
 
-**Plantage:** 9 Beete, bepflanzt und gepflegt vom Plantagenbauer. Ein reifes Beet bringt 1 Spezialrohstoff, Träger ernten. Eine Plantage ohne Jäger im Umkreis von 9 Kacheln lockt Wildtiere an, die Beete leer fressen.
+**Plantage:** 9 Beete, bepflanzt und gepflegt vom Plantagenbauer. Ein reifes Beet bringt 1 Spezialrohstoff, Träger ernten. Eine Plantage ohne Jäger im Umkreis von 9 Kacheln lockt gelegentlich Wildtiere an, die Beete leer fressen.
 
 **Lager:** Kapazität je Gut = 25 (Rathaus) + 25 je Lagerhaus. Ist ein Gut voll, wird es nicht mehr abgebaut oder abtransportiert.
 
-**Konverter:** Eingehender Spezialrohstoff wird im eingestellten Verhältnis (0 bis 100 %) zu Nahrung, 1 zu 2, soweit Platz ist. „Sofort umwandeln“ nimmt den ganzen Bestand.
+**Konverter:** Eingehender Spezialrohstoff wird im eingestellten Verhältnis (0 bis 100 %) zu Nahrung, 1 zu 2, soweit Platz ist. Ist das Lager für den Spezialrohstoff voll, wird der Überschuss ganz zu Nahrung, außer der Konverter steht auf 0 %. „Sofort umwandeln“ nimmt den ganzen Bestand.
 
 **Finanzen:** Alle 60 Sekunden 3 Gold Steuer je Bürger minus Unterhalt aus dem Katalog. Das Gold fällt nicht unter 0. Motivation, Bank und Regler folgen in Phase 3.

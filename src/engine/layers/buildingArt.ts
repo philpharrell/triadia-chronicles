@@ -5,6 +5,7 @@ import { siteStep } from '../../assets/buildings/site';
 import type { CropSpot } from '../../assets/kit/brush';
 import type { SpriteKey } from '../../assets/spriteRegistry';
 import { BUILDINGS } from '../../data/buildings';
+import type { TextureStore } from '../TextureStore';
 
 export const buildingKey = ({ nation, type }: Pick<BuildingState, 'nation' | 'type'>): SpriteKey => `building/${nation}/${type}`;
 
@@ -23,8 +24,14 @@ export function pileCount({ type, delivered, construction }: BuildingState, good
   return Math.min(6, Math.max(1, Math.ceil((left / cost) * 6))) as PileCount;
 }
 
-/** Stapelplätze in Anteilen der Grundfläche ab der Mitte: Holz links, Stein rechts vorn. */
-export const PILE_SPOTS = { wood: [-0.31, 0.4], stone: [0.4, -0.31] } as const;
+/** Höhe des Pflocks in der hinteren Ecke über deren Bodenpunkt. */
+const STAKE = 12;
+/** Oberster Punkt eines Gebäudes oder einer Baustelle samt Absperrung. */
+export function topOf(store: TextureStore, building: BuildingState): number | null {
+  const art = store.get(outlineKey(building));
+  if (!art) return null;
+  return building.construction < 1 ? Math.max(art.top, building.size * 16 + STAKE) : art.top;
+}
 
 /** Wachstumsstufe eines Beets und Größe seiner Pflanzen. */
 export function cropLook(growth: number): { stage: CropStage; size: number } | null {
