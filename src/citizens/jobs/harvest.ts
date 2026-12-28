@@ -1,7 +1,6 @@
 /** Reife Beete ernten und den Spezialrohstoff ins Lager bringen. */
 import type { BuildingState, CitizenTask, TilePos } from '../../core/contracts';
 import { torusDistance } from '../../core/torus';
-import { goodIndex } from '../../economy/Storage';
 import { ClaimKind } from '../claims';
 import { lookAt } from '../movement';
 import type { Services } from '../services';
@@ -60,7 +59,7 @@ class HarvestJob implements Job {
     if (walk === 'walking') return 'busy';
     lookAt(services.state, worker.citizen, center);
     worker.working = true;
-    this.progress += dt * workRate(services.state);
+    this.progress += dt * workRate(services);
     if (this.progress < HARVEST_SECONDS) return 'busy';
     plantation.beds[bed] = 0;
     worker.load += 1;
@@ -107,6 +106,6 @@ export function findHarvest(services: Services, worker: Worker): Job | null {
   const beds = best.beds.slice(0, room);
   const owner = worker.citizen.id;
   for (const bed of beds) claims.add(owner, ClaimKind.Bed, bedClaimId(plantation, bed));
-  claims.add(owner, ClaimKind.StockIn, goodIndex('special'), beds.length);
+  claims.add(owner, ClaimKind.StockIn, services.storage.claimId('special'), beds.length);
   return new HarvestJob(services, worker, plantation, beds);
 }

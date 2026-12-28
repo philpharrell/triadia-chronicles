@@ -6,7 +6,7 @@ import { addCitizen, at, finish, flatMap, placeSite, STEP, worldOn } from './cit
 
 const meadow = (): CityWorld => worldOn(flatMap(60, 60));
 const count = (world: CityWorld, kind: string): number => world.events.filter((e) => e.kind === kind).length;
-const idOf = ({ state }: CityWorld, type: BuildingId): number => state.settlement.buildings.find((b) => b.type === type)?.id ?? -1;
+const idOf = ({ home }: CityWorld, type: BuildingId): number => home.buildings.find((b) => b.type === type)?.id ?? -1;
 
 describe('Baustelle', () => {
   it('nimmt nur fehlendes Material an und baut höchstens bis zu dessen Anteil', () => {
@@ -29,7 +29,7 @@ describe('Baustelle', () => {
     expect(site.status).toBe('active');
     expect(steps * STEP).toBeCloseTo(BUILDINGS.smallHouse.buildSeconds, 0);
     expect(count(world, 'buildingFinished')).toBe(1);
-    expect(world.state.population.limit).toBe(9);
+    expect(world.home.population.limit).toBe(9);
     expect(city.missing(site, 'wood')).toBe(0);
     expect(city.construct(site, STEP)).toBe(false);
   });
@@ -45,11 +45,11 @@ describe('Baustelle', () => {
     expect(count(world, 'builderMissing')).toBe(2);
     addCitizen(world, 'builder');
     addCitizen(world, 'carrier');
-    world.state.storage.stock.stone = 0;
+    world.home.storage.stock.stone = 0;
     world.run(3);
     expect(site.issue).toBe('materials');
     expect(world.events.filter((e) => e.kind === 'materialsMissing')).toMatchObject([{ good: 'stone', at: site.door }]);
-    world.state.storage.stock.stone = 1;
+    world.home.storage.stock.stone = 1;
     world.run(1);
     expect(site.issue).toBeNull();
   });
@@ -59,7 +59,7 @@ describe('Abriss', () => {
   it('gibt unverbautes Material zurück, soweit Platz ist', () => {
     const world = meadow();
     const { state, city } = world;
-    const { stock } = state.storage;
+    const { stock } = world.home.storage;
     const site = placeSite(world, 'plantation');
     stock.wood = 5;
     stock.stone = 24;
@@ -80,10 +80,10 @@ describe('Abriss', () => {
     city.deliver(site, 'wood', 16);
     city.deliver(site, 'stone', 8);
     city.construct(site, BUILDINGS.warehouse.buildSeconds / 2);
-    state.storage.stock.wood = 0;
-    state.storage.stock.stone = 0;
+    world.home.storage.stock.wood = 0;
+    world.home.storage.stock.stone = 0;
     city.demolish(site.id);
-    expect(state.storage.stock).toMatchObject({ wood: 8, stone: 4 });
+    expect(world.home.storage.stock).toMatchObject({ wood: 8, stone: 4 });
     expect(state.rubble.reduce((sum, r) => sum + r.stone, 0)).toBe(2);
   });
 
@@ -150,13 +150,13 @@ describe('Betrieb', () => {
     expect(count(world, 'operationStarted')).toBe(1);
     expect(count(world, 'operatorMissing')).toBe(2);
     farm.beds[0] = 1;
-    world.state.storage.stock.special = 25;
+    world.home.storage.stock.special = 25;
     world.run(1);
     expect(farm.issue).toBe('storageFull');
-    world.state.storage.specialToFoodPercent = 100;
+    world.home.storage.specialToFoodPercent = 100;
     world.run(1);
     expect(farm.issue).toBeNull();
-    world.state.storage.stock.food = 24;
+    world.home.storage.stock.food = 24;
     world.run(1);
     expect(farm.issue).toBe('storageFull');
     farm.raidedUntil = world.state.clock.seconds + 5;
@@ -168,20 +168,20 @@ describe('Betrieb', () => {
 
   it('nimmt pausierten Gebäuden Wirkung und Unterhalt, ohne Waren zu vernichten', () => {
     const world = meadow();
-    const { state, city } = world;
-    expect([state.population.limit, state.storage.capacityPerGood, state.finance.upkeep]).toEqual([6, 25, 7]);
+    const { city } = world;
+    expect([world.home.population.limit, world.home.storage.capacityPerGood, world.realm.finance.upkeep]).toEqual([6, 25, 5]);
     const store = placeSite(world, 'warehouse');
     expect(city.setPaused(store.id, true)).toEqual({ ok: false, reason: 'notAllowed' });
-    expect(state.finance.upkeep).toBe(7);
+    expect(world.realm.finance.upkeep).toBe(5);
     finish(world, store);
-    expect([state.storage.capacityPerGood, state.finance.upkeep]).toEqual([50, 10]);
-    state.storage.stock.wood = 48;
+    expect([world.home.storage.capacityPerGood, world.realm.finance.upkeep]).toEqual([50, 7]);
+    world.home.storage.stock.wood = 48;
     expect(city.setPaused(store.id, true)).toEqual({ ok: true });
     expect(city.setPaused(idOf(world, 'smallHouse'), true)).toEqual({ ok: true });
-    expect([state.population.limit, state.storage.capacityPerGood, state.finance.upkeep]).toEqual([3, 25, 4]);
+    expect([world.home.population.limit, world.home.storage.capacityPerGood, world.realm.finance.upkeep]).toEqual([3, 25, 3]);
     expect(store.status).toBe('paused');
     world.run(1);
-    expect(state.storage.stock.wood).toBe(48);
+    expect(world.home.storage.stock.wood).toBe(48);
     city.setPaused(store.id, false);
     expect(store.status).toBe('active');
     expect(city.setPaused(idOf(world, 'townHall'), true)).toEqual({ ok: false, reason: 'notAllowed' });
@@ -190,19 +190,18 @@ describe('Betrieb', () => {
 
   it('rechnet alle 60 Sekunden ab und fällt nie unter 0 Gold', () => {
     const world = meadow();
-    const { state } = world;
     for (let i = 0; i < 6; i += 1) addCitizen(world, 'carrier');
     world.run(59.9);
-    expect(state.finance.gold).toBe(300);
+    expect(world.realm.finance.gold).toBe(300);
     world.run(0.1);
-    expect(state.finance.gold).toBe(311);
+    expect(world.realm.finance.gold).toBe(313);
     world.run(600);
-    expect(state.finance.gold).toBe(421);
+    expect(world.realm.finance.gold).toBe(443);
     expect(count(world, 'goldGone')).toBe(0);
-    state.citizens.length = 1;
-    state.finance.gold = 5;
+    world.state.citizens.length = 1;
+    world.realm.finance.gold = 3;
     world.run(120);
-    expect(state.finance.gold).toBe(0);
+    expect(world.realm.finance.gold).toBe(0);
     expect(count(world, 'goldGone')).toBe(1);
     world.run(60);
     expect(count(world, 'goldGone')).toBe(2);

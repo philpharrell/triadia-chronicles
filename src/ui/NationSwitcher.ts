@@ -32,10 +32,10 @@ export function createNationSwitcher(game: GameController): HudPart {
   const show = (nation: NationId): void => {
     for (const entry of buttons) setPressed(entry.button, entry.id === nation);
   };
-  show(game.state.settlement.nation);
+  show(game.realm.nation);
   const offs = [
     game.on('nationChanged', ({ nation }) => show(nation)),
-    game.on('stateReplaced', ({ state }) => show(state.settlement.nation)),
+    game.on('stateReplaced', () => show(game.realm.nation)),
   ];
   return { element, update: () => undefined, destroy: () => offs.forEach((off) => off()) };
 }

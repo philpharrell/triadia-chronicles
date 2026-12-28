@@ -1,6 +1,6 @@
 /** Der Spieler teilt Betreiber ein: sofort, über die Schule oder gar nicht. */
 import type { BuildingState, CommandResult, ProfessionId, Refusal, Trainee } from '../core/contracts';
-import type { CitizenSystem } from '../citizens/CitizenSystem';
+import type { Home } from '../citizens/home';
 import { operatorOf } from '../citizens/jobs/board';
 import { leastBurdened } from '../citizens/Posts';
 import type { Services } from '../citizens/services';
@@ -12,11 +12,12 @@ const OK: CommandResult = { ok: true };
 const refuse = (reason: Refusal): CommandResult => ({ ok: false, reason });
 
 export class Staffing {
+  private readonly services: Services;
+
   constructor(
-    private readonly services: Services,
-    private readonly citizens: CitizenSystem,
+    private readonly citizens: Home,
     private readonly school: School,
-  ) {}
+  ) { this.services = citizens.services; }
 
   assign(buildingId: number, who: Trainee | null): CommandResult {
     const building = this.services.town.find(buildingId);

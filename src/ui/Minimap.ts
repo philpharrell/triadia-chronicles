@@ -1,4 +1,4 @@
-import { Fog, type GameController, type SimState, type TilePos } from '../core/contracts';
+import { Fog, type GameController, type SettlementState, type SimState, type TilePos } from '../core/contracts';
 import { tileToWorld } from '../core/iso';
 import { tileIndex, wrap } from '../core/torus';
 import { NATIONS } from '../data/nations';
@@ -8,6 +8,7 @@ import { isInsideMap, minimapAspect, minimapToTile, worldBounds, wrapShifts } fr
 
 const REDRAW_SECONDS = 1 / 6;
 const ANIMAL_COLOR = '#6b3f22';
+const CRIMINAL_COLOR = '#c0281c';
 const RUBBLE_COLOR = '#7b7168';
 const SITE_COLOR = '#fff6e2';
 const SITE_RIM = 0.3;
@@ -59,9 +60,8 @@ export function createMinimap(game: GameController): HudPart {
   };
   const usePixelSpace = (): void => context.setTransform(1, 0, 0, 1, 0, 0);
 
-  const drawTerritory = (state: SimState, color: string, unit: number): void => {
-    const { map, settlement } = state;
-    const { center, territory: r } = settlement;
+  const drawTerritory = ({ map }: SimState, { id, center, nation, territory: r }: SettlementState, unit: number): void => {
+    const color = NATIONS[nation].colors.primary;
     useTileSpace();
     context.beginPath();
     for (const sx of wrapShifts(center.x - r, center.x + r, map.width)) {
@@ -75,17 +75,18 @@ export function createMinimap(game: GameController): HudPart {
     context.fill();
     context.globalAlpha = 1;
     usePixelSpace();
-    context.lineWidth = 1.5 * unit;
+    // Die gezeigte Stadt trägt den kräftigeren Rand.
+    context.lineWidth = (id === game.city.id ? 1.75 : 0.9) * unit;
     context.strokeStyle = color;
     context.stroke();
   };
 
-  const drawBuildings = (state: SimState, color: string): void => {
-    const { map, settlement } = state;
+  const drawBuildings = ({ map }: SimState, { buildings, nation }: SettlementState): void => {
+    const color = NATIONS[nation].colors.primary;
     useTileSpace();
     for (const pass of [0.45, 0]) {
       context.fillStyle = pass > 0 ? '#fff6e2' : color;
-      for (const b of settlement.buildings) {
+      for (const b of buildings) {
         for (const sx of wrapShifts(b.x - pass, b.x + b.size + pass, map.width)) {
           for (const sy of wrapShifts(b.y - pass, b.y + b.size + pass, map.height)) {
             context.fillRect(b.x + sx - pass, b.y + sy - pass, b.size + pass * 2, b.size + pass * 2);
@@ -146,11 +147,10 @@ export function createMinimap(game: GameController): HudPart {
 
   const draw = (dt: number): void => {
     const { state } = game;
-    const { map, fog, animals, citizens, settlement } = state;
+    const { map, fog, animals, citizens, criminals, cities } = state;
     fitBackingStore();
     ground.refresh(state, dt);
     const unit = canvas.width / cssWidth;
-    const color = NATIONS[settlement.nation].colors.primary;
 
     usePixelSpace();
     context.clearRect(0, 0, canvas.width, canvas.height);
@@ -160,13 +160,14 @@ export function createMinimap(game: GameController): HudPart {
     context.rect(0, 0, map.width, map.height);
     context.clip();
     context.drawImage(ground.canvas, 0, 0);
-    drawTerritory(state, color, unit);
+    for (const city of cities) drawTerritory(state, city, unit);
     drawRubble(state);
-    drawBuildings(state, color);
-    const seen = animals.filter((a) => !fog.enabled || fog.values[tileIndex(map, a.x, a.y)] === Fog.Visible);
-    drawDots(seen, ANIMAL_COLOR, 1.3, unit);
+    for (const city of cities) drawBuildings(state, city);
+    const isSeen = (at: TilePos): boolean => !fog.enabled || fog.values[tileIndex(map, at.x, at.y)] === Fog.Visible;
+    drawDots(animals.filter(isSeen), ANIMAL_COLOR, 1.3, unit);
     drawDots(citizens, '#2b1d12', 1.9, unit);
     drawDots(citizens, '#fffaf0', 1.2, unit);
+    drawDots(criminals.filter(isSeen), CRIMINAL_COLOR, 2, unit);
     drawViewport(state, unit);
     context.restore();
   };

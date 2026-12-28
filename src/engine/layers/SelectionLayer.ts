@@ -1,4 +1,5 @@
 import type { CitizenState, PointTarget, Selection } from '../../core/contracts';
+import { buildingById } from '../../core/realm';
 import { selectedCitizens } from '../../core/selection';
 import { SpritePool } from '../SpritePool';
 import { forEachImage } from '../view';
@@ -78,7 +79,7 @@ export class SelectionLayer {
         return { x: node.x, y: node.y, marker: 'ring', size: node.scale * 0.95, top: art ? art.top * node.scale : 60 };
       }
       case 'building': {
-        const building = state.settlement.buildings.find(({ id }) => id === target.id);
+        const building = buildingById(state, target.id);
         if (!building) return null;
         // Über Gebäuden mit Hinweisschild wäre der Pfeil im Weg, die Raute genügt.
         const top = statusOf(building) ? 0 : topOf(store, building) ?? 110;
@@ -94,6 +95,12 @@ export class SelectionLayer {
         if (!animal || !fog.isVisible(animal.x, animal.y)) return null;
         const { x, y } = entityAt(state, animal, alpha, this.spot);
         return { x, y, marker: 'ring', size: animal.kind === 'rabbit' ? 0.46 : 0.8, top: animal.kind === 'rabbit' ? 14 : 30 };
+      }
+      case 'criminal': {
+        const criminal = state.criminals.find(({ id }) => id === target.id);
+        if (!criminal || !fog.isVisible(criminal.x, criminal.y)) return null;
+        const { x, y } = entityAt(state, criminal, alpha, this.spot);
+        return { x, y, marker: 'footRing', size: 1, top: CITIZEN_TOP };
       }
       case 'citizen': return null;
     }

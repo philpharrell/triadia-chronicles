@@ -37,12 +37,12 @@ describe('Auswahltexte', () => {
   const look = (selection: PointTarget) => describeSelection(state, selection);
 
   it('beschreibt Gebäude, Bürger und Rohstoffe und kennt Verschwundenes nicht', () => {
-    const [building] = state.settlement.buildings;
+    const [building] = state.cities[0]?.buildings ?? [];
     const [citizen] = state.citizens;
     if (!building || !citizen) throw new Error('Das Dorf ist leer.');
     expect(look({ kind: 'building', id: building.id })?.title).not.toBe('');
     expect(look({ kind: 'citizen', id: citizen.id })?.title).toBe(citizen.name);
-    for (const kind of ['node', 'building', 'animal', 'citizen'] as const) {
+    for (const kind of ['node', 'building', 'animal', 'citizen', 'criminal'] as const) {
       expect(look({ kind, id: -5 })).toBeNull();
     }
   });

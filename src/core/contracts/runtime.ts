@@ -1,10 +1,10 @@
 /** Laufzeitverträge zwischen Simulation, Darstellung und HUD. */
-import type { BuildingId, NationId, ProfessionId } from './catalog';
+import type { BuildingId, NationId, ProfessionId, TechId } from './catalog';
 import type {
-  CommandResult, PlacementCheck, PopulationState, RubbleState, SimEvent, SimOptions, Trainee,
+  CommandResult, PlacementCheck, RubbleState, SimEvent, SimOptions, Trainee,
 } from './simulation';
-import type { FinanceState, StorageState } from './society';
-import type { AnimalState, CitizenState, MapData, SettlementState, TilePos } from './world';
+import type { RealmState } from './society';
+import type { AnimalState, CitizenState, CriminalState, MapData, SettlementState, TilePos } from './world';
 
 export type GameSpeed = 0 | 1 | 2 | 4;
 
@@ -39,13 +39,14 @@ export interface SimState {
   readonly map: MapData;
   readonly wear: PathWear;
   readonly fog: FogOfWar;
-  settlement: SettlementState;
+  /** Alle Reiche, das erste gehört dem Spieler. Hilfen dazu in src/core/realm.ts. */
+  readonly realms: RealmState[];
+  /** Alle Städte aller Reiche, älteste zuerst. */
+  readonly cities: SettlementState[];
   readonly animals: AnimalState[];
   readonly citizens: CitizenState[];
+  readonly criminals: CriminalState[];
   readonly rubble: RubbleState[];
-  readonly storage: StorageState;
-  readonly finance: FinanceState;
-  readonly population: PopulationState;
   readonly options: SimOptions;
   readonly clock: SimClock;
 }
@@ -65,6 +66,7 @@ export type PointTarget =
   | { kind: 'building'; id: number }
   | { kind: 'animal'; id: number }
   | { kind: 'citizen'; id: number }
+  | { kind: 'criminal'; id: number }
   | { kind: 'rubble'; id: number };
 
 /** `citizens` steht für eine Gruppe aus mindestens zwei Bürgern. */
@@ -85,6 +87,8 @@ export interface GameRenderer {
   readonly camera: CameraView;
   setState(state: SimState): void;
   setSelection(selection: Selection | null): void;
+  /** Stadt, deren Grenze hervorgehoben wird. */
+  setActiveCity(cityId: number): void;
   /** Kurz sichtbare Zielmarke nach einem Laufbefehl. */
   showCommand(at: TilePos, accepted: boolean): void;
   /**
@@ -126,7 +130,13 @@ export interface GameEvents {
   speedChanged: { speed: GameSpeed };
   nationChanged: { nation: NationId };
   selectionChanged: { selection: Selection | null };
+  /** Andere Stadt im HUD oder neuer Name. */
+  cityChanged: { city: SettlementState };
+  /** Warteschlange oder Budget geändert, auch nach einer fertigen Technologie. */
+  researchChanged: { realm: RealmState };
   fogChanged: { enabled: boolean };
+  /** Eigene Stadt gegründet oder verloren. */
+  citiesChanged: { cities: readonly SettlementState[] };
   hoverChanged: { info: PointerInfo | null };
   /** Rechtsklick ohne ausgewählte Bürger: HUD zeigt ein Kontextmenü. */
   contextRequested: { info: PointerInfo };
@@ -142,6 +152,13 @@ export interface GameController {
   readonly state: SimState;
   readonly camera: CameraView;
   readonly selection: Selection | null;
+  /** Reich des Spielers. */
+  readonly realm: RealmState;
+  /** Stadt, die das HUD gerade zeigt. Wechselt mit der Auswahl eines Gebäudes oder Bürgers und mit setCity. */
+  readonly city: SettlementState;
+  /** Zeigt eine andere eigene Stadt und fährt dorthin. */
+  setCity(cityId: number): void;
+  renameCity(cityId: number, name: string): CommandResult;
   on<K extends keyof GameEvents>(event: K, handler: (payload: GameEvents[K]) => void): () => void;
   setSpeed(speed: GameSpeed): void;
   setNation(nation: NationId): void;
@@ -152,17 +169,27 @@ export interface GameController {
   /** Aktuelle Bauvorschau oder null. */
   readonly placement: PlacementCheck | null;
   startPlacement(type: BuildingId): void;
+  /** Ob in der angezeigten Stadt noch Platz für dieses Gebäude ist. */
+  hasRoom(type: BuildingId): boolean;
+  /** Platzwahl für eine neue Stadt. Der Klick schickt den Stadtgründer los. */
+  startFounding(founderId: number): void;
   cancelPlacement(): void;
   demolish(buildingId: number): CommandResult;
   setPaused(buildingId: number, paused: boolean): CommandResult;
-  train(who: Trainee, target: ProfessionId): CommandResult;
+  restore(buildingId: number): CommandResult;
+  restoreAll(cityId: number): CommandResult;
+  train(cityId: number, who: Trainee, target: ProfessionId): CommandResult;
   cancelTraining(citizenId: number): CommandResult;
   /** Betreiber einteilen, ablösen oder mit null abziehen. */
   assignOperator(buildingId: number, who: Trainee | null): CommandResult;
   /** Gilt auch für neue Welten. */
   setAutoOperators(enabled: boolean): void;
-  setConversion(percent: number): void;
-  convertNow(): CommandResult;
+  setConversion(cityId: number, percent: number): void;
+  convertNow(cityId: number): CommandResult;
+  /** Forschung des eigenen Reichs. Fehlende Voraussetzungen werden mit eingereiht. */
+  research(tech: TechId, first?: boolean): CommandResult;
+  cancelResearch(tech: TechId): CommandResult;
+  setResearchBudget(gold: number): void;
   /** Neue Zufallswelt. */
   newWorld(): void;
 }

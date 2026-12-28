@@ -11,24 +11,27 @@
   }
   .hud-top, .hud-middle, .hud-bottom, .hud-deck, .hud-tools { display: contents; }
   .hud-speed { grid-area: speed; align-self: start; justify-self: end; }
-  .hud-notices { grid-area: notices; justify-self: center; align-self: start; align-items: center; }
+  .hud-news { grid-area: notices; display: grid; gap: 6px; justify-items: center; align-self: start; }
+  .hud-notices { align-items: center; }
   .hud-notice { max-width: min(100%, 440px); }
   .hud-notice:nth-child(n + 3) { display: none; }
   .hud-zoom { grid-area: zoom; align-self: end; justify-self: end; flex-direction: column; }
-  .hud-dock { grid-area: dock; justify-self: center; width: min(100%, 384px); }
-  .hud-dock .hud-btn { flex: 1 1 var(--control); min-width: 0; }
+  .hud-dock { grid-area: dock; justify-self: center; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); width: min(100%, 384px); }
+  .hud-dock .hud-btn { min-width: 0; }
   .hud-build-button span { display: none; }
 
   .hud-village { grid-area: village; justify-self: start; max-width: 100%; padding: 6px 12px 6px 14px; }
   .hud-village .hud-title { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .hud-facts { gap: 12px; line-height: 1.3; }
-  .hud-facts > div { display: flex; flex-direction: row-reverse; gap: 4px; align-items: baseline; }
-  /* Die Spielzeit erklärt sich selbst, so passt die Karte neben das Tempo. */
-  .hud-facts > div:nth-child(2) dt { display: none; }
-  .hud-facts dd { white-space: nowrap; }
+  .hud-village { display: grid; justify-items: start; }
+  .hud-facts > span { display: flex; flex-direction: row-reverse; gap: 4px; align-items: baseline; white-space: nowrap; }
+  /* Zeit und Prozent erklären sich selbst, so passt die Karte neben das Tempo. */
+  .hud-facts > span:nth-child(n + 2) small { display: none; }
+  @media (max-width: 479.98px) { .hud-facts > span:nth-child(3) { display: none; } }
 
   /* Nur Symbol, Zahl und Füllstand. Ein Tippen öffnet die Karte mit allen Angaben. */
-  .hud-resources { grid-area: resources; height: 46px; grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.28fr); }
+  .hud-resources { grid-area: resources; height: 46px; }
+  .hud-res[data-id="gold"] { flex-grow: 1.3; }
   .hud-res { grid-template-columns: auto auto; justify-content: center; gap: 0 4px; padding: 2px 2px 5px; }
   .hud-res-amount b { font-size: 15px; }
   .hud-res .hud-icon { width: 20px; height: 20px; }
@@ -53,6 +56,8 @@
   .hud[data-panel="settings"] .hud-settings,
   .hud[data-panel="resource"] .hud-explain,
   .hud[data-panel="build"] .hud-build,
+  .hud[data-panel="research"] .hud-research,
+  .hud[data-panel="overview"] .hud-overview,
   .hud[data-panel="help"] .hud-help { display: block; }
   .hud[data-panel="inspector"] .hud-inspector { display: flex; flex-direction: column; }
 
@@ -77,7 +82,15 @@
   .hud-panel-header { padding: 2px 2px 2px 14px; }
   .hud-panel-header .hud-subtitle { display: none; }
   .hud-log-list, .hud-log > .hud-hint { padding: 0 8px 8px; }
-  .hud-plans { display: grid; gap: 6px; padding: 0 8px 8px; }
+  .hud-plans, .hud-plan-group { display: grid; gap: 6px; }
+  .hud-plans { padding: 0 8px 8px; }
+  .hud-research-body, .hud-overview-body { display: grid; gap: 14px; padding: 4px 14px 12px; }
+  .hud-research .hud-panel-header { flex-wrap: wrap; }
+  .hud-research-report { order: 1; flex-basis: 100%; padding-right: 10px; }
+  .hud-overview-column { display: grid; gap: 14px; }
+  .hud-tier { display: grid; gap: 5px; margin-bottom: 10px; }
+  .hud-tech { min-height: 44px; }
+  .hud .hud-overview .hud-panel-header .hud-quiet { display: none; }
   .hud .hud-placing { grid-area: panel; align-self: end; display: none; padding: 6px 6px 6px 8px; }
   .hud[data-panel="placing"] .hud-placing { display: flex; }
   .hud-placing-key { display: none; }
@@ -92,7 +105,8 @@
     .hud-inspector-actions { padding: 4px 8px 8px; }
     /* Hier rollt der ganze Bereich, sonst bliebe zwischen Kopf und Knöpfen kein Platz für den Inhalt. */
     .hud .hud-inspector { overflow: auto; }
-    .hud .hud-panel:is(.hud-inspector, .hud-build, .hud-log, .hud-help, .hud-explain) { width: min(100%, 560px); }
+    .hud-dock { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: min(100%, 560px); }
+    .hud .hud-panel:is(.hud-inspector, .hud-build, .hud-research, .hud-overview, .hud-log, .hud-help, .hud-explain) { width: min(100%, 560px); }
     .hud-inspector > * { flex: none; }
     .hud-building { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; overflow: visible; }
     .hud-building > .hud-part-training { grid-column: 1 / -1; }

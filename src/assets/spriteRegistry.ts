@@ -5,14 +5,18 @@ import type { PileCount, RubbleLevel } from './buildings/debris';
 import { paintPile, paintRubble } from './buildings/debris';
 import type { PaintedBuilding } from './buildings/paintBuilding';
 import { paintBuilding } from './buildings/paintBuilding';
+import type { WearLevel } from './buildings/wear';
+import { paintWear, wearFor } from './buildings/wear';
 import type { PlotPart, PlotSize, SiteStep } from './buildings/site';
 import { paintPlot, paintSite } from './buildings/site';
 import { ANIMAL_CELL, ANIMAL_COLUMNS, paintAnimalSheet } from './figures/animals';
-import { CITIZEN_CELL, paintCitizenSheet } from './figures/citizens';
+import type { Steps } from './figures/citizens';
+import { CITIZEN_CELL, paintChaseSheet, paintCitizenSheet } from './figures/citizens';
 import type { CarriedGood } from './figures/goods';
 import { paintGood } from './figures/goods';
 import { CITIZEN_COLUMNS } from './figures/poses';
 import { DIRECTIONS } from './figures/skeleton';
+import { paintCriminalSheet } from './figures/criminals';
 import type { CropSpot } from './kit/brush';
 import type { Emitter, Surface } from './kit/surface';
 import type { DecorKind } from './nature/decor';
@@ -32,6 +36,7 @@ export type PlantationPart = 'base' | 'unlit' | 'front';
 export type SpriteKey =
   | `building/${NationId}/${BuildingId}`
   | `unlit/${NationId}/${BuildingId}`
+  | `worn/${NationId}/${BuildingId}-${WearLevel}`
   | `site/${NationId}/${BuildingId}-${SiteStep}`
   | `plot/${NationId}/${PlotSize}-${PlotPart}`
   | `plantation/${NationId}/${PlantationPart}`
@@ -46,6 +51,8 @@ export type SpriteKey =
   | `decor/${DecorKind}`
   | `animal/${AnimalKind}`
   | `citizen/${NationId}/${ProfessionId}`
+  | `chase/${NationId}`
+  | `criminal/${NationId}`
   | `goods/${NationId}/${CarriedGood}`;
 
 export interface SpriteArt {
@@ -74,8 +81,8 @@ const sheet = (image: HTMLCanvasElement, cell: typeof CITIZEN_CELL | typeof ANIM
   image, columns, rows: DIRECTIONS, scale: cell.scale, anchor: [0.5, 1 - cell.foot / cell.height], emitters: [], crops: [],
 });
 
-/** Malt die Grafik ohne externe Dateien. */
-export function paintSprite(key: SpriteKey): SpriteArt {
+/** Malt die Grafik ohne externe Dateien. Mit `later` bleiben große Bögen offen, bis alle Schritte darin gelaufen sind. */
+export function paintSprite(key: SpriteKey, later?: Steps): SpriteArt {
   const [group, first, second] = keyParts(key);
   switch (group) {
     case 'building': return built(paintBuilding(first as NationId, second as BuildingId));
@@ -83,6 +90,10 @@ export function paintSprite(key: SpriteKey): SpriteArt {
     case 'site': {
       const [building, step] = second.split('-');
       return built(paintSite(first as NationId, building as BuildingId, Number(step) as SiteStep));
+    }
+    case 'worn': {
+      const [building, level] = second.split('-');
+      return still(paintWear(first as NationId, building as BuildingId, Number(level) as WearLevel));
     }
     case 'plot': {
       const [size, part] = second.split('-');
@@ -102,7 +113,9 @@ export function paintSprite(key: SpriteKey): SpriteArt {
     case 'decor': return still(paintDecor(first as DecorKind));
     case 'goods': return still(paintGood(second as CarriedGood, first as NationId));
     case 'animal': return sheet(paintAnimalSheet(first as AnimalKind), ANIMAL_CELL, ANIMAL_COLUMNS);
-    case 'citizen': return sheet(paintCitizenSheet(first as NationId, second as ProfessionId), CITIZEN_CELL, CITIZEN_COLUMNS);
+    case 'citizen': return sheet(paintCitizenSheet(first as NationId, second as ProfessionId, later), CITIZEN_CELL, CITIZEN_COLUMNS);
+    case 'chase': return sheet(paintChaseSheet(first as NationId, later), CITIZEN_CELL, CITIZEN_COLUMNS);
+    case 'criminal': return sheet(paintCriminalSheet(first as NationId, later), CITIZEN_CELL, CITIZEN_COLUMNS);
     default: return {
       image: paintTerrain(first as TerrainTexture), columns: 1, rows: 1, scale: TERRAIN_PIXELS / 512, anchor: [0, 0], emitters: [], crops: [],
     };
@@ -110,6 +123,15 @@ export function paintSprite(key: SpriteKey): SpriteArt {
 }
 
 /** Liefert das PNG aus public/assets, falls vorhanden, sonst die gemalte Grafik. */
-export async function resolve(key: SpriteKey): Promise<SpriteArt> {
-  return await loadOverride(key) ?? paintSprite(key);
+export async function resolve(key: SpriteKey, later?: Steps): Promise<SpriteArt> {
+  const own = await loadOverride(key);
+  if (own) return own;
+  const [group, nation, detail] = keyParts(key);
+  if (group === 'worn') {
+    // Verfall eines eigenen Gebäudebilds folgt dessen Umriss, nicht dem der gemalten Fassung.
+    const [building, level] = detail.split('-');
+    const house = await loadOverride((building === 'plantation' ? `plantation/${nation}/base` : `building/${nation}/${building}`) as SpriteKey);
+    if (house) return still(wearFor(house.image, house.scale, house.anchor, Number(level) as WearLevel));
+  }
+  return paintSprite(key, later);
 }

@@ -1,16 +1,18 @@
 import {
   Fog, Terrain,
-  type AnimalState, type BuildingState, type CitizenState, type PointTarget, type ResourceNode, type RubbleState,
+  type AnimalState, type BuildingState, type CitizenState, type CriminalState, type PointTarget, type ResourceNode, type RubbleState,
   type SimState, type TerrainCode, type TilePos,
 } from '../core/contracts';
+import { buildingById, cityById } from '../core/realm';
 import { tileIndex } from '../core/torus';
 import { BUILDINGS } from '../data/buildings';
 import { NATIONS } from '../data/nations';
 import { PROFESSIONS } from '../data/professions';
 import { buildingRows, describeStatus, type Row } from './buildingContent';
+import { playerNation } from './cityView';
 import { trainingOrders } from './economyContent';
 import { formatPercent, formatTile } from './format';
-import { ANIMAL_ACTIVITY, ANIMAL_LABELS, NODE_LABELS, TASK_LABELS, TERRAIN_LABELS } from './labels';
+import { ANIMAL_ACTIVITY, ANIMAL_LABELS, CRIMINAL_ACTIVITY, NODE_LABELS, TASK_LABELS, TERRAIN_LABELS } from './labels';
 
 export interface InspectorModel {
   title: string;
@@ -70,7 +72,7 @@ function describeTile(state: SimState, x: number, y: number): InspectorModel {
 
 function describeNode(state: SimState, node: ResourceNode): InspectorModel {
   if (fogAt(state, node) === Fog.Hidden) return unexplored(node);
-  const good = NATIONS[state.settlement.nation].goods[node.good];
+  const good = NATIONS[playerNation(state)].goods[node.good];
   return {
     title: NODE_LABELS[node.kind],
     subtitle: 'Rohstoff',
@@ -132,13 +134,15 @@ function describeCitizen(state: SimState, citizen: CitizenState): InspectorModel
     { label: 'Tätigkeit', value: TASK_LABELS[citizen.task] },
     { label: 'Trägt', value: citizen.carrying ? nation.goods[citizen.carrying] : 'nichts' },
   ];
-  const workplace = state.settlement.buildings.find(({ operatorId }) => operatorId === citizen.id);
+  const home = cityById(state, citizen.cityId);
+  if (home && state.cities.length > 1) rows.push({ label: 'Wohnt in', value: home.name });
+  const workplace = home?.buildings.find(({ operatorId }) => operatorId === citizen.id);
   if (workplace) {
     rows.push({ label: 'Betreibt', value: BUILDINGS[workplace.type].names[workplace.nation], target: { kind: 'building', id: workplace.id } });
   }
   if (citizen.order) rows.push({ label: 'Befehl', value: `zu ${formatTile(citizen.order.x, citizen.order.y)}` });
   if (training) rows.push({ label: 'Neuer Beruf', value: PROFESSIONS[training.target].name });
-  const post = state.settlement.buildings.find(({ id }) => id === training?.postId);
+  const post = buildingById(state, training?.postId ?? null);
   if (post) rows.push({ label: 'Übernimmt dann', value: BUILDINGS[post.type].names[post.nation], target: { kind: 'building', id: post.id } });
   return {
     title: citizen.name,
@@ -147,6 +151,27 @@ function describeCitizen(state: SimState, citizen: CitizenState): InspectorModel
     rows,
     meter: training ? { label: training.arrived ? 'Ausbildung' : 'Auf dem Weg zur Schule', value: training.progress } : null,
     place: citizen,
+  };
+}
+
+/** Was er bei sich hat, null ohne Beute. */
+export function lootOf({ loot, nation }: CriminalState): string | null {
+  return loot === null ? null : loot === 'gold' ? 'Gold' : NATIONS[nation].goods[loot];
+}
+
+function describeCriminal(state: SimState, criminal: CriminalState): InspectorModel {
+  const visible = fogAt(state, criminal) === Fog.Visible;
+  return {
+    title: 'Krimineller',
+    subtitle: 'Gehört nicht zu deinen Bürgern',
+    description: visible
+      ? 'Er stiehlt oder beschädigt Gebäude. Wähle einen Polizisten und klicke ihn mit rechts an, um ihn zu fangen.'
+      : 'Er ist im Nebel verschwunden.',
+    rows: visible
+      ? [{ label: 'Verhalten', value: CRIMINAL_ACTIVITY[criminal.activity] }, { label: 'Beute', value: lootOf(criminal) ?? 'keine' }]
+      : [{ label: 'Verhalten', value: 'außer Sicht' }],
+    meter: null,
+    place: visible ? criminal : null,
   };
 }
 
@@ -159,7 +184,7 @@ export function describeSelection(state: SimState, selection: PointTarget): Insp
       return node ? describeNode(state, node) : null;
     }
     case 'building': {
-      const building = state.settlement.buildings.find((b) => b.id === selection.id);
+      const building = buildingById(state, selection.id);
       return building ? describeBuilding(building) : null;
     }
     case 'animal': {
@@ -169,6 +194,10 @@ export function describeSelection(state: SimState, selection: PointTarget): Insp
     case 'citizen': {
       const citizen = state.citizens.find((c) => c.id === selection.id);
       return citizen ? describeCitizen(state, citizen) : null;
+    }
+    case 'criminal': {
+      const criminal = state.criminals.find((c) => c.id === selection.id);
+      return criminal ? describeCriminal(state, criminal) : null;
     }
     case 'rubble': {
       const rubble = state.rubble.find((r) => r.id === selection.id);

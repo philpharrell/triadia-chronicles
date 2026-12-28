@@ -1,9 +1,13 @@
 import type { BuildingState, CitizenState, ProfessionId, SimState } from '../core/contracts';
+import { knows } from '../core/realm';
 import { BUILDINGS } from '../data/buildings';
 import { PROFESSIONS } from '../data/professions';
+import { TECHNOLOGIES } from '../data/technologies';
+import { viewOfBuilding } from './cityView';
 import { trainingOrders } from './economyContent';
 import { TASK_LABELS, forBuilding } from './labels';
 import { availableByProfession, describeQueue, TRAINABLE } from './trainingContent';
+import { techOfProfession } from './unlockContent';
 
 export interface PostPerson { id: number; name: string; state: string }
 
@@ -30,7 +34,7 @@ function holderState(building: BuildingState, citizen: CitizenState): string {
 
 /** Wer nach dem Abschluss dieses Gebäude übernimmt. */
 function successorOf(state: SimState, buildingId: number): PostModel['successor'] {
-  for (const school of state.settlement.buildings) {
+  for (const school of viewOfBuilding(state, buildingId)?.city.buildings ?? []) {
     const order = school.queue.find(({ postId }) => postId === buildingId);
     const entry = order && describeQueue(state, school.id).find(({ citizenId }) => citizenId === order.citizenId);
     if (!entry) continue;
@@ -54,26 +58,33 @@ export function describePost(state: SimState, building: BuildingState): PostMode
   };
 }
 
-export interface Candidate { id: number; name: string; doing: string }
+export interface Candidate {
+  id: number;
+  name: string;
+  doing: string;
+  /** Führt schon ein anderes Gebäude, das dann leer steht. */
+  isPosted: boolean;
+}
 
 /** Alle anderen mit dem passenden Beruf und alle, die ihn gerade lernen. Wer frei ist, steht vorn. */
 export function describeCandidates(state: SimState, building: BuildingState): Candidate[] {
   const profession = postOf(building);
+  const { citizens = [], city } = viewOfBuilding(state, building.id) ?? {};
   const orders = trainingOrders(state);
   const ranked: (Candidate & { rank: number })[] = [];
-  for (const { id, name, profession: current, task } of state.citizens) {
+  for (const { id, name, profession: current, task } of citizens) {
     if (id === building.operatorId) continue;
     const order = orders.get(id);
     if (order) {
-      if (order.target === profession && order.postId !== building.id) ranked.push({ id, name, doing: 'lernt den Beruf noch', rank: 2 });
+      if (order.target === profession && order.postId !== building.id) ranked.push({ id, name, doing: 'lernt den Beruf noch', isPosted: false, rank: 1 });
       continue;
     }
     if (current !== profession) continue;
-    const post = state.settlement.buildings.find(({ operatorId }) => operatorId === id);
-    if (post) ranked.push({ id, name, doing: `arbeitet ${forBuilding(post)}`, rank: 1 });
-    else ranked.push({ id, name, doing: task === 'free' ? 'ist frei' : `ist frei, ${TASK_LABELS[task]}`, rank: 0 });
+    const post = city?.buildings.find(({ operatorId }) => operatorId === id);
+    if (post) ranked.push({ id, name, doing: `arbeitet ${forBuilding(post)} und fehlt dann dort`, isPosted: true, rank: 2 });
+    else ranked.push({ id, name, doing: task === 'free' ? 'ist frei' : `ist frei, ${TASK_LABELS[task]}`, isPosted: false, rank: 0 });
   }
-  return ranked.sort((a, b) => a.rank - b.rank).map(({ id, name, doing }) => ({ id, name, doing }));
+  return ranked.sort((a, b) => a.rank - b.rank).map(({ id, name, doing, isPosted }) => ({ id, name, doing, isPosted }));
 }
 
 export interface TrainingOffer {
@@ -87,11 +98,16 @@ export interface TrainingOffer {
 
 export function describeTrainingOffer(state: SimState, building: BuildingState): TrainingOffer | null {
   const profession = postOf(building);
-  if (!profession) return null;
-  const { cost, trainingSeconds } = PROFESSIONS[profession];
-  const available = availableByProfession(state);
+  const view = viewOfBuilding(state, building.id);
+  if (!profession || !view) return null;
+  const { cost, trainingSeconds, name } = PROFESSIONS[profession];
+  const available = availableByProfession(view);
+  const tech = techOfProfession(profession);
+  if (tech && !knows(view.realm, tech)) {
+    return { sources: [], terms: `Für den Beruf ${name} musst du erst ${TECHNOLOGIES[tech].name} erforschen.`, short: true };
+  }
   const holder = state.citizens.find(({ id }) => id === building.operatorId);
-  const missing = Math.ceil(cost - state.finance.gold);
+  const missing = Math.ceil(cost - view.realm.finance.gold);
   const terms = `Kostet ${cost} Gold und dauert ${trainingSeconds} s in der Schule.`;
   return {
     sources: TRAINABLE.filter((id) => id !== profession)

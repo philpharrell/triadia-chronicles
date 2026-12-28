@@ -1,12 +1,14 @@
 import type { GameController } from '../core/contracts';
+import { activeView } from './cityView';
 import { createBar, createThrottle, el, iconButton, setAttr, setHidden, setText, textButton, type HudPart } from './dom';
 import type { ResourceId } from './economyContent';
 import { icon, type IconName } from './icons';
+import type { Lead, Navigate } from './leads';
 import { describeResourceCard, type CardJump, type CardSource } from './resourceContent';
 import { createRowList } from './RowList';
 import { StockTrend } from './stockTrend';
 
-export interface ResourceCardHooks { close(): void; openBuildMenu(): void }
+export interface ResourceCardHooks { close(): void; navigate: Navigate }
 
 export interface ResourceCard extends HudPart {
   /** Zuletzt gezeigter Eintrag. */
@@ -15,11 +17,14 @@ export interface ResourceCard extends HudPart {
   show(id: ResourceId, entry: HTMLElement): void;
 }
 
-const JUMPS: Readonly<Record<CardJump, { icon: IconName; label: string }>> = {
-  storage: { icon: 'warehouse', label: 'Zum Lager' },
-  hall: { icon: 'home', label: 'Zum Rathaus' },
-  school: { icon: 'school', label: 'Zur Schule' },
-  build: { icon: 'hammer', label: 'Bauen' },
+const JUMPS: Readonly<Record<CardJump, { icon: IconName; label: string; lead: Lead }>> = {
+  // Das Lager steht im Menü des Rathauses.
+  storage: { icon: 'warehouse', label: 'Zum Lager', lead: { to: 'hall' } },
+  hall: { icon: 'home', label: 'Zum Rathaus', lead: { to: 'hall' } },
+  school: { icon: 'school', label: 'Zur Schule', lead: { to: 'school' } },
+  build: { icon: 'hammer', label: 'Bauen', lead: { to: 'build' } },
+  overview: { icon: 'mood', label: 'Stadtübersicht', lead: { to: 'overview' } },
+  research: { icon: 'flask', label: 'Forschung', lead: { to: 'research' } },
 };
 
 /** Schreibt eine wechselnde Zahl von Textzeilen in dieselben Knoten. */
@@ -63,7 +68,7 @@ function createSources(): { element: HTMLElement; show(sources: readonly CardSou
 }
 
 /** Erklärt einen Vorrat in einfachen Worten: wie viel, woher, wofür und was hilft, wenn er knapp wird. */
-export function createResourceCard(game: GameController, { close, openBuildMenu }: ResourceCardHooks): ResourceCard {
+export function createResourceCard(game: GameController, { close, navigate }: ResourceCardHooks): ResourceCard {
   const element = el('section', 'hud-card hud-panel hud-explain');
   element.id = 'hud-panel-resource';
   const crest = el('span', 'hud-crest');
@@ -84,20 +89,8 @@ export function createResourceCard(game: GameController, { close, openBuildMenu 
   const advice = el('div', 'hud-advice');
   advice.append(adviceTitle, steps.element);
 
-  const jumpTo = (jump: CardJump): void => {
-    const { buildings } = game.state.settlement;
-    const type = jump === 'school' ? 'school' : 'townHall';
-    const building = buildings.find((entry) => entry.type === type && entry.status !== 'site');
-    if (jump === 'build' || !building) {
-      openBuildMenu();
-      return;
-    }
-    // Ist das Gebäude schon gewählt, meldet das Spiel keine neue Auswahl.
-    close();
-    game.select({ kind: 'building', id: building.id });
-  };
   const jumps = (Object.keys(JUMPS) as CardJump[]).map((id) => ({
-    id, button: textButton(JUMPS[id].icon, JUMPS[id].label, 'hud-quiet', () => jumpTo(id)),
+    id, button: textButton(JUMPS[id].icon, JUMPS[id].label, 'hud-quiet', () => navigate(JUMPS[id].lead)),
   }));
   const actions = el('div', 'hud-explain-actions');
   actions.append(...jumps.map(({ button }) => button));
@@ -115,7 +108,7 @@ export function createResourceCard(game: GameController, { close, openBuildMenu 
   let current: ResourceId = 'food';
   let shownIcon = '';
   const refresh = (): void => {
-    const model = describeResourceCard(game.state, current, (good) => trend.perMinute(good));
+    const model = describeResourceCard(activeView(game), current, (good) => trend.perMinute(good));
     if (shownIcon !== model.icon) {
       shownIcon = model.icon;
       crest.replaceChildren(icon(model.icon));
@@ -138,12 +131,14 @@ export function createResourceCard(game: GameController, { close, openBuildMenu 
   refresh();
 
   const due = createThrottle(0.25);
+  const restart = (): void => {
+    trend.clear();
+    refresh();
+  };
   const offs = [
     game.on('nationChanged', refresh),
-    game.on('stateReplaced', () => {
-      trend.clear();
-      refresh();
-    }),
+    game.on('stateReplaced', restart),
+    game.on('cityChanged', restart),
   ];
   return {
     element,
@@ -157,7 +152,7 @@ export function createResourceCard(game: GameController, { close, openBuildMenu 
     },
     update(dt) {
       if (!due(dt)) return;
-      trend.sample(game.state);
+      trend.sample(game.state.clock, game.city.storage);
       if (element.offsetParent !== null) refresh();
     },
     destroy: () => offs.forEach((off) => off()),

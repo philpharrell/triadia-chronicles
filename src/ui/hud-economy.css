@@ -14,8 +14,8 @@
 
 /* Ressourcenleiste: Holzrahmen mit steinernen Enden */
 .hud-resources {
-  /* Vier Waren mit Kapazität brauchen mehr Platz als die freien Träger. */
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1.12fr)) minmax(0, 0.95fr) minmax(0, 0.95fr); min-width: 0;
+  /* Waren mit Kapazität brauchen mehr Platz als die freien Träger. */
+  display: flex; min-width: 0;
   border: 3px solid transparent; border-radius: 13px;
   background:
     linear-gradient(90deg, var(--stone-deep), var(--stone) 5px, transparent 5px) padding-box,
@@ -27,10 +27,17 @@
   padding: 0 5px;
 }
 .hud-res {
-  position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; align-items: center;
+  position: relative; flex: 1.12 1 0; display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; align-items: center;
   gap: 0 7px; min-width: 0; padding: 0 9px 5px; text-align: left; white-space: nowrap;
   background: transparent; border: 0; border-radius: 7px; transition: background-color 0.15s;
 }
+.hud-res:is([data-id="carriers"], [data-id="gold"]) { flex-grow: 0.95; }
+.hud-res[data-id="luxury"]:not([hidden]) ~ [data-id="carriers"] { flex-grow: 1.05; }
+.hud-res[data-id="luxury"] { flex-grow: 1.25; }
+.hud-res[data-id="luxury"]:not([hidden]) ~ [data-id="gold"] { flex-grow: 1.25; }
+.is-large .hud-res[data-level="full"] .hud-res-amount small { display: none; }
+.is-large .hud-res[data-id="luxury"] { flex-grow: 1.12; }
+.is-large .hud-res[data-id="gold"] { flex-grow: 1.35; }
 .hud-res + .hud-res::before {
   content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 1px; background: var(--line);
 }
@@ -56,22 +63,22 @@
 
 /* Baumenü */
 .hud-plan {
-  display: grid; grid-template: auto 1fr auto auto / auto minmax(0, 1fr); gap: 5px 10px; padding: 10px 11px 9px;
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1px 9px; align-items: center; padding: 6px 8px 6px;
   text-align: left; background: #fffdf6; border: 1px solid rgba(94, 64, 36, 0.32); border-radius: 12px;
   transition: background-color 0.15s, transform 0.1s;
 }
 .hud-plan:active { transform: scale(0.98); }
-.hud-plan-name { align-self: center; font: 700 15px/1.15 var(--serif); overflow-wrap: anywhere; hyphens: auto; }
-.hud-plan :is(.hud-plan-purpose, .hud-plan-cost, .hud-plan-note) { grid-column: 1 / -1; }
-.hud-plan-purpose { font-size: 13px; line-height: 1.3; color: var(--ink-soft); }
-.hud-plan-cost { display: flex; gap: 10px; align-self: end; }
+.hud .hud-plan .hud-crest { grid-row: 1 / 3; width: 32px; height: 32px; border-radius: 9px; }
+.hud-plan .hud-crest .hud-icon { width: 20px; height: 20px; }
+.hud-plan-name { font: 700 13px/1.3 var(--serif); letter-spacing: -0.015em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hud-plan-purpose { grid-column: 2; font-size: 12.5px; line-height: 1.25; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hud-plan :is(.hud-plan-cost, .hud-plan-lock) { grid-column: 1 / -1; margin-top: 3px; }
+.hud-plan-cost { display: flex; gap: 10px; font-size: 14px; line-height: 18px; }
 .hud-price { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
-.hud-price .hud-icon { width: 18px; height: 18px; color: var(--ink-soft); }
+.hud-price .hud-icon { width: 16px; height: 16px; color: var(--ink-soft); }
 .hud-price[data-short="true"] { color: var(--warn); }
 .hud-price[data-short="true"] b { text-decoration: underline dotted; text-underline-offset: 3px; }
 .hud-price[data-short="true"] .hud-icon { color: inherit; }
-.hud-plan-note { font-size: 12.5px; line-height: 1.25; color: var(--ink-soft); }
-.hud-plan:not([data-state="ready"]) .hud-plan-note { color: var(--warn); font-weight: 600; }
 .hud-plan[data-state="blocked"] { background: transparent; }
 .hud-plan[data-state="blocked"] .hud-crest { background: rgba(94, 64, 36, 0.3); color: var(--ink); }
 

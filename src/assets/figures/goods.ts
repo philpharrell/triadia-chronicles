@@ -6,7 +6,7 @@ import type { Ctx, Surface } from '../kit/surface';
 import { createSurface, dab, finish, line, poly } from '../kit/surface';
 
 /** Erlegtes Wild zählt als Nahrung, sieht getragen aber anders aus. */
-export type CarriedGood = GoodId | 'meat';
+export type CarriedGood = GoodId | 'meat' | 'gold' | 'bundle';
 
 type Paint = (ctx: Ctx, nation: NationId, rng: () => number) => void;
 
@@ -67,6 +67,16 @@ const PAINT: Record<CarriedGood, Paint> = {
     heap(ctx, nation === 'azurier' ? ['#d8503f', '#e08a3c'] : nation === 'sylvaris' ? ['#b5562f', '#d88a35'] : ['#f3dcae', '#e6bf86'], rng);
     basket(ctx);
   },
+  gold: (ctx) => {
+    pouch(ctx, '#b98042', '#e3b878', '#6d2f22');
+    dab(ctx, 0.6, -1.4, 2.6, 2.6, 0, '#7a4f16');
+    dab(ctx, 0.6, -1.4, 2.1, 2.1, 0, '#ffd75e');
+    dab(ctx, 0.1, -2, 0.8, 0.7, 0, '#fff6cf');
+  },
+  bundle: (ctx) => {
+    pouch(ctx, '#c9574a', '#f0988a', '#fff3dc');
+    for (const [x, y] of [[-2.6, -0.6], [1.6, -3.2], [2.4, 0.4], [-0.4, 0.8]] as const) dab(ctx, x, y, 0.8, 0.8, 0, '#fff3dc');
+  },
   luxury: (ctx, nation) => {
     if (nation === 'azurier') {
       poly(ctx, [[-3, 1.4], [-3, -4], [-1.2, -6.4], [-1.2, -9], [1.2, -9], [1.2, -6.4], [3, -4], [3, 1.4]], '#6d3f86');
@@ -81,6 +91,15 @@ const PAINT: Record<CarriedGood, Paint> = {
     ctx.restore();
   },
 };
+
+/** Praller Beutel, zugebunden mit einer Schnur. */
+function pouch(ctx: Ctx, cloth: string, light: string, cord: string): void {
+  poly(ctx, [[-2.4, -6.6], [-3, -9.4], [0, -8.4], [3, -9.4], [2.4, -6.6]], cloth);
+  dab(ctx, 0, -1.9, 5.7, 5.1, 0, '#4d3226');
+  dab(ctx, 0, -2, 5, 4.4, 0, cloth);
+  dab(ctx, -1.6, -3.5, 2.1, 1.6, -0.5, light);
+  line(ctx, [[-2.5, -6.4], [2.5, -6.4]], cord, 1.4);
+}
 
 export function paintGood(good: CarriedGood, nation: NationId): Surface {
   const surface = createSurface(20, 18, 10, 14, 4);

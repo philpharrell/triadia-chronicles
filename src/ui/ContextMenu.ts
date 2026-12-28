@@ -1,4 +1,5 @@
 import type { GameController, PointerInfo } from '../core/contracts';
+import { buildingById } from '../core/realm';
 import { nearestCitizen, targetPosition } from '../core/selection';
 import { torusDistance } from '../core/torus';
 import { isPausable } from './buildingContent';
@@ -44,7 +45,7 @@ export function createContextMenu(game: GameController, feedback: Feedback, hook
   /** Der nächste Bürger und was er dort täte, null wenn ein Befehl nichts bewirkt. */
   const sendNearest = (target: PointerInfo['target']): string | null => {
     const { state } = game;
-    const at = target.kind === 'citizen' ? null : targetPosition(state, target);
+    const at = target.kind === 'citizen' || target.kind === 'criminal' ? null : targetPosition(state, target);
     const nearest = at && nearestCitizen(state, at);
     const citizen = state.citizens.find(({ id }) => id === nearest);
     const effect = citizen && !isTaught(state, citizen.id) && describeCommand(state, target, [citizen]);
@@ -57,7 +58,7 @@ export function createContextMenu(game: GameController, feedback: Feedback, hook
     const entries: Entry[] = [
       { icon: target.kind, label: isBuilding ? 'Gebäudemenü öffnen' : 'Auswählen', run: () => game.select(target) },
     ];
-    const building = isBuilding ? game.state.settlement.buildings.find(({ id }) => id === target.id) : undefined;
+    const building = isBuilding ? buildingById(game.state, target.id) : null;
     if (building && isPausable(building)) {
       const { id, paused } = building;
       entries.push({

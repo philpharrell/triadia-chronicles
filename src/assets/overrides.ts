@@ -38,6 +38,8 @@ function find(key: SpriteKey): Found | null {
   const [group, nation, detail] = keyParts(key);
   const candidates: Found[] = [{ path: key }];
   if (group === 'citizen') candidates.push({ path: `citizen/${nation}` });
+  // Ein verfolgender Polizist sieht aus wie der eigene Polizist, wenn es kein eigenes Bild dafür gibt.
+  if (group === 'chase') candidates.push({ path: `citizen/${nation}/policeman` }, { path: `citizen/${nation}` });
   if (group === 'unlit') candidates.push({ path: `building/${nation}/${detail}`, resting: true });
   if (group === 'plantation' && detail !== 'front') {
     if (detail === 'unlit') candidates.push({ path: `plantation/${nation}/base`, resting: true });
@@ -67,13 +69,13 @@ const FIXED: Record<string, readonly [number, number]> = {
 function defaults(key: SpriteKey, image: HTMLImageElement): Omit<SpriteArt, 'image' | 'emitters' | 'crops'> {
   const [group, first, second] = keyParts(key);
   const { naturalWidth: width, naturalHeight: height } = image;
-  if (group === 'building' || group === 'unlit' || group === 'site' || group === 'plantation' || group === 'plot') {
+  if (group === 'building' || group === 'unlit' || group === 'site' || group === 'worn' || group === 'plantation' || group === 'plot') {
     const name = group === 'plantation' ? group : second.split('-')[0];
     const size = group === 'plot' ? Number(name) : BUILDINGS[BUILDING_IDS.find((id) => id === name) ?? 'smallHouse'].size;
     const scale = width / (size * 64);
     return { columns: 1, rows: 1, scale, anchor: [0.5, Math.max(0.3, 1 - (size * 16 * scale) / height)] };
   }
-  if (group === 'citizen') {
+  if (group === 'citizen' || group === 'chase' || group === 'criminal') {
     // Bögen im früheren Format mit 14 Spalten erkennt man an ihrem Seitenverhältnis.
     const middle = (OLD_SHEET.columns * OLD_SHEET.width / OLD_SHEET.height + CITIZEN_COLUMNS * CITIZEN_CELL.width / CITIZEN_CELL.height) / 2 / DIRECTIONS;
     const old = width / height < middle;

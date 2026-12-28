@@ -41,6 +41,22 @@ export function lightOf(normal: Vec3): number {
 
 export type TileStyle = 'plain' | 'scallop' | 'shingle' | 'brick' | 'plank' | 'log' | 'hex' | 'thatch';
 
+/** Einzelne Kachel einer gemalten Fläche, wie sie der Verfall braucht. `shown` ist die beleuchtete Farbe in der Mitte. */
+export interface Tile { center: Point; points: readonly Point[]; color: Rgb; shown: Rgb; roof: boolean }
+const ROOFS = new Set<TileStyle>(['scallop', 'shingle', 'thatch', 'hex']);
+let journal: Tile[] | null = null;
+
+/** Merkt sich alle Kacheln, die `draw` malt. */
+export function recordTiles<T>(draw: () => T): { result: T; tiles: readonly Tile[] } {
+  const tiles: Tile[] = [];
+  journal = tiles;
+  try {
+    return { result: draw(), tiles };
+  } finally {
+    journal = null;
+  }
+}
+
 export interface SurfaceOptions {
   color: string | Rgb;
   style: TileStyle;
@@ -56,7 +72,7 @@ export interface SurfaceOptions {
   accent?: { color: string | Rgb; chance: number };
 }
 
-function tilePath(ctx: Ctx, shape: Shape, u0: number, v0: number, u1: number, v1: number, style: TileStyle): void {
+function tilePath(ctx: Ctx, shape: Shape, u0: number, v0: number, u1: number, v1: number, style: TileStyle): readonly Point[] {
   const at = (u: number, v: number): Point => project(shape(Math.min(1, Math.max(0, u)), Math.min(1, Math.max(0, v))));
   const du = u1 - u0;
   const dv = v1 - v0;
@@ -75,6 +91,7 @@ function tilePath(ctx: Ctx, shape: Shape, u0: number, v0: number, u1: number, v1
   ctx.beginPath();
   points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
   ctx.closePath();
+  return points;
 }
 
 /** Malt eine beliebige gebogene Fläche aus einzeln beleuchteten Ziegeln, Brettern, Steinen oder Waben. */
@@ -84,7 +101,7 @@ export function paintSurface(ctx: Ctx, shape: Shape, options: SurfaceOptions): v
   const shade = options.shade ?? (() => 1);
   const staggered = style === 'scallop' || style === 'shingle' || style === 'brick' || style === 'hex';
   // Grundanstrich mit weichem Verlauf, damit durch Fugen nie der Hintergrund scheint.
-  const steps = 14;
+  const steps = style === 'plain' ? 26 : 14;
   for (let i = 0; i < steps; i += 1) {
     const u0 = i / steps;
     const u1 = (i + 1) / steps;
@@ -120,7 +137,8 @@ export function paintSurface(ctx: Ctx, shape: Shape, options: SurfaceOptions): v
       const base = jitter(accent && rng() < accent.chance ? accent.color : color, wobble, rng);
       const [, yLow] = project(shape(mu, v0));
       const [, yHigh] = project(shape(mu, v1));
-      tilePath(ctx, shape, u0, v0, u1, v1, style);
+      const points = tilePath(ctx, shape, u0, v0, u1, v1, style);
+      journal?.push({ center: project(shape(mu, (v0 + v1) / 2)), points, color: base, shown: lit(base, light), roof: ROOFS.has(style) });
       if (Math.abs(yHigh - yLow) > 0.6) {
         const fill = ctx.createLinearGradient(0, yHigh, 0, yLow);
         const lift = style === 'hex' || style === 'log' ? 0.16 : 0.08;

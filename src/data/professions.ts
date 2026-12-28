@@ -1,7 +1,7 @@
-import type { ProfessionDef, ProfessionId } from '../core/contracts';
+import type { GamePhase, ProfessionDef, ProfessionId } from '../core/contracts';
 
 /** Entwicklungsstand des Spiels: Schule und Baumenü zeigen nur, was es schon gibt. */
-export const CURRENT_PHASE = 2;
+export const CURRENT_PHASE: GamePhase = 3;
 
 export const PROFESSIONS: Record<ProfessionId, ProfessionDef> = {
   carrier: { id: 'carrier', name: 'Träger', task: 'Beliefert Baustellen, erntet, pflückt Beeren und räumt Bauschutt.', cost: 0, trainingSeconds: 6, phase: 2 },
@@ -13,11 +13,11 @@ export const PROFESSIONS: Record<ProfessionId, ProfessionDef> = {
   scout: { id: 'scout', name: 'Späher', task: 'Erkundet die Karte und besetzt den Spähturm.', cost: 20, trainingSeconds: 14, phase: 2 },
   scholar: { id: 'scholar', name: 'Gelehrter', task: 'Forscht im Labor.', cost: 60, trainingSeconds: 28, phase: 3 },
   policeman: { id: 'policeman', name: 'Polizist', task: 'Senkt die Kriminalität.', cost: 45, trainingSeconds: 22, phase: 3 },
-  innkeeper: { id: 'innkeeper', name: 'Wirt', task: 'Führt das Wirtshaus.', cost: 35, trainingSeconds: 18, phase: 3 },
+  innkeeper: { id: 'innkeeper', name: 'Wirt', task: 'Führt das Wirtshaus.', cost: 25, trainingSeconds: 18, phase: 3 },
   newsboy: { id: 'newsboy', name: 'Zeitungsjunge', task: 'Verteilt Neuigkeiten.', cost: 20, trainingSeconds: 10, phase: 3 },
   banker: { id: 'banker', name: 'Bankier', task: 'Erhöht die Steuereinnahmen.', cost: 70, trainingSeconds: 28, phase: 3 },
   cityFounder: { id: 'cityFounder', name: 'Stadtgründer', task: 'Gründet eine neue Stadt.', cost: 150, trainingSeconds: 45, phase: 3 },
-  priest: { id: 'priest', name: 'Priester', task: 'Betreut den Tempel und heilt Verwundete.', cost: 60, trainingSeconds: 28, phase: 4 },
+  priest: { id: 'priest', name: 'Priester', task: 'Betreut den Tempel und heilt Verwundete.', cost: 60, trainingSeconds: 28, phase: 3 },
   trader: { id: 'trader', name: 'Händler', task: 'Bringt Waren zu anderen Marktplätzen.', cost: 40, trainingSeconds: 20, phase: 4 },
   diplomat: { id: 'diplomat', name: 'Diplomat', task: 'Verhandelt in der Botschaft.', cost: 60, trainingSeconds: 26, phase: 4 },
   weaponsmith: { id: 'weaponsmith', name: 'Waffenschmied', task: 'Schmiedet Waffen aus Eisen.', cost: 50, trainingSeconds: 24, phase: 4 },

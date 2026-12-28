@@ -30,7 +30,7 @@ interface Creature extends Hit { outside: number; aside: number }
 
 /** Oberstes Ziel am Weltpunkt, sonst die Kachel selbst. `pad` ist der zusätzliche Trefferrand in Weltpixeln. */
 export function pick({ state, store, fog, alpha }: Scene, world: { x: number; y: number }, pad: number): PointTarget {
-  const { map, animals, citizens, settlement, rubble } = state;
+  const { map, animals, citizens, criminals, cities, rubble } = state;
   const at = worldToTile(world.x, world.y);
   const tile = { kind: 'tile', x: Math.floor(wrap(at.x, map.width)), y: Math.floor(wrap(at.y, map.height)) } as const;
   if (fog.isHidden(tile.x, tile.y)) return tile;
@@ -57,6 +57,9 @@ export function pick({ state, store, fog, alpha }: Scene, world: { x: number; y:
   for (const citizen of citizens) {
     if (citizen.inside === null && fog.isVisible(citizen.x, citizen.y)) consider({ kind: 'citizen', id: citizen.id }, entityAt(state, citizen, alpha, spot), ...CITIZEN_BOX);
   }
+  for (const criminal of criminals) {
+    if (fog.isVisible(criminal.x, criminal.y)) consider({ kind: 'criminal', id: criminal.id }, entityAt(state, criminal, alpha, spot), ...CITIZEN_BOX);
+  }
   for (const animal of animals) {
     if (fog.isVisible(animal.x, animal.y)) consider({ kind: 'animal', id: animal.id }, entityAt(state, animal, alpha, spot), ...ANIMAL_BOX[animal.kind]);
   }
@@ -64,7 +67,7 @@ export function pick({ state, store, fog, alpha }: Scene, world: { x: number; y:
   const nearest = creature as Creature | null;
   if (nearest) offer(nearest.target, nearest.depth);
 
-  for (const building of settlement.buildings) {
+  for (const building of cities.flatMap(({ buildings }) => buildings)) {
     const half = building.size / 2;
     const foot = footOf({ x: building.x + half, y: building.y + half });
     const inside = map.buildingAt[tile.y * map.width + tile.x] === building.id;
@@ -76,6 +79,9 @@ export function pick({ state, store, fog, alpha }: Scene, world: { x: number; y:
     const own = heap.x === tile.x && heap.y === tile.y;
     if (own || (!fog.isHidden(heap.x, heap.y) && store.get(rubbleKey(heap))?.hit(-foot.x, -foot.y))) offer({ kind: 'rubble', id: heap.id }, foot.y);
   }
+
+  // Kriminelle sind selten und eilig: Ein Baum davor hält den Klick nicht ab.
+  if (nearest?.target.kind === 'criminal' && nearest.outside === 0 && best.target === nearest.target) return nearest.target;
 
   // Nur Kacheln, deren Baum oder Fels bis zum Zeiger reichen kann: sum läuft nach unten, across nach rechts.
   const reach = Math.min(8, pad * 0.6);

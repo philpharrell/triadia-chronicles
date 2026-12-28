@@ -1,15 +1,22 @@
 /** Verträge der Stadt- und Wirtschaftssimulation ab Phase 2. */
-import type { BuildingId, GoodId, NationId, ProfessionId } from './catalog';
+import type { BuildingId, GoodId, NationId, ProfessionId, TechId } from './catalog';
 import type { PointTarget, SimSystem } from './runtime';
-import type { BuildingState, TilePos } from './world';
+import type { Wish } from './society';
+import type { BuildingState, SettlementState, TilePos } from './world';
 
 export type BuildGood = 'wood' | 'stone';
 
 export type PlacementProblem =
   | 'outsideTerritory' | 'unexplored' | 'water' | 'building' | 'tooClose' | 'nodes' | 'rubble'
-  | 'unreachable' | 'cityLimit' | 'gold';
+  | 'unreachable' | 'cityLimit' | 'gold'
+  /** Nur beim Gründen: zu nah an einer Stadt, oder das Lager der Heimatstadt reicht nicht. */
+  | 'nearCity' | 'supplies';
 
 export interface PlacementCheck {
+  /** Stadt, zu der das Gebäude gehören wird. Beim Rathaus die Heimat des Gründers. Null außerhalb jeder Stadt. */
+  cityId: number | null;
+  /** Nur beim Rathaus: der Stadtgründer, der loszieht. */
+  founderId: number | null;
   type: BuildingId;
   nation: NationId;
   /** Kleinste Ecke der Grundfläche, auf den Torus gewickelt. */
@@ -26,7 +33,8 @@ export interface PlacementCheck {
 export type Refusal =
   | PlacementProblem
   | 'notFound' | 'notAllowed' | 'lastSchool' | 'noSchool' | 'noCandidate' | 'sameProfession'
-  | 'alreadyTraining' | 'alreadyOperator' | 'nothingToConvert' | 'storageFull';
+  | 'alreadyTraining' | 'alreadyOperator' | 'nothingToConvert' | 'storageFull'
+  | 'unknownTech' | 'alreadyKnown' | 'notFounder' | 'intact' | 'lastCity';
 export type CommandResult = { ok: true } | { ok: false; reason: Refusal };
 
 export interface PopulationState {
@@ -55,19 +63,42 @@ export interface RubbleState {
 
 /** Ereignis für Ticker und später Ton. Die Simulation meldet Dauerzustände höchstens alle 45 Spielsekunden erneut. */
 export type SimEvent = { at: TilePos | null } & (
-  | { kind: 'buildingFinished' | 'buildingDemolished' | 'operatorMissing' | 'operationStarted'; building: BuildingId }
+  | {
+    kind: 'buildingFinished' | 'buildingDemolished' | 'operatorMissing' | 'operationStarted'
+      | 'buildingDecaying' | 'buildingCollapsed' | 'vandalism';
+    building: BuildingId;
+  }
   | { kind: 'materialsMissing'; good: BuildGood }
   | { kind: 'storageFull'; good: GoodId }
   | { kind: 'trainingFinished'; profession: ProfessionId; name: string }
   | { kind: 'citizenBorn'; name: string }
-  | { kind: 'builderMissing' | 'animalsEating' | 'foodScarce' | 'foodGone' | 'goldGone' }
+  | { kind: 'wish'; wish: Wish }
+  | { kind: 'theft'; loot: GoodId | 'gold'; amount: number }
+  | { kind: 'researchFinished'; tech: TechId }
+  | { kind: 'cityFounded'; name: string }
+  | {
+    kind: 'builderMissing' | 'animalsEating' | 'foodScarce' | 'foodGone' | 'goldGone' | 'motivationLow'
+      | 'crimeRising' | 'criminalCaught' | 'noResearchBudget' | 'noResearchTarget';
+  }
 );
 
 /** Stadt: Bauplätze, Baustellen, Betrieb, Bevölkerungslimit, Lagerkapazität und Finanzen. Eigentum von src/city. */
 export interface CityService extends SimSystem {
-  checkPlacement(type: BuildingId, x: number, y: number): PlacementCheck;
+  /** Mit `founderId` wird ein Rathaus für eine neue Stadt geprüft, sonst ein Gebäude in der Stadt, die dort liegt. */
+  checkPlacement(type: BuildingId, x: number, y: number, founderId?: number): PlacementCheck;
+  /** Ob in der Stadt irgendwo Platz für dieses Gebäude ist, ohne Rücksicht auf Gold und Obergrenzen. */
+  hasRoom(cityId: number, type: BuildingId): boolean;
   /** Zieht das Gold sofort ab. Holz und Stein liefern Träger aus dem Lager. */
   place(type: BuildingId, x: number, y: number): CommandResult;
+  /** Gründet die Stadt sofort, sobald der Gründer am Ort steht, und liefert sie. Null, wenn der Platz inzwischen belegt ist. */
+  found(x: number, y: number, founderId: number): SettlementState | null;
+  rename(cityId: number, name: string): CommandResult;
+  /** Stellt den Zustand gegen Gold sofort ganz her. */
+  restore(buildingId: number): CommandResult;
+  /** Restauriert die ganze Stadt, das am stärksten beschädigte Gebäude zuerst, soweit das Gold reicht. */
+  restoreAll(cityId: number): CommandResult;
+  /** Vandalismus. Liefert true, wenn das Gebäude dadurch einstürzt. */
+  damage(building: BuildingState, amount: number): boolean;
   /** Entfernt das Gebäude sofort und hinterlässt Bauschutt. Das Rathaus und die letzte fertige Schule bleiben. */
   demolish(buildingId: number): CommandResult;
   setPaused(buildingId: number, paused: boolean): CommandResult;
@@ -88,12 +119,13 @@ export type Trainee = { ids: readonly number[] } | { from: ProfessionId };
 export interface EconomyService extends SimSystem {
   /**
    * Laufbefehl oder passende Arbeit: Holzfäller am Baum, Steinmetz an Felsen und Schutt, Jäger auf Tiere,
-   * Baumeister auf Baustellen, Betreiber zu ihrem Gebäude. Alle anderen gehen nur hin.
+   * Baumeister auf Baustellen, Betreiber zu ihrem Gebäude, Polizisten auf Kriminelle. Alle anderen gehen nur hin.
+   * Das Rathaus einer anderen eigenen Stadt als Ziel bedeutet Umzug: Dort angekommen, gehören sie zu dieser Stadt.
    * Liefert, wie viele Bürger das Ziel erreichen können und losgehen.
    */
   command(ids: readonly number[], target: PointTarget): number;
   /** Ausbildung und Umschulung sind derselbe Vorgang. Kosten werden beim Einreihen fällig. */
-  train(who: Trainee, target: ProfessionId): CommandResult;
+  train(cityId: number, who: Trainee, target: ProfessionId): CommandResult;
   /** Erstattet das Gold, solange die Ausbildung noch nicht begonnen hat. */
   cancelTraining(citizenId: number): CommandResult;
   /**
@@ -103,8 +135,22 @@ export interface EconomyService extends SimSystem {
    */
   assignOperator(buildingId: number, who: Trainee | null): CommandResult;
   setAutoOperators(enabled: boolean): void;
+  /**
+   * Schickt einen Stadtgründer los. Vorräte und Gold gehen sofort aus der Heimatstadt ab und kommen zurück, wenn er
+   * umkehrt oder der Platz inzwischen belegt ist. Vor Ort ruft er CityService.found.
+   */
+  sendFounder(founderId: number, x: number, y: number): CommandResult;
   /** 0..100 */
-  setConversion(percent: number): void;
+  setConversion(cityId: number, percent: number): void;
   /** Wandelt den gesamten Spezialrohstoff sofort um, soweit Nahrung Platz hat. */
-  convertNow(): CommandResult;
+  convertNow(cityId: number): CommandResult;
+}
+
+/** Forschung eines Reichs. Eigentum von src/tech. */
+export interface TechService extends SimSystem {
+  /** Reiht die Technologie samt fehlenden Voraussetzungen hinten ein. Mit `first` kommen sie an die Spitze. */
+  research(realmId: number, tech: TechId, first?: boolean): CommandResult;
+  /** Nimmt sie und alles, was auf ihr aufbaut, aus der Warteschlange. Punkte bleiben erhalten. */
+  cancelResearch(realmId: number, tech: TechId): CommandResult;
+  setResearchBudget(realmId: number, gold: number): void;
 }

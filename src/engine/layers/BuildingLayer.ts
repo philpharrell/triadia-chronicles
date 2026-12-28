@@ -12,7 +12,8 @@ import type { Sprite2D } from '../TextureStore';
 import { forEachImage } from '../view';
 import type { Spot } from './Atmosphere';
 import { Atmosphere } from './Atmosphere';
-import { bedsOf, buildingKey, cropLook, isResting, pileCount } from './buildingArt';
+import { bedsOf, buildingKey, cropLook, isResting, pileCount, wearKeys } from './buildingArt';
+import { Collapse } from './Collapse';
 import type { Frame, Layers } from './scene';
 import { fogAlpha, fogTint } from './scene';
 
@@ -31,6 +32,7 @@ export class BuildingLayer {
   private readonly ground: SpritePool;
   private readonly curtain = new Curtain();
   private readonly air: Atmosphere;
+  private readonly collapse: Collapse;
   /** Volk, dessen Grafik ein Gebäude gerade zeigt. Nach einem Volkswechsel bleibt es stehen, bis die neue fertig ist. */
   private readonly shown = new Map<number, NationId>();
   /** Beet jeder Pflanze, einmal je Grafik berechnet. */
@@ -41,18 +43,23 @@ export class BuildingLayer {
     this.shadows = new SpritePool(layers.shadows);
     this.ground = new SpritePool(layers.ground);
     this.air = new Atmosphere(layers, this.pool);
+    this.collapse = new Collapse(layers);
   }
 
   /** Bei einer neuen Welt sind alle Gebäude-Ids neu vergeben. */
-  reset(): void { this.shown.clear(); }
+  reset(): void {
+    this.shown.clear();
+    this.collapse.reset();
+  }
 
   update(frame: Frame): void {
-    const { state: { settlement, map }, view, fog, hover } = frame;
+    const { state: { cities, map }, view, fog, hover } = frame;
     this.pool.begin();
     this.shadows.begin();
     this.ground.begin();
     this.air.begin();
-    for (const building of settlement.buildings) {
+    for (const { buildings } of cities) for (const building of buildings) {
+      if (building.construction >= 1) this.collapse.stands(building);
       const centerX = building.x + building.size / 2;
       const centerY = building.y + building.size / 2;
       const level = Math.max(fog.level(centerX, centerY), fog.level(building.door.x, building.door.y));
@@ -72,6 +79,7 @@ export class BuildingLayer {
     this.shadows.end();
     this.ground.end();
     this.air.end();
+    this.collapse.update(frame);
   }
 
   /** Erste fertige Grafik der Liste. Die erste wird angefordert, die übrigen überbrücken nur die Wartezeit. */
@@ -90,6 +98,14 @@ export class BuildingLayer {
 
   private body(art: Sprite2D, placed: Placed, depth: number): void {
     this.dress(this.pool.frame(art, 0, placed.x, placed.y, 1, depth), placed);
+  }
+
+  /** Risse, Löcher und Moos liegen als durchsichtige Auflage knapp vor dem Haus. */
+  private wear({ store }: Frame, placed: Placed, nation: NationId, depth: number): void {
+    const { now, soon } = wearKeys(placed.building, nation);
+    if (soon) store.get(soon);
+    const art = now ? store.get(now) : null;
+    if (art) this.dress(this.pool.frame(art, 0, placed.x, placed.y, 1, depth + 0.004), { ...placed, hovered: false });
   }
 
   /** Zaun oder Leine entlang der Kanten, jeder Streifen auf der Tiefe seines eigenen Bodenpunkts. */
@@ -124,6 +140,7 @@ export class BuildingLayer {
     frame.store.get(buildingKey({ nation, type }));
     this.shadow(frame, buildingKey({ nation, type }), placed);
     this.body(art, placed, y);
+    this.wear(frame, placed, nation, y);
     for (const emitter of art.emitters) if (!isResting(building) || emitter.kind === 'banner') this.air.emit(frame, emitter, placed);
     if (placed.busy) this.air.sparks(frame, { ...placed, x }, art.top, building.size * 13);
   }
@@ -204,6 +221,7 @@ export class BuildingLayer {
     const edge = building.size * 16;
     const behind = backEdge(edge);
     this.edges(art, placed, (across) => Math.max(-HUT_BEHIND, behind(across)));
+    this.wear(frame, placed, nation, y - HUT_BEHIND);
     const front = store.get(`plantation/${nation}/front`);
     if (front) this.edges(front, placed, frontEdge(edge));
     let beds = this.beds.get(art);

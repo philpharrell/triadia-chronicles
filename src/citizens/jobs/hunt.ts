@@ -2,7 +2,6 @@
 import type { AnimalKind, AnimalState, BuildingState, CitizenTask } from '../../core/contracts';
 import { torusDistance } from '../../core/torus';
 import { isProtected, PROTECTION_RADIUS } from '../../economy/protection';
-import { goodIndex } from '../../economy/Storage';
 import { MEAT } from '../../data/rules';
 import { HITS_TO_KILL } from '../../economy/wildlife/species';
 import { ClaimKind } from '../claims';
@@ -73,7 +72,7 @@ class HuntJob implements Job {
     this.spot = -1;
     lookAt(services.state, worker.citizen, animal);
     worker.working = true;
-    this.aim += dt * workRate(services.state);
+    this.aim += dt * workRate(services);
     if (this.aim < AIM_SECONDS) return 'busy';
     this.aim = 0;
     this.age = 0;
@@ -112,13 +111,13 @@ export function huntAnimal(services: Services, worker: Worker, animal: AnimalSta
   }
   const owner = worker.citizen.id;
   services.claims.add(owner, ClaimKind.Animal, animal.id);
-  services.claims.add(owner, ClaimKind.StockIn, goodIndex('food'), meat);
+  services.claims.add(owner, ClaimKind.StockIn, services.storage.claimId('food'), meat);
   return new HuntJob(services, worker, animal);
 }
 
 /** Nächstes Tier, bevorzugt in der Nähe einer Plantage und bereits verletzte. */
 export function findPrey(services: Services, worker: Worker): Job | null {
-  const { state: { map, animals, clock, population }, claims, nav, storage } = services;
+  const { state: { map, animals, clock }, settlement: { population }, claims, nav, storage } = services;
   if (population.hunger === 'none' && clock.seconds < worker.restUntil) return null;
   const plantations = services.town.buildings.filter((b) => b.type === 'plantation');
   const room = storage.free('food');

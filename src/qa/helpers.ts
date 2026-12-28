@@ -21,7 +21,7 @@ export function villageFor(seed: number, nation: SettlementState['nation'] = 'az
 } {
   const map = mapFor(seed);
   let id = 1;
-  const settlement = createStartSettlement(map, nation, createRng(seed ^ 0x5f3759df), () => id++);
+  const settlement = createStartSettlement(map, nation, id++, createRng(seed ^ 0x5f3759df), () => id++);
   return { map, settlement };
 }
 
@@ -51,14 +51,13 @@ export function reachableFrom(map: MapData, start: TilePos): Set<number> {
 /** Vollständiger, vergleichbarer Abzug des Zustands. */
 export function snapshot(state: SimState): unknown {
   return structuredClone({
-    settlement: state.settlement,
+    realms: state.realms,
+    cities: state.cities,
     citizens: state.citizens,
     animals: state.animals,
     clock: state.clock,
     rubble: state.rubble,
-    storage: state.storage,
-    finance: state.finance,
-    population: state.population,
+    criminals: state.criminals,
     nodes: [...state.map.nodes.values()],
     terrain: state.map.terrain,
     wear: state.wear.values,

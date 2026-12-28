@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { Terrain, type CitizenState, type ProfessionId } from '../core/contracts';
 import { PROFESSIONS } from '../data/professions';
+import { FORAGE_SHARE } from '../citizens/jobs/gather';
 import { Simulation } from '../sim/Simulation';
 import {
-  brokenRule, buildingOf, byProfession, economyOf, indexOf, must, placeFinished, run, runUntil, STEP, workerOf,
+  capital, brokenRule, buildingOf, byProfession, economyOf, indexOf, must, placeFinished, run, runUntil, STEP, unlockProfessions, workerOf,
 } from './economyHelpers';
 
 const start = (seed: number, seconds = 5): Simulation => {
   const sim = new Simulation(seed, 'sylvaris');
-  sim.state.finance.gold = 1000;
+  capital(sim.state).finance.gold = 1000;
+  unlockProfessions(sim, 'hunter', 'planter', 'scout');
   run(sim, seconds);
   return sim;
 };
@@ -18,11 +20,11 @@ const refusal = (reason: string): { ok: false; reason: string } => ({ ok: false,
 describe('Schule', () => {
   it.each([1, 2, 3])('Seed %i: aus einem Träger wird eine Fachkraft, die sofort arbeitet', (seed) => {
     const sim = start(seed);
-    const { finance, storage } = sim.state;
+    const { finance, storage } = capital(sim.state);
     const school = buildingOf(sim, 'school');
     const { gold } = finance;
     storage.stock.stone = 0;
-    expect(sim.economy.train({ from: 'carrier' }, 'stonemason')).toEqual({ ok: true });
+    expect(sim.economy.train(capital(sim.state).settlement.id, { from: 'carrier' }, 'stonemason')).toEqual({ ok: true });
     expect(finance.gold).toBe(gold - PROFESSIONS.stonemason.cost);
     const pupil = must(sim.state.citizens.find((c) => c.id === school.queue[0]?.citizenId), 'Schüler');
     sim.step(STEP);
@@ -43,7 +45,7 @@ describe('Schule', () => {
     const sim = start(4);
     const school = buildingOf(sim, 'school');
     const pupils = byProfession(sim, 'carrier').slice(0, 3);
-    expect(sim.economy.train({ ids: pupils.map((c) => c.id) }, 'hunter').ok).toBe(true);
+    expect(sim.economy.train(capital(sim.state).settlement.id, { ids: pupils.map((c) => c.id) }, 'hunter').ok).toBe(true);
     runUntil(sim, 60, 'alle da', () => school.queue.every((order) => order.arrived));
     const before = school.queue.map((order) => order.progress);
     run(sim, 2);
@@ -56,44 +58,44 @@ describe('Schule', () => {
   it('schult auch den letzten Baumeister um und wieder zurück', () => {
     const sim = start(5);
     const builder = first(sim, 'builder');
-    expect(sim.economy.train({ from: 'builder' }, 'planter').ok).toBe(true);
+    expect(sim.economy.train(capital(sim.state).settlement.id, { from: 'builder' }, 'planter').ok).toBe(true);
     runUntil(sim, 120, 'Plantagenbauer', () => builder.profession === 'planter');
-    expect(sim.economy.train({ from: 'builder' }, 'carrier')).toEqual(refusal('noCandidate'));
-    expect(sim.economy.train({ ids: [builder.id] }, 'builder').ok).toBe(true);
+    expect(sim.economy.train(capital(sim.state).settlement.id, { from: 'builder' }, 'carrier')).toEqual(refusal('noCandidate'));
+    expect(sim.economy.train(capital(sim.state).settlement.id, { ids: [builder.id] }, 'builder').ok).toBe(true);
     runUntil(sim, 120, 'Baumeister', () => builder.profession === 'builder');
   });
 
   it('nennt den Grund, wenn es nicht geht, und nimmt dann kein Gold', () => {
     const sim = start(6);
-    const { finance } = sim.state;
+    const { finance } = capital(sim.state);
     const carrier = first(sim, 'carrier');
     const { gold } = finance;
-    expect(sim.economy.train({ from: 'carrier' }, 'carrier')).toEqual(refusal('sameProfession'));
-    expect(sim.economy.train({ ids: [carrier.id] }, 'carrier')).toEqual(refusal('sameProfession'));
-    expect(sim.economy.train({ from: 'hunter' }, 'carrier')).toEqual(refusal('noCandidate'));
-    expect(sim.economy.train({ ids: [] }, 'hunter')).toEqual(refusal('noCandidate'));
-    expect(sim.economy.train({ ids: [-1] }, 'hunter')).toEqual(refusal('notFound'));
-    expect(sim.economy.train({ from: 'carrier' }, 'scholar')).toEqual(refusal('notAllowed'));
+    expect(sim.economy.train(capital(sim.state).settlement.id, { from: 'carrier' }, 'carrier')).toEqual(refusal('sameProfession'));
+    expect(sim.economy.train(capital(sim.state).settlement.id, { ids: [carrier.id] }, 'carrier')).toEqual(refusal('sameProfession'));
+    expect(sim.economy.train(capital(sim.state).settlement.id, { from: 'hunter' }, 'carrier')).toEqual(refusal('noCandidate'));
+    expect(sim.economy.train(capital(sim.state).settlement.id, { ids: [] }, 'hunter')).toEqual(refusal('noCandidate'));
+    expect(sim.economy.train(capital(sim.state).settlement.id, { ids: [-1] }, 'hunter')).toEqual(refusal('notFound'));
+    expect(sim.economy.train(capital(sim.state).settlement.id, { from: 'carrier' }, 'weaponsmith')).toEqual(refusal('notAllowed'));
     expect(sim.economy.cancelTraining(carrier.id)).toEqual(refusal('notFound'));
     finance.gold = 1;
-    expect(sim.economy.train({ from: 'carrier' }, 'hunter')).toEqual(refusal('gold'));
+    expect(sim.economy.train(capital(sim.state).settlement.id, { from: 'carrier' }, 'hunter')).toEqual(refusal('gold'));
     finance.gold = gold;
-    expect(sim.economy.train({ ids: [carrier.id] }, 'hunter').ok).toBe(true);
-    expect(sim.economy.train({ ids: [carrier.id] }, 'scout')).toEqual(refusal('alreadyTraining'));
+    expect(sim.economy.train(capital(sim.state).settlement.id, { ids: [carrier.id] }, 'hunter').ok).toBe(true);
+    expect(sim.economy.train(capital(sim.state).settlement.id, { ids: [carrier.id] }, 'scout')).toEqual(refusal('alreadyTraining'));
     expect(finance.gold).toBe(gold - PROFESSIONS.hunter.cost);
     sim.city.setPaused(buildingOf(sim, 'school').id, true);
-    expect(sim.economy.train({ from: 'carrier' }, 'hunter')).toEqual(refusal('noSchool'));
+    expect(sim.economy.train(capital(sim.state).settlement.id, { from: 'carrier' }, 'hunter')).toEqual(refusal('noSchool'));
   });
 
   it('wählt zuerst jemanden, der gerade nichts zu tun hat', () => {
     const sim = start(7);
-    const { storage } = sim.state;
+    const { storage } = capital(sim.state);
     for (const good of ['wood', 'stone', 'food'] as const) storage.stock[good] = storage.capacityPerGood;
     run(sim, 30);
-    storage.stock.food = storage.capacityPerGood - 2;
+    storage.stock.food = storage.capacityPerGood * FORAGE_SHARE - 1;
     runUntil(sim, 60, 'ein Pflücker', () => byProfession(sim, 'carrier').some((c) => c.task === 'pick'));
     const busy = byProfession(sim, 'carrier').filter((c) => c.task === 'pick').map((c) => c.id);
-    for (let i = 0; i < 3; i += 1) expect(sim.economy.train({ from: 'carrier' }, 'hunter').ok).toBe(true);
+    for (let i = 0; i < 3; i += 1) expect(sim.economy.train(capital(sim.state).settlement.id, { from: 'carrier' }, 'hunter').ok).toBe(true);
     const chosen = buildingOf(sim, 'school').queue.map((order) => order.citizenId);
     expect(busy).toHaveLength(1);
     expect(chosen).not.toContain(busy[0]);
@@ -101,14 +103,14 @@ describe('Schule', () => {
 
   it('erstattet Gold nur vor Beginn der Ausbildung', () => {
     const sim = start(8);
-    const { finance } = sim.state;
+    const { finance } = capital(sim.state);
     const pupil = first(sim, 'carrier');
     const { gold } = finance;
-    sim.economy.train({ ids: [pupil.id] }, 'hunter');
+    sim.economy.train(capital(sim.state).settlement.id, { ids: [pupil.id] }, 'hunter');
     run(sim, 0.5);
     expect(sim.economy.cancelTraining(pupil.id)).toEqual({ ok: true });
     expect(finance.gold).toBe(gold);
-    sim.economy.train({ ids: [pupil.id] }, 'hunter');
+    sim.economy.train(capital(sim.state).settlement.id, { ids: [pupil.id] }, 'hunter');
     runUntil(sim, 60, 'Beginn', () => (buildingOf(sim, 'school').queue[0]?.progress ?? 0) > 0.1);
     const { gold: paid } = finance;
     expect(sim.economy.cancelTraining(pupil.id)).toEqual({ ok: true });
@@ -119,31 +121,31 @@ describe('Schule', () => {
 
   it('entlässt alle Schüler, wenn die Schule abgerissen wird, und erstattet die Wartenden', () => {
     const sim = start(9);
-    const { finance } = sim.state;
+    const { finance } = capital(sim.state);
     const school = buildingOf(sim, 'school');
     // Die letzte Schule darf nicht abgerissen werden, die zweite bleibt geschlossen.
     sim.city.setPaused(placeFinished(sim, 'school').id, true);
     const pupils = byProfession(sim, 'carrier').slice(0, 2);
-    sim.economy.train({ ids: pupils.map((c) => c.id) }, 'hunter');
+    sim.economy.train(capital(sim.state).settlement.id, { ids: pupils.map((c) => c.id) }, 'hunter');
     runUntil(sim, 60, 'Beginn', () => (school.queue[0]?.progress ?? 0) > 0.1 && school.queue.every((o) => o.arrived));
     const { gold } = finance;
     // Wer schon gelernt hat, bekommt nichts zurück.
     const waiting = school.queue.filter((order) => order.progress === 0).length;
     expect(sim.city.demolish(school.id).ok).toBe(true);
     sim.step(STEP);
-    expect(brokenRule(sim, sim.state.storage.stock)).toBeNull();
+    expect(brokenRule(sim, capital(sim.state).storage.stock)).toBeNull();
     expect(finance.gold).toBe(gold + waiting * PROFESSIONS.hunter.cost);
     for (const pupil of pupils) {
       expect(pupil).toMatchObject({ profession: 'carrier', inside: null });
       expect(workerOf(sim, pupil).training).toBeNull();
     }
-    expect(sim.economy.train({ from: 'carrier' }, 'hunter')).toEqual(refusal('noSchool'));
+    expect(sim.economy.train(capital(sim.state).settlement.id, { from: 'carrier' }, 'hunter')).toEqual(refusal('noSchool'));
   });
 
   it('hält den Unterricht während einer Pause an', () => {
     const sim = start(10);
     const school = buildingOf(sim, 'school');
-    sim.economy.train({ from: 'carrier' }, 'hunter');
+    sim.economy.train(capital(sim.state).settlement.id, { from: 'carrier' }, 'hunter');
     runUntil(sim, 60, 'Beginn', () => (school.queue[0]?.progress ?? 0) > 0.1);
     sim.city.setPaused(school.id, true);
     const progress = school.queue[0]?.progress;
@@ -156,17 +158,17 @@ describe('Schule', () => {
   it('verteilt Schüler auf die Schule mit der kürzeren Schlange', () => {
     const sim = start(11);
     const schools = [buildingOf(sim, 'school'), placeFinished(sim, 'school')];
-    for (let i = 0; i < 4; i += 1) sim.economy.train({ from: 'carrier' }, 'hunter');
+    for (let i = 0; i < 4; i += 1) sim.economy.train(capital(sim.state).settlement.id, { from: 'carrier' }, 'hunter');
     expect(schools.map((school) => school.queue.length)).toEqual([2, 2]);
   });
 
   it('beendet die Ausbildung mit Erstattung, wenn die Schule unerreichbar wird', () => {
     const sim = start(12);
-    const { map, finance } = sim.state;
+    const { map, finance } = capital(sim.state);
     const school = buildingOf(sim, 'school');
     const { gold } = finance;
     const pupil = first(sim, 'woodcutter');
-    sim.economy.train({ ids: [pupil.id] }, 'hunter');
+    sim.economy.train(capital(sim.state).settlement.id, { ids: [pupil.id] }, 'hunter');
     expect(finance.gold).toBeLessThan(gold);
     for (let dy = -2; dy <= 3; dy += 1) {
       for (let dx = -2; dx <= 3; dx += 1) {
@@ -184,7 +186,7 @@ describe('Schule', () => {
   it('erlaubt unterwegs Laufbefehle und geht danach weiter zur Schule', () => {
     const sim = start(13);
     const pupil = first(sim, 'carrier');
-    sim.economy.train({ ids: [pupil.id] }, 'hunter');
+    sim.economy.train(capital(sim.state).settlement.id, { ids: [pupil.id] }, 'hunter');
     run(sim, 0.5);
     const hall = buildingOf(sim, 'townHall');
     expect(sim.economy.command([pupil.id], { kind: 'building', id: hall.id })).toBe(1);

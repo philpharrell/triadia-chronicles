@@ -5,7 +5,7 @@ import { targetPosition } from '../core/selection';
 import { torusDistance, wrapDelta } from '../core/torus';
 import { Simulation } from '../sim/Simulation';
 import {
-  appoint, asTile, indexOf, isWalkable, must, placeFinished, placeSite, reachableFrom, run, runUntil, snapshotOf, STEP,
+  capital, appoint, asTile, indexOf, isWalkable, must, placeFinished, placeSite, reachableFrom, run, runUntil, snapshotOf, STEP,
 } from './economyHelpers';
 
 /** Seitlicher Versatz zur Kachelmitte, schräg gemessen. */
@@ -25,7 +25,7 @@ const tileOf = (map: MapData, pos: TilePos): number => indexOf(map, pos.x, pos.y
 
 /** Freie, erreichbare Bodenkachel im gewünschten Abstand vom Dorf. */
 function openTile(sim: Simulation, min: number, max: number): PointTarget & TilePos {
-  const { map, settlement } = sim.state;
+  const { map, settlement } = capital(sim.state);
   const reachable = reachableFrom(map, must(settlement.buildings[0], 'Gebäude').door);
   const found = [...reachable].find((index) => {
     const distance = torusDistance(map, settlement.center, asTile(map, index));
@@ -46,7 +46,7 @@ function flood(map: MapData, center: TilePos, radius: number, island: number): v
 
 /** Stelle, an der ein See niemanden trifft. */
 function emptySpot(sim: Simulation, clearance: number): PointTarget & TilePos {
-  const { map, citizens, settlement } = sim.state;
+  const { map, citizens, settlement } = capital(sim.state);
   const taken = [...citizens, ...settlement.buildings];
   const index = map.terrain.findIndex((_, i) => taken.every((e) => torusDistance(map, e, asTile(map, i)) > clearance));
   expect(index).toBeGreaterThanOrEqual(0);
@@ -56,7 +56,7 @@ function emptySpot(sim: Simulation, clearance: number): PointTarget & TilePos {
 describe('Laufbefehl: Ankunft', () => {
   it.each([4, 5, 6])('Seed %i: Boden, Gebäude, Tier und Bürger', (seed) => {
     const sim = start(seed);
-    const { map, settlement, animals } = sim.state;
+    const { map, settlement, animals } = capital(sim.state);
     const targets: PointTarget[] = [
       openTile(sim, 9, 14),
       { kind: 'building', id: must(settlement.buildings[2], 'Gebäude').id },
@@ -80,7 +80,7 @@ describe('Laufbefehl: Ankunft', () => {
 
   it.each([4, 5, 6])('Seed %i: die passende Fachkraft arbeitet am Rohstoff und trägt die Ware heim', (seed) => {
     const sim = start(seed);
-    const { map, storage, settlement } = sim.state;
+    const { map, storage, settlement } = capital(sim.state);
     const reachable = reachableFrom(map, must(settlement.buildings[0], 'Gebäude').door);
     const workers = { wood: citizenAt(sim, 1), stone: appoint(sim, citizenAt(sim, 2), 'stonemason') };
     for (const good of ['wood', 'stone'] as const) {
@@ -103,7 +103,7 @@ describe('Laufbefehl: Ankunft', () => {
   it('schickt Bürger ohne passenden Beruf nur zum Rohstoff hin', () => {
     const sim = start(4);
     const { map } = sim.state;
-    const reachable = reachableFrom(map, must(sim.state.settlement.buildings[0], 'Gebäude').door);
+    const reachable = reachableFrom(map, must(capital(sim.state).settlement.buildings[0], 'Gebäude').door);
     const node = must([...map.nodes.values()].find((n) => n.good === 'wood' && reachable.has(tileOf(map, n))), 'Baum');
     const { amount } = node;
     const carrier = citizenAt(sim, 4);
@@ -116,7 +116,7 @@ describe('Laufbefehl: Ankunft', () => {
 
   it('läuft auf kürzestem Weg über den Kartenrand', () => {
     const sim = start(1);
-    const { map, settlement } = sim.state;
+    const { map, settlement } = capital(sim.state);
     const reachable = reachableFrom(map, must(settlement.buildings[0], 'Gebäude').door);
     const rows = Array.from({ length: map.height }, (_, y) => y);
     const y = must(rows.find((row) => [-3, -2, -1, 0, 1, 2].every((x) => reachable.has(indexOf(map, x, row)))), 'Randzeile');
@@ -185,7 +185,7 @@ describe('Laufbefehl: unerreichbare Ziele', () => {
 
   it('weicht bei Wasser am Ufer und bei Gebäuden auf die nächste freie Kachel aus', () => {
     const sim = start(2);
-    const { map, settlement } = sim.state;
+    const { map, settlement } = capital(sim.state);
     const spot = openTile(sim, 9, 14);
     flood(map, spot, 1, -1);
     const hall = must(settlement.buildings.find((b) => b.type === 'townHall'), 'Rathaus');
@@ -203,7 +203,7 @@ describe('Laufbefehl: unerreichbare Ziele', () => {
 
   it('zählt nur Bürger mit, die wirklich hinkommen', () => {
     const sim = start(3);
-    const { map, citizens, settlement } = sim.state;
+    const { map, citizens, settlement } = capital(sim.state);
     const spot = openTile(sim, 9, 14);
     const castaway = citizenAt(sim, 0);
     sim.economy.command([castaway.id], spot);
@@ -240,7 +240,7 @@ describe('Laufbefehl: Ablauf', () => {
     run(sim, 2.3);
     expect(citizen.moving).toBe(true);
     const { x, y, prevX, prevY } = citizen;
-    const target: PointTarget = { kind: 'building', id: must(sim.state.settlement.buildings[2], 'Gebäude').id };
+    const target: PointTarget = { kind: 'building', id: must(capital(sim.state).settlement.buildings[2], 'Gebäude').id };
     expect(sim.economy.command([citizen.id], target)).toBe(1);
     expect(citizen).toMatchObject({ x, y, prevX, prevY, moving: true, activity: 'walk' });
     const at = must(targetPosition(sim.state, target), 'Ziel');
@@ -264,7 +264,7 @@ describe('Laufbefehl: Ablauf', () => {
 
   it('wartet am Ziel an Ort und Stelle und nimmt dann die normale Arbeit wieder auf', () => {
     const sim = start(5);
-    const { map, storage } = sim.state;
+    const { map, storage } = capital(sim.state);
     const woodcutter = citizenAt(sim, 1);
     runUntil(sim, 90, 'leere Hände', () => woodcutter.carrying === null);
     sim.economy.command([woodcutter.id], openTile(sim, 8, 12));
@@ -280,7 +280,7 @@ describe('Laufbefehl: Ablauf', () => {
 
   it('bringt getragene Ware zuerst weg und führt den Befehl danach aus', () => {
     const sim = start(5);
-    const { storage } = sim.state;
+    const { storage } = capital(sim.state);
     storage.stock.wood = 0;
     const woodcutter = citizenAt(sim, 1);
     runUntil(sim, 120, 'Holz in der Hand', () => woodcutter.carrying === 'wood' && woodcutter.task === 'haul');
@@ -314,7 +314,7 @@ describe('Laufbefehl: Ablauf', () => {
       const sim = start(6);
       sim.economy.command(allIds(sim).slice(0, 9), openTile(sim, 8, 14));
       run(sim, 3);
-      sim.economy.command(allIds(sim).slice(4), { kind: 'building', id: must(sim.state.settlement.buildings[1], 'Gebäude').id });
+      sim.economy.command(allIds(sim).slice(4), { kind: 'building', id: must(capital(sim.state).settlement.buildings[1], 'Gebäude').id });
       run(sim, 45);
       return snapshotOf(sim.state);
     };
@@ -323,7 +323,7 @@ describe('Laufbefehl: Ablauf', () => {
 
   it.each([1, 2, 3, 42])('Seed %i: ein Befehlsgewitter lässt niemanden ins Wasser oder hängen', (seed) => {
     const sim = start(seed);
-    const { map, citizens, animals, settlement } = sim.state;
+    const { map, citizens, animals, settlement } = capital(sim.state);
     const rng = createRng(seed);
     const pick = <T>(items: readonly T[]): T => must(items[Math.floor(rng() * items.length)], 'Eintrag');
     const nodes = [...map.nodes.values()];

@@ -1,4 +1,5 @@
 import type { PointTarget, Selection, SimState, TilePos } from './contracts';
+import { buildingById, cityOfBuilding } from './realm';
 import { torusDistance } from './torus';
 
 export function selectedCitizens(selection: Selection | null): readonly number[] {
@@ -19,12 +20,13 @@ export function targetPosition(state: SimState, target: PointTarget): TilePos | 
     case 'node': return state.map.nodes.get(target.id) ?? null;
     case 'animal': return state.animals.find((animal) => animal.id === target.id) ?? null;
     case 'citizen': return state.citizens.find((citizen) => citizen.id === target.id) ?? null;
+    case 'criminal': return state.criminals.find((criminal) => criminal.id === target.id) ?? null;
     case 'rubble': {
       const rubble = state.rubble.find((entry) => entry.id === target.id);
       return rubble ? { x: rubble.x + 0.5, y: rubble.y + 0.5 } : null;
     }
     case 'building': {
-      const building = state.settlement.buildings.find((entry) => entry.id === target.id);
+      const building = buildingById(state, target.id);
       return building ? { x: building.door.x + 0.5, y: building.door.y + 0.5 } : null;
     }
   }
@@ -36,6 +38,19 @@ export function livingSelection(state: SimState, selection: Selection | null): S
   if (selection.kind !== 'citizens') return targetPosition(state, selection) ? selection : null;
   const alive = selection.ids.filter((id) => state.citizens.some((citizen) => citizen.id === id));
   return alive.length === selection.ids.length ? selection : groupSelection(alive);
+}
+
+/** Stadt des ausgewählten Gebäudes, Bürgers oder Kriminellen, sonst null. */
+export function cityOfSelection(state: SimState, selection: Selection | null): number | null {
+  switch (selection?.kind) {
+    case 'building': return cityOfBuilding(state, selection.id)?.id ?? null;
+    case 'citizen': case 'citizens': {
+      const [first] = selectedCitizens(selection);
+      return state.citizens.find(({ id }) => id === first)?.cityId ?? null;
+    }
+    case 'criminal': return state.criminals.find(({ id }) => id === selection.id)?.cityId ?? null;
+    default: return null;
+  }
 }
 
 /** Alle genannten Bürger sitzen gerade im Unterricht. */

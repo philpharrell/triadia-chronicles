@@ -13,11 +13,14 @@ Triadia malt alle Grafiken selbst. Sobald hier ein PNG mit dem passenden Namen l
 | Gebäude | `building/<volk>/<gebäude>.png` | `building/azurier/townHall.png` |
 | Bürger eines Berufs | `citizen/<volk>/<beruf>.png` | `citizen/khitari/woodcutter.png` |
 | Alle übrigen Bürger eines Volks | `citizen/<volk>.png` | `citizen/khitari.png` |
+| Polizist auf Verfolgung | `chase/<volk>.png` | `chase/azurier.png` |
+| Kriminelle | `criminal/<volk>.png` | `criminal/sylvaris.png` |
 | Tiere | `animal/<tier>.png` | `animal/deer.png` |
 | Bäume, Felsen, Büsche | `node/<art>/<0 bis 3>.png` | `node/broadleaf/2.png` |
 | Bodenschmuck | `decor/<art>.png` | `decor/daisies.png` |
 | Getragene Waren | `goods/<volk>/<ware>.png` | `goods/sylvaris/wood.png` |
 | Gebäude ohne Betrieb, Fenster dunkel | `unlit/<volk>/<gebäude>.png` | `unlit/azurier/school.png` |
+| Verfall, von leicht bis fast eingestürzt | `worn/<volk>/<gebäude>-<1 bis 3>.png` | `worn/khitari/tavern-2.png` |
 | Baustelle in sechs Bauabschnitten | `site/<volk>/<gebäude>-<0 bis 5>.png` | `site/khitari/smallHouse-3.png` |
 | Bauplatz: Boden, hintere und vordere Leine | `plot/<volk>/<1 bis 3>-<ground, back oder front>.png` | `plot/azurier/2-front.png` |
 | Gelieferte Baustoffe | `pile/<wood oder stone>/<1 bis 6>.png` | `pile/wood/4.png` |
@@ -39,8 +42,8 @@ Groß- und Kleinschreibung zählt.
 - **Tiere:** `deer`, `boar`, `rabbit`
 - **Rohstoffe:** `broadleaf`, `conifer`, `birch`, `rock`, `berries`
 - **Bodenschmuck:** `tuft`, `tallGrass`, `daisies`, `poppies`, `bluebells`, `mushrooms`, `pebbles`, `fern`, `reeds`, `lily`, `stump`, `shrub`
-- **Waren:** `wood`, `stone`, `food`, `iron`, `weapons`, `special`, `luxury`, dazu `meat` für die Beute der Jäger
-- **Hinweise:** `operator` (Betreiber fehlt), `paused` (angehalten), `materials` (Baustoffe fehlen), `builder` (Baumeister fehlt), `storageFull` (Lager voll), `raided` (Tiere fressen die Ernte), `gold` (Gold fehlt)
+- **Waren:** `wood`, `stone`, `food`, `iron`, `weapons`, `special`, `luxury`, dazu `meat` für die Beute der Jäger, `gold` für den Geldsack der Diebe und `bundle` für das Gepäck beim Umzug
+- **Hinweise:** `operator` (Betreiber fehlt), `paused` (angehalten), `materials` (Baustoffe fehlen), `builder` (Baumeister fehlt), `storageFull` (Lager voll), `raided` (Tiere fressen die Ernte), `gold` (Gold fehlt), `decay` (kurz vor dem Einsturz), `theft` (hier wird gestohlen oder zerstört)
 - **Böden:** `grass`, `meadow`, `forest`, `sand`, `rock`, `path`
 
 ## Größen
@@ -60,6 +63,8 @@ PNG mit durchsichtigem Hintergrund, von schräg oben gesehen, Licht von links ob
 Die Raute füllt die ganze Breite, ihre vordere Ecke berührt den unteren Bildrand. Die Höhe ist frei. Andere Auflösungen funktionieren auch, das Bild wird auf die Breite der Grundfläche gebracht. Ragt etwas seitlich über die Grundfläche hinaus, hilft eine JSON-Datei mit `scale` und `anchor`.
 
 `unlit` und `site` haben dieselben Maße. Fehlt das Bild unter `unlit`, zeigt ein ruhendes Gebäude dein normales Gebäudebild ohne Rauch und Lichter.
+
+`worn` ist eine durchsichtige Auflage mit denselben Maßen, die über dem Gebäude liegt: nur Risse, Löcher und Moos, nicht das Haus selbst. Stufe 1 gilt unter 80 % Zustand, 2 unter 55 %, 3 unter 30 %. Fehlt sie, malt das Spiel den Verfall selbst, auch passend zum Umriss eines eigenen Gebäudebilds.
 
 Bauabschnitte: 0 abgestecktes Feld, 1 Fundament, 2 bis 4 wachsende Mauern mit Gerüst, 5 Dach. Danach steht das fertige Gebäude.
 
@@ -91,6 +96,7 @@ Ein Bogen mit gleich großen Feldern: Bewegungsphasen nebeneinander, Blickrichtu
 
 - **Zeilen (5):** zum Betrachter, schräg vorn rechts, nach rechts, schräg hinten rechts, vom Betrachter weg. Die linken Richtungen spiegelt das Spiel.
 - **Spalten Bürger:** 1 bis 2 stehen, 3 bis 10 gehen, 11 bis 16 arbeiten. Der Schlag trifft in Spalte 15.
+- **`chase` und `criminal`:** gleicher Bogen wie bei Bürgern. Kriminelle schleichen in den Gehspalten und hebeln in den Arbeitsspalten. Fehlt `chase`, gilt dein Bild des Polizisten.
 - **Spalten Tier:** 1 bis 4 stehen und Kopf zum Grasen senken, 5 bis 12 laufen.
 
 Ältere Bürgerbogen mit 14 Spalten und 1428 × 660 px funktionieren weiter. Das Spiel erkennt sie am Seitenverhältnis und zeigt sie etwas größer.
@@ -144,7 +150,7 @@ Neben jedem PNG darf eine Datei mit demselben Namen und der Endung `.json` liege
 }
 ```
 
-`x` und `y` zählen in Pixeln bei Zoom 1 ab dem Fußpunkt, nach oben ist negativ. Mögliche Arten sind `smoke`, `torch`, `window`, `glow` und `banner`. Ohne diese Angabe hat ein eigenes Gebäudebild weder Rauch noch Lichter noch Fahne.
+`x` und `y` zählen in Pixeln bei Zoom 1 ab dem Fußpunkt, nach oben ist negativ. Mögliche Arten sind `smoke`, `torch`, `window`, `glow`, `banner`, `bubble` (Blasen), `gear` (drehendes Zahnrad), `glint` (Aufblitzen), `motes` (schwebende Lichtpunkte), `notes` (Musiknoten) und `papers` (fliegende Blätter). `bubble`, `glint` und `motes` nehmen zusätzlich `"color": "#rrggbb"`. Ohne diese Angabe hat ein eigenes Gebäudebild weder Rauch noch Lichter noch Fahne.
 
 `plantation/azurier/base.json` mit zwei Pflanzplätzen:
 

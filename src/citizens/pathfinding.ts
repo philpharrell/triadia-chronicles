@@ -54,10 +54,12 @@ export class Pathfinder {
   refreshDoors(): void {
     for (const tile of this.doorTiles) this.doorMask[tile] = 0;
     this.doorTiles.length = 0;
-    for (const { door } of this.state.settlement.buildings) {
-      const tile = tileIndex(this.state.map, door.x, door.y);
-      this.doorMask[tile] = 1;
-      this.doorTiles.push(tile);
+    for (const { buildings } of this.state.cities) {
+      for (const { door } of buildings) {
+        const tile = tileIndex(this.state.map, door.x, door.y);
+        this.doorMask[tile] = 1;
+        this.doorTiles.push(tile);
+      }
     }
   }
 

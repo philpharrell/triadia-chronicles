@@ -6,6 +6,7 @@ import { createCanvas, createSurface, finish } from '../kit/surface';
 import { drawFace, drawHat } from './heads';
 import type { Outfit } from './outfits';
 import { OUTFITS } from './outfits';
+import type { Stance } from './poses';
 import { CITIZEN_COLUMNS, poseOf } from './poses';
 import type { BodyPoint } from './skeleton';
 import { DIRECTIONS, Figure } from './skeleton';
@@ -23,13 +24,13 @@ const BUILD: Record<NationId, Build> = {
   khitari: { hip: 7, leg: 1.2, belly: 3.6, chest: 3.1, shoulder: 13.6, head: 4.8, headZ: 19.8 },
 };
 
-function drawCitizen(ctx: Ctx, nation: NationId, outfit: Outfit, direction: number, column: number): void {
+function drawCitizen(ctx: Ctx, nation: NationId, outfit: Outfit, direction: number, column: number, stance: Stance): void {
   const build = BUILD[nation];
   const skin = NATIONS[nation].colors.skin;
-  const pose = poseOf(column, outfit.motion);
+  const pose = poseOf(column, outfit.motion, stance);
   const figure = new Figure(ctx, direction);
   const { lean } = pose;
-  const up = pose.bob - Math.max(0, lean) * 0.32;
+  const up = pose.bob - Math.max(0, lean) * 0.32 - pose.crouch;
   const hip = build.hip + up;
   const chestF = lean * 0.6;
   const chestZ = build.shoulder + up;
@@ -74,7 +75,7 @@ function drawCitizen(ctx: Ctx, nation: NationId, outfit: Outfit, direction: numb
       figure.ball(tip, 1.05, '#ffcf5c', 1.5);
     }
   }
-  drawFace(figure, ctx, nation, r, head, skin);
+  drawFace(figure, ctx, nation, r, head, skin, outfit.mask);
   figure.paint();
 }
 
@@ -106,18 +107,31 @@ function arms(figure: Figure, ctx: Ctx, nation: NationId, outfit: Outfit, build:
   }
 }
 
-/** Vollständiges Bilderblatt: Zeilen sind Blickrichtungen, Spalten Bewegungsphasen. */
-export function paintCitizenSheet(nation: NationId, profession: ProfessionId): HTMLCanvasElement {
+/** Noch offene Malschritte. Wer sie sammelt, darf sie auf mehrere Bilder verteilen. */
+export type Steps = (() => void)[];
+
+/** Bilderblatt: Zeilen sind Blickrichtungen, Spalten Bewegungsphasen. Mit `later` bleibt es zunächst leer. */
+export function paintFigureSheet(nation: NationId, outfit: Outfit, stance: Stance = 'normal', later?: Steps): HTMLCanvasElement {
   const { width, height, foot, scale } = CITIZEN_CELL;
   const sheet = createCanvas(width * scale * CITIZEN_COLUMNS, height * scale * DIRECTIONS);
-  for (let row = 0; row < DIRECTIONS; row += 1) {
+  const paintRow = (row: number): void => {
     for (let column = 0; column < CITIZEN_COLUMNS; column += 1) {
       const cell = createSurface(width, height, width / 2, height - foot, scale);
       cell.ctx.scale(BODY_SCALE, BODY_SCALE);
-      drawCitizen(cell.ctx, nation, OUTFITS[profession], row, column);
+      drawCitizen(cell.ctx, nation, outfit, row, column, stance);
       finish(cell, { rim: 0.3, outline: 0.46 });
       sheet.ctx.drawImage(cell.canvas, column * width * scale, row * height * scale);
     }
+  };
+  for (let row = 0; row < DIRECTIONS; row += 1) {
+    if (later) later.push(() => paintRow(row));
+    else paintRow(row);
   }
   return sheet.canvas;
 }
+
+export const paintCitizenSheet = (nation: NationId, profession: ProfessionId, later?: Steps): HTMLCanvasElement =>
+  paintFigureSheet(nation, OUTFITS[profession], 'normal', later);
+
+/** Polizist auf der Jagd: rennt mit erhobenem Schlagstock. */
+export const paintChaseSheet = (nation: NationId, later?: Steps): HTMLCanvasElement => paintFigureSheet(nation, OUTFITS.policeman, 'chase', later);

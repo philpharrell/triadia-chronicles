@@ -3,6 +3,7 @@ import { BANNER_FRAMES, FLAME_FRAMES } from '../../assets/effects';
 import type { Emitter } from '../../assets/kit/surface';
 import { SpritePool } from '../SpritePool';
 import type { EffectSprite } from '../TextureStore';
+import { drawLife, isLife } from './Life';
 import type { Frame, Layers } from './scene';
 
 const PUFFS = 5;
@@ -32,11 +33,16 @@ export class Atmosphere {
     this.smoke.end();
   }
 
-  emit({ store, time }: Frame, { kind, x: ox, y: oy, size }: Emitter, spot: Spot): void {
+  emit({ store, time }: Frame, { kind, x: ox, y: oy, size, color }: Emitter, spot: Spot): void {
     const { x, y, seed, tint, alpha, busy } = spot;
     const px = x + ox;
     const py = y + oy;
     const offset = seed * 1.37 + ox * 0.31 + oy * 0.17;
+    if (isLife(kind)) {
+      // Zahnräder gehören zum Gebäude, alles andere schwebt darüber.
+      drawLife(kind === 'gear' ? this.objects : this.lights, store, time, kind, size, color, { x: px, y: py, depth: y + 0.01, offset: Math.abs(offset), tint, alpha });
+      return;
+    }
     switch (kind) {
       case 'smoke':
         for (let i = 0; i < PUFFS; i += 1) {

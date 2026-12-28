@@ -1,6 +1,9 @@
 import type { GameController, ProfessionId, Trainee } from '../core/contracts';
+import { activeView } from './cityView';
 import { el, setAttr, setText, setTip, setTipFacts } from './dom';
 import type { Feedback } from './Feedback';
+import { icon } from './icons';
+import type { Navigate } from './leads';
 import { describeJob, TRAINABLE } from './trainingContent';
 
 export interface JobGrid {
@@ -9,7 +12,7 @@ export interface JobGrid {
 }
 
 /** Alle erlernbaren Berufe mit Preis, Dauer und Anzahl. Ein Klick schickt die Gemeinten in die Schule. */
-export function createJobGrid(game: GameController, feedback: Feedback, onAccepted: () => void): JobGrid {
+export function createJobGrid(game: GameController, feedback: Feedback, navigate: Navigate, onAccepted: () => void): JobGrid {
   const element = el('div', 'hud-jobs');
   let trainee: Trainee = { from: 'carrier' };
 
@@ -19,20 +22,24 @@ export function createJobGrid(game: GameController, feedback: Feedback, onAccept
     const name = el('strong');
     const count = el('span', 'hud-count');
     const price = el('small');
-    button.append(name, count, price);
+    const lock = icon('lock');
+    button.append(name, count, lock, price);
     button.addEventListener('click', () => {
-      if (feedback.accept(game.train(trainee, target), button)) onAccepted();
+      const { locked } = describeJob(activeView(game), trainee, target);
+      if (locked) navigate({ to: 'research', tech: locked });
+      else if (feedback.accept(game.train(game.city.id, trainee, target), button)) onAccepted();
     });
     element.append(button);
     return () => {
-      const offer = describeJob(game.state, trainee, target);
+      const offer = describeJob(activeView(game), trainee, target);
       setText(name, offer.name);
       setText(count, offer.count);
       setText(price, offer.price);
       setAttr(button, 'aria-disabled', String(offer.dim));
-      setAttr(button, 'aria-label', `${offer.name}, ${offer.price}, schon ${offer.count} im Dorf. ${offer.facts.join(' ')}`);
+      setAttr(button, 'aria-label', `${offer.name}, ${offer.locked ? 'braucht ' : ''}${offer.price}, schon ${offer.count} im Dorf. ${offer.facts.join(' ')}`);
       setTip(button, offer.name);
-      setTipFacts(button, offer.facts);
+      setAttr(button, 'data-locked', String(offer.locked !== null));
+      setTipFacts(button, offer.facts, offer.locked ? 'Klick: zur Forschung' : '');
     };
   };
   const jobs = TRAINABLE.map(createJob);

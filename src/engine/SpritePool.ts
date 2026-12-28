@@ -40,6 +40,7 @@ export class SpritePool {
     const copy = this.take(texture, anchor.x, anchor.y, 1, position.x, position.y, zIndex + 0.001);
     copy.scale.copyFrom(scale);
     copy.skew.x = skew.x;
+    copy.rotation = original.rotation;
     copy.tint = HIGHLIGHT;
     copy.alpha = alpha * 0.2;
     copy.blendMode = 'add';
@@ -60,6 +61,7 @@ export class SpritePool {
     if (sprite.zIndex !== depth) sprite.zIndex = depth;
     if (sprite.alpha !== 1) sprite.alpha = 1;
     if (sprite.skew.x !== 0) sprite.skew.x = 0;
+    if (sprite.rotation !== 0) sprite.rotation = 0;
     if (sprite.tint !== 0xffffff) sprite.tint = 0xffffff;
     if (sprite.blendMode !== 'normal') sprite.blendMode = 'normal';
     if (!sprite.visible) sprite.visible = true;

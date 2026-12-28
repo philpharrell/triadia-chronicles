@@ -1,9 +1,10 @@
 import { Application } from 'pixi.js';
-import type { GameRenderer, PlacementCheck, PointerInfo, PointTarget, RendererOptions, Selection, SimState, TilePos } from '../core/contracts';
+import type { GameRenderer, PlacementCheck, PointerInfo, PointTarget, RendererOptions, Selection, SettlementState, SimState, TilePos } from '../core/contracts';
 import { worldToTile } from '../core/iso';
+import { citiesOf, playerRealm } from '../core/realm';
 import { wrap } from '../core/torus';
 import { Camera } from './Camera';
-import { essentialSprites } from './essentials';
+import { essentialSprites, foreseenSprites } from './essentials';
 import type { GroundTextures } from './ground/GroundMesh';
 import { GroundMesh, loadGroundTextures } from './ground/GroundMesh';
 import { HoverTracker } from './HoverTracker';
@@ -27,8 +28,12 @@ const MAX_RESOLUTION = 3;
 /** Dauerhaft langsamere Bilder als diese Zeit senken die Auflösung um eine Stufe. */
 const SLOW_FRAME = 1 / 38;
 const SLOW_FRAMES_ALLOWED = 150;
+const FORESIGHT_SECONDS = 6;
 const TOUCH_PAD = 11;
 const MOUSE_PAD = 3;
+
+/** Zuerst sieht man die eigene Hauptstadt. */
+const homeOf = (state: SimState): SettlementState | undefined => citiesOf(state, playerRealm(state).id)[0];
 
 class WorldRenderer implements GameRenderer {
   readonly camera: Camera;
@@ -51,6 +56,8 @@ class WorldRenderer implements GameRenderer {
   private quality = MAX_RESOLUTION;
   private slowFrames = 0;
   private lastCitizen: number | null = null;
+  private activeCity = -1;
+  private foresight = 0;
 
   constructor(
     private readonly app: Application, private readonly options: RendererOptions,
@@ -59,7 +66,7 @@ class WorldRenderer implements GameRenderer {
     const { state, host } = options;
     this.camera = new Camera(state.map);
     this.camera.resize(host.clientWidth, host.clientHeight);
-    this.camera.jump(state.map, state.settlement.center);
+    this.visitHome(state);
     this.ground = new GroundMesh(state, textures);
     this.layers = createLayers();
     app.stage.addChild(this.ground.mesh, this.layers.world);
@@ -97,7 +104,17 @@ class WorldRenderer implements GameRenderer {
     this.commands.reset();
     this.hover.reset();
     this.lastCitizen = null;
-    this.camera.jump(state.map, state.settlement.center);
+    this.visitHome(state);
+  }
+
+  setActiveCity(cityId: number): void {
+    this.activeCity = cityId;
+  }
+
+  private visitHome(state: SimState): void {
+    const home = homeOf(state);
+    this.activeCity = home?.id ?? -1;
+    if (home) this.camera.jump(state.map, home.center);
   }
 
   setSelection(selection: Selection | null): void {
@@ -123,7 +140,7 @@ class WorldRenderer implements GameRenderer {
     frame.dt = dt;
     frame.time += dt;
     const { width, height } = app.screen;
-    frame.fogChanged = this.ground.update(view, width, height, frame.time, dt, this.plan.check !== null);
+    frame.fogChanged = this.ground.update(view, width, height, frame.time, dt, this.plan.check, this.activeCity);
     this.layers.world.scale.set(view.zoom);
     this.layers.world.position.set(-view.left * view.zoom, -view.top * view.zoom);
     this.trackPointer();
@@ -135,6 +152,7 @@ class WorldRenderer implements GameRenderer {
     this.commands.update(frame);
     this.status.update(frame);
     this.plan.update(frame);
+    this.foresee(dt);
     this.store.pump();
     app.render();
   }
@@ -146,6 +164,14 @@ class WorldRenderer implements GameRenderer {
     this.store.destroy();
     for (const source of Object.values(this.textures)) source.destroy();
     this.app.destroy({ removeView: true }, { children: true });
+  }
+
+  /** Von Zeit zu Zeit vormerken, was die Stadt als Nächstes zeigen könnte. */
+  private foresee(dt: number): void {
+    this.foresight -= dt;
+    if (this.foresight > 0) return;
+    this.foresight = FORESIGHT_SECONDS;
+    this.store.wish(foreseenSprites(this.frame.state));
   }
 
   private targetAt({ x, y }: ScreenPoint, pad: number): PointTarget {

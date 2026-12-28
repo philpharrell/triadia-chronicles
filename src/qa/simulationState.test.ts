@@ -19,16 +19,16 @@ describe('Simulationszustand', () => {
     const sim = runFor(9, 5);
     const place = sim.state.citizens.map(({ id, x, y }) => ({ id, x, y }));
     sim.setNation('khitari');
-    const { settlement, citizens } = sim.state;
-    expect(settlement.nation).toBe('khitari');
-    expect([...settlement.buildings, ...citizens].every((entry) => entry.nation === 'khitari')).toBe(true);
+    const { realms, cities, citizens } = sim.state;
+    expect([...realms, ...cities, ...cities.flatMap(({ buildings }) => buildings), ...citizens].every((entry) => entry.nation === 'khitari')).toBe(true);
     expect(citizens.map(({ id, x, y }) => ({ id, x, y }))).toEqual(place);
   });
 
   it('vergibt jede Id nur einmal', () => {
     // Nach zwei Minuten sind neue Tiere und Bürger dazugekommen.
-    const { settlement, citizens, animals, rubble } = runFor(3, 120).state;
-    const ids = [settlement.id, ...[...settlement.buildings, ...citizens, ...animals, ...rubble].map((entry) => entry.id)];
+    const { realms, cities, citizens, criminals, animals, rubble } = runFor(3, 120).state;
+    const buildings = cities.flatMap((city) => city.buildings);
+    const ids = [...realms, ...cities, ...buildings, ...citizens, ...criminals, ...animals, ...rubble].map(({ id }) => id);
     expect(new Set(ids).size).toBe(ids.length);
   });
 });

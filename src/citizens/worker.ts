@@ -1,5 +1,6 @@
 /** Innerer Zustand eines Bürgers. Nach außen gilt nur CitizenState. */
-import type { BuildingState, CitizenState, CitizenTask, TrainingOrder } from '../core/contracts';
+import type { BuildingState, CitizenState, CitizenTask, GoodId, MovingEntity, TrainingOrder } from '../core/contracts';
+import type { Home } from './home';
 
 /** Nach `failed` macht der Bürger eine kurze Pause, nach `done` geht es sofort weiter. */
 export type JobResult = 'busy' | 'done' | 'failed';
@@ -28,10 +29,9 @@ export interface Training {
   stranded: number;
 }
 
-export interface Worker {
-  readonly citizen: CitizenState;
-  /** Laufende Nummer, bestimmt den Namen je Volk. */
-  readonly index: number;
+/** Alles, was auf Kachelwegen läuft: Bürger und Kriminelle. */
+export interface Traveller {
+  readonly figure: MovingEntity & { readonly carrying?: GoodId | null };
   /** Seitlicher Versatz zur Kachelmitte. */
   readonly laneX: number;
   readonly laneY: number;
@@ -40,6 +40,17 @@ export interface Worker {
   path: readonly number[];
   step: number;
   stampedTile: number;
+  /** Tempofaktor, 1 = normaler Schritt. */
+  pace: number;
+}
+
+export interface Worker extends Traveller {
+  /** Dasselbe Objekt wie `figure`. */
+  readonly citizen: CitizenState;
+  /** Stadt, in der er lebt und arbeitet. Wechselt nur beim Umzug. */
+  home: Home;
+  /** Laufende Nummer, bestimmt den Namen je Volk. */
+  readonly index: number;
   job: Job | null;
   /** Menge der getragenen Ware, 0 ohne `citizen.carrying`. */
   load: number;

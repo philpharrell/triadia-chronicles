@@ -1,5 +1,5 @@
-/** Gemeinsames Lager der Stadt mit Platz- und Warenreservierungen und dem Nahrungs-Konverter. */
-import type { CommandResult, GoodId, SimContext, StorageState, TilePos } from '../core/contracts';
+/** Lager einer Stadt mit Platz- und Warenreservierungen und dem Nahrungs-Konverter. */
+import type { CommandResult, GoodId, SettlementState, StorageState, TilePos } from '../core/contracts';
 import type { Claims } from '../citizens/claims';
 import { ClaimKind } from '../citizens/claims';
 import { FOOD_PER_SPECIAL } from '../data/rules';
@@ -7,22 +7,26 @@ import type { Announcer } from './Announcer';
 
 const GOOD_INDEX: Record<GoodId, number> = { wood: 0, stone: 1, food: 2, iron: 3, weapons: 4, special: 5, luxury: 6 };
 
-export const goodIndex = (good: GoodId): number => GOOD_INDEX[good];
+/** Platz für Warennummern in einer Reservierungs-Id. */
+const GOOD_STRIDE = 8;
 
 export class Storage {
   /** Angesammelter Anteil des Konverters, ab 1 wird die nächste Einheit zu Nahrung. */
   private conversionShare = 0;
 
   constructor(
-    private readonly context: SimContext,
+    private readonly settlement: SettlementState,
     private readonly claims: Claims,
     private readonly announcer: Announcer,
   ) {}
 
+  /** Reservierungs-Id der Ware in diesem Lager. */
+  claimId(good: GoodId): number { return this.settlement.id * GOOD_STRIDE + GOOD_INDEX[good]; }
+
   /** Platz, der weder belegt noch für ankommende Ware reserviert ist. */
   free(good: GoodId): number {
     const { specialToFoodPercent } = this.state;
-    const own = this.space(good) - this.claims.total(ClaimKind.StockIn, goodIndex(good));
+    const own = this.space(good) - this.claims.total(ClaimKind.StockIn, this.claimId(good));
     // Ist das Lager für den Spezialrohstoff voll, wird er ganz zu Nahrung.
     const converted = good === 'special' && specialToFoodPercent > 0
       ? Math.floor(this.foodSpaceForConversion() / FOOD_PER_SPECIAL) : 0;
@@ -31,7 +35,14 @@ export class Storage {
 
   /** Vorrat, den noch niemand abholen will. */
   available(good: GoodId): number {
-    return Math.max(0, Math.floor(this.state.stock[good]) - this.claims.total(ClaimKind.StockOut, goodIndex(good)));
+    return Math.max(0, Math.floor(this.state.stock[good]) - this.claims.total(ClaimKind.StockOut, this.claimId(good)));
+  }
+
+  get capacity(): number { return this.state.capacityPerGood; }
+
+  /** Bestand samt der Ware, die schon unterwegs ist. */
+  expected(good: GoodId): number {
+    return this.state.stock[good] + this.claims.total(ClaimKind.StockIn, this.claimId(good));
   }
 
   withdraw(good: GoodId, amount: number): number {
@@ -53,6 +64,11 @@ export class Storage {
     return accepted;
   }
 
+  /** Legt Ware zurück, soweit Platz ist, ohne ein volles Lager zu melden. */
+  putBack(good: GoodId, amount: number): void {
+    this.state.stock[good] += Math.min(amount, this.space(good));
+  }
+
   reportFull(good: GoodId, at: TilePos | null): void {
     if (this.space(good) >= 1) return;
     this.announcer.repeat(`full-${good}`, { kind: 'storageFull', good, at });
@@ -66,14 +82,14 @@ export class Storage {
   convertNow(): CommandResult {
     const { stock } = this.state;
     if (stock.special < 1) return { ok: false, reason: 'nothingToConvert' };
-    const units = Math.min(Math.floor(stock.special), Math.floor(this.space('food') / FOOD_PER_SPECIAL));
+    const units = Math.min(Math.floor(stock.special), Math.floor(this.foodSpaceForConversion() / FOOD_PER_SPECIAL));
     if (units < 1) return { ok: false, reason: 'storageFull' };
     stock.special -= units;
     stock.food += units * FOOD_PER_SPECIAL;
     return { ok: true };
   }
 
-  private get state(): StorageState { return this.context.state.storage; }
+  private get state(): StorageState { return this.settlement.storage; }
 
   private space(good: GoodId): number {
     return Math.max(0, this.state.capacityPerGood - this.state.stock[good]);
@@ -81,7 +97,7 @@ export class Storage {
 
   /** Die Umwandlung nimmt niemandem den schon zugesagten Platz für Nahrung weg. */
   private foodSpaceForConversion(): number {
-    return Math.max(0, this.space('food') - this.claims.total(ClaimKind.StockIn, goodIndex('food')));
+    return Math.max(0, this.space('food') - this.claims.total(ClaimKind.StockIn, this.claimId('food')));
   }
 
   /** Eine Einheit im eingestellten Verhältnis umwandeln oder einlagern. */

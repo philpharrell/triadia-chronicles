@@ -12,7 +12,9 @@ export function citizenFrame(columns: number, clip: keyof typeof CITIZEN_CLIPS, 
 }
 
 /** Arbeitsbewegung eines Berufs. */
-export type Motion = 'chop' | 'mine' | 'hammer' | 'thrust' | 'plant' | 'gather' | 'look' | 'tend';
+export type Motion = 'chop' | 'mine' | 'hammer' | 'thrust' | 'plant' | 'gather' | 'look' | 'tend' | 'raise' | 'pry';
+/** Grundhaltung eines ganzen Bogens: normal, geduckt schleichend oder rennend mit erhobenem Werkzeug. */
+export type Stance = 'normal' | 'sneak' | 'chase';
 
 /** Haltung eines Einzelbilds. */
 export interface Pose {
@@ -28,6 +30,8 @@ export interface Pose {
   tilt: number;
   /** Beide Hände am Stiel oder am Boden. */
   both: boolean;
+  /** Wie tief die Figur in den Knien steht. */
+  crouch: number;
 }
 
 /** Hand vor, Hand hoch, Werkzeugneigung, Vorbeugen. */
@@ -42,18 +46,25 @@ const WORK: Record<Motion, { both: boolean; keys: readonly Key[] }> = {
   plant: { both: true, keys: [[4, -2.2, 0.7, 1.2], [3.2, 0.2, 0.1, 0.6], [3.4, 1, -0.2, 0.4], [4.4, -2.2, 1.2, 1.8], [4.6, -4.4, 1.86, 3], [3.6, -4.6, 1.92, 2.8]] },
   gather: { both: true, keys: [[3.6, -6, 0, 2], [4.6, -8, 0, 3], [5.2, -9.4, 0, 3.6], [4.6, -8.2, 0, 3.2], [3.4, -4.6, 0, 1.6], [3, -4, 0, 1]] },
   look: { both: true, keys: [[4.2, 3.4, 1.5, 0.2], [4.2, 3.5, 1.48, 0.2], [4.3, 3.6, 1.44, 0.3], [4.4, 3.7, 1.42, 0.4], [4.3, 3.6, 1.44, 0.3], [4.2, 3.5, 1.48, 0.2]] },
+  raise: { both: true, keys: [[3.4, 0.4, 0.1, 0.2], [3, 3, -0.1, -0.4], [3, 4.4, -0.15, -0.6], [3.6, 0.6, 0.04, 0.8], [3.8, -1.8, 0.1, 1.6], [3.6, -1, 0.06, 1]] },
+  pry: { both: true, keys: [[3.6, -3, 0.8, 1.2], [4.4, -3.6, 1.2, 2], [4.6, -4.2, 1.5, 2.8], [3.6, -3.2, 0.9, 1.6], [2.4, -1.6, 0.2, 0], [3, -2.2, 0.5, 0.6]] },
   tend: { both: false, keys: [[3.2, -2.6, 0.2, 0.4], [3.4, -2.2, 0.26, 0.5], [3.6, -1.8, 0.32, 0.6], [3.6, -1.7, 0.34, 0.6], [3.4, -2.1, 0.28, 0.5], [3.2, -2.5, 0.22, 0.4]] },
 };
 
-export function poseOf(column: number, motion: Motion): Pose {
+export function poseOf(column: number, motion: Motion, stance: Stance = 'normal'): Pose {
   const { idle, walk, work } = CITIZEN_CLIPS;
-  const rest = { swing: 0, lift: 0, bob: 0, lean: 0, hand: null, tilt: 0.06, both: false } as const;
+  const rest = { swing: 0, lift: 0, bob: 0, lean: 0, hand: null, tilt: 0.06, both: false, crouch: stance === 'sneak' ? 1.5 : 0 } as const;
+  if (stance === 'sneak' && column < walk.from) return { ...rest, bob: column * 0.4, lean: 2.2, hand: [2.4, -2.4], tilt: 0.5, both: true };
   if (column < walk.from) return { ...rest, bob: (column - idle.from) * 0.5 };
   if (column < work.from) {
     const phase = ((column - walk.from) / walk.count) * Math.PI * 2;
+    const run = { swing: Math.sin(phase) * 1.35, lift: Math.cos(phase) * 1.5, bob: Math.abs(Math.cos(phase)) * 1.7 };
+    // Der Schlagstock wippt über dem Kopf.
+    if (stance === 'chase') return { ...rest, ...run, lean: 2, hand: [2, 5.4 + Math.cos(phase * 2) * 0.7], tilt: -0.35 + Math.sin(phase * 2) * 0.3 };
+    if (stance === 'sneak') return { ...rest, swing: Math.sin(phase) * 1.15, lift: Math.cos(phase) * 1.6, bob: Math.abs(Math.cos(phase)) * 0.8, lean: 2.6, hand: [2.6 + Math.sin(phase) * 0.5, -2.2], tilt: 0.5, both: true };
     return { ...rest, swing: Math.sin(phase), lift: Math.cos(phase), bob: Math.abs(Math.cos(phase)) * 1.1, tilt: 0.06 + Math.sin(phase) * 0.12, lean: 0.5 };
   }
   const { both, keys } = WORK[motion];
   const [forward, up, tilt, lean] = keys[column - work.from] ?? [3, 0, 0, 0];
-  return { swing: 0.42, lift: 0, bob: 0, lean, hand: [forward, up], tilt, both };
+  return { ...rest, swing: 0.42, lean, hand: [forward, up], tilt, both };
 }

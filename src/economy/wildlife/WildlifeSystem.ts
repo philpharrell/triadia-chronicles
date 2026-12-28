@@ -1,5 +1,6 @@
 /** Wildtiere: grasen, streifen umher, fliehen, überfallen ungeschützte Plantagen und vermehren sich langsam. */
 import type { AnimalState, BuildingState, SimContext, SimSystem, TilePos } from '../../core/contracts';
+import { buildingById } from '../../core/realm';
 import { torusDistance } from '../../core/torus';
 import type { Navigator } from '../../citizens/navigation';
 import { tileCenter } from '../../citizens/movement';
@@ -204,7 +205,7 @@ export class WildlifeSystem implements SimSystem {
 
   private isWorthRaiding(plantation: BuildingState): boolean {
     const { state } = this.context;
-    return state.settlement.buildings.includes(plantation)
+    return buildingById(state, plantation.id) === plantation
       && plantation.beds.some((growth) => growth > 0) && !isProtected(state, plantation);
   }
 

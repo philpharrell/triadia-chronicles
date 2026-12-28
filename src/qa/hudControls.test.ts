@@ -97,7 +97,7 @@ describe('Hinweise unter dem Zeiger', () => {
   });
 
   it('nennt die Wirkung des Rechtsklicks nur mit ausgewählten Bürgern', () => {
-    const [building] = state.settlement.buildings;
+    const [building] = state.cities[0]?.buildings ?? [];
     if (!building) throw new Error('Das Dorf ist leer.');
     const target: PointTarget = { kind: 'building', id: building.id };
     expect(describeHover(state, null, target)?.action).toBeNull();

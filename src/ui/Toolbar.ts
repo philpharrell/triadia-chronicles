@@ -1,12 +1,14 @@
 import type { GameController } from '../core/contracts';
+import { activeView } from './cityView';
 import { confirmTwice } from './confirm';
-import { el, iconButton, setAttr, setLabel, setPressed, textButton } from './dom';
+import { createThrottle, el, iconButton, setAttr, setLabel, setPressed, textButton } from './dom';
 import type { Feedback } from './Feedback';
 import type { HudAction } from './hotkeys';
 import type { IconName } from './icons';
+import { describeResearch } from './techContent';
 
 /** Klappbare Bereiche. Die Karte ist nur im kompakten Layout klappbar. */
-export type ToolPanelId = 'build' | 'map' | 'nation' | 'log' | 'settings' | 'help';
+export type ToolPanelId = 'build' | 'research' | 'overview' | 'map' | 'nation' | 'log' | 'settings' | 'help';
 /** Die Karte zu einem Vorrat öffnet sich aus der Ressourcenleiste statt aus den Werkzeugen. */
 export type PanelId = ToolPanelId | 'resource';
 
@@ -42,6 +44,8 @@ export function createToolbar(
   setLabel(build, 'Baumenü', 'build');
   const panels: Record<ToolPanelId, HTMLButtonElement> = {
     build,
+    research: panelButton('research', 'flask', 'Forschung', 'research'),
+    overview: panelButton('overview', 'mood', 'Stadtübersicht', 'overview'),
     map: panelButton('map', 'map', 'Übersichtskarte'),
     nation: panelButton('nation', 'banner', 'Völker ansehen', 'nation'),
     log: panelButton('log', 'log', 'Chronik'),
@@ -53,7 +57,7 @@ export function createToolbar(
 
   const fog = iconButton('fog', 'Nebel des Krieges', () => game.setFogEnabled(!game.state.fog.enabled), 'fog');
   setPressed(fog, game.state.fog.enabled);
-  const home = iconButton('home', 'Zum Dorf', () => game.camera.focus(game.state.settlement.center), 'village');
+  const home = iconButton('home', 'Zur Stadtmitte', () => game.camera.focus(game.city.center), 'village');
   const world = iconButton('world', 'Neue Welt', () => undefined);
   const renewal = confirmTwice(world, (armed) => {
     setLabel(world, armed ? 'Neue Welt: zum Bestätigen noch einmal drücken' : 'Neue Welt');
@@ -61,13 +65,13 @@ export function createToolbar(
     else feedback.hide();
   }, () => game.newWorld());
 
-  dock.append(panels.map, build, fog, panels.log, world, panels.nation, panels.settings, panels.help);
+  dock.append(panels.map, build, panels.research, panels.overview, panels.log, home, fog, panels.nation, world, panels.settings, panels.help);
   zoom.append(
     iconButton('plus', 'Vergrößern', () => game.camera.zoomBy(ZOOM_STEP)),
     iconButton('minus', 'Verkleinern', () => game.camera.zoomBy(1 / ZOOM_STEP)),
-    home,
   );
 
+  const due = createThrottle(0.5);
   const offs = [
     game.on('fogChanged', ({ enabled }) => setPressed(fog, enabled)),
     game.on('stateReplaced', ({ state }) => setPressed(fog, state.fog.enabled)),
@@ -78,7 +82,11 @@ export function createToolbar(
     showPanel(open) {
       for (const id of Object.keys(panels) as ToolPanelId[]) setAttr(panels[id], 'aria-expanded', String(id === open));
     },
-    update: (dt) => renewal.update(dt),
+    update(dt) {
+      renewal.update(dt);
+      // Ein Punkt am Knopf sagt leise, dass die Forschung ruht.
+      if (due(dt)) setAttr(panels.research, 'data-alert', String(describeResearch(activeView(game)).isHalted));
+    },
     destroy: () => offs.forEach((off) => off()),
   };
 }

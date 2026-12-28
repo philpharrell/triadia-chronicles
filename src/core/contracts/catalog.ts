@@ -24,6 +24,9 @@ export type GoodAmounts = Partial<Record<GoodId, number>>;
 
 export type UnitRole = 'ranged' | 'melee' | 'saboteur' | 'siege' | 'healer' | 'mage' | 'flyer';
 
+/** Entwicklungsphase, ab der es etwas im Spiel gibt. */
+export type GamePhase = 2 | 3 | 4;
+
 /** Ausbildung in der Schule, Umschulung kostet dasselbe. */
 export interface ProfessionDef {
   id: ProfessionId;
@@ -33,7 +36,7 @@ export interface ProfessionDef {
   cost: number;
   trainingSeconds: number;
   /** Ab dieser Entwicklungsphase ausbildbar. */
-  phase: 2 | 3 | 4;
+  phase: GamePhase;
 }
 
 export interface UnitDef {
@@ -89,6 +92,10 @@ export interface BuildingDef {
   territory: number;
   maxPerCity: number | null;
   requiresTech: TechId | null;
+  /** Beitrag zur Motivation der Stadt in Prozentpunkten, solange das Gebäude arbeitet. Sonst 0. */
+  comfort: number;
+  /** Ab dieser Entwicklungsphase im Baumenü. */
+  phase: GamePhase;
   maxHp: number;
 }
 
@@ -116,4 +123,16 @@ export interface TechDef {
     /** Einheiten-Rollen, die ausbildbar werden. */
     unitRoles: readonly UnitRole[];
   };
+  /** Dauerhafte Boni, die kein Gebäude und kein Beruf ausdrückt. */
+  effects?: TechEffects;
+}
+
+/** Faktoren, 1 = keine Wirkung. */
+export interface TechEffects {
+  /** Tempo, in dem Beeren nachreifen. */
+  berries?: number;
+  /** Tempo des Gebäudeverfalls. */
+  decay?: number;
+  /** Kosten der Restaurierung. */
+  restoreCost?: number;
 }

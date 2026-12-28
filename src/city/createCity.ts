@@ -1,97 +1,176 @@
 import type {
-  BuildGood, BuildingId, BuildingState, CityService, CommandResult, PlacementCheck, SimContext,
+  BuildGood, BuildingId, BuildingState, CityService, CommandResult, PlacementCheck, Refusal, SettlementState, SimContext,
 } from '../core/contracts';
+import { cityById, cityOfBuilding, knows, realmOf, restorePrice } from '../core/realm';
 import { BUILDINGS } from '../data/buildings';
+import { CURRENT_PHASE } from '../data/professions';
+import { CITY_NAME_LENGTH, FOUNDING_SUPPLIES } from '../data/rules';
+import { announce } from './announce';
 import { createBuilding } from './buildingState';
 import { updateCapacity } from './capacity';
 import { acceptMaterial, buildFor, missingMaterial } from './construction';
+import { createSettlement, pickCityName } from './createSettlement';
+import { wearDown } from './decay';
 import { demolitionRefusal, leaveRubble, returnMaterial, takeStones } from './demolition';
-import { advanceFinance, updateFigures } from './finance';
+import { advanceFinance, updateBudget, updateFigures } from './finance';
 import { centerOf, footprintTiles } from './ground';
+import { updateCauses } from './morale';
+import { MoraleKeeper } from './MoraleKeeper';
 import { OperationMonitor } from './OperationMonitor';
 import { PlacementRules } from './PlacementRules';
+import { Reminders } from './Reminders';
+import { growTerritory } from './territory';
 
 const OK: CommandResult = { ok: true };
+const refuse = (reason: Refusal): CommandResult => ({ ok: false, reason });
 
-/** Führt Bauplätze, Baustellen, Abriss, Betrieb, Kapazitäten und Finanzen einer Stadt zusammen. */
-class City implements CityService {
+/** Führt Bauplätze, Baustellen, Betrieb, Stimmung und Finanzen aller Städte aller Reiche zusammen. */
+class Cities implements CityService {
   private readonly rules: PlacementRules;
   private readonly monitor: OperationMonitor;
+  private readonly keeper: MoraleKeeper;
 
   constructor(private readonly context: SimContext) {
+    const reminders = new Reminders();
     this.rules = new PlacementRules(context.state);
-    this.monitor = new OperationMonitor(context);
+    this.monitor = new OperationMonitor(context, reminders);
+    this.keeper = new MoraleKeeper(context, reminders);
     this.refresh();
   }
 
-  checkPlacement(type: BuildingId, x: number, y: number): PlacementCheck {
-    return this.rules.check(type, x, y);
+  checkPlacement(type: BuildingId, x: number, y: number, founderId?: number): PlacementCheck {
+    const founding = type === 'townHall' && founderId !== undefined ? this.rules.founding(founderId, false) : null;
+    return this.rules.check(type, x, y, founding);
+  }
+
+  hasRoom(cityId: number, type: BuildingId): boolean {
+    const city = cityById(this.context.state, cityId);
+    return city !== null && this.rules.hasRoom(city, type);
   }
 
   /** Wer gerade auf dem Bauplatz steht, geht von selbst hinaus (src/citizens und src/economy/wildlife). */
   place(type: BuildingId, x: number, y: number): CommandResult {
     const { state, nextId } = this.context;
-    const { map, settlement, finance } = state;
+    const { cost, phase, requiresTech } = BUILDINGS[type];
+    if (phase > CURRENT_PHASE) return refuse('notAllowed');
     const check = this.rules.check(type, x, y);
+    const city = cityById(state, check.cityId);
+    if (!city) return refuse(check.problems[0] ?? 'outsideTerritory');
+    const realm = realmOf(state, city);
+    if (!knows(realm, requiresTech)) return refuse('unknownTech');
     const [reason] = check.problems;
-    if (reason) return { ok: false, reason };
-    finance.gold -= BUILDINGS[type].cost.gold;
-    const building = createBuilding({
-      id: nextId(), type, nation: settlement.nation, x: check.x, y: check.y, door: check.door, finished: false,
+    if (reason) return refuse(reason);
+    realm.finance.gold -= cost.gold;
+    this.erect(city, createBuilding({
+      id: nextId(), type, nation: city.nation, x: check.x, y: check.y, door: check.door, finished: false,
+    }));
+    return OK;
+  }
+
+  found(x: number, y: number, founderId: number): SettlementState | null {
+    const { state, nextId, rng } = this.context;
+    const plan = this.rules.founding(founderId, true);
+    if (!plan) return null;
+    const check = this.rules.check('townHall', x, y, plan);
+    if (check.problems.length > 0) return null;
+    const realm = realmOf(state, plan.home);
+    const { wood, stone, food } = FOUNDING_SUPPLIES;
+    const hall = createBuilding({
+      id: nextId(), type: 'townHall', nation: realm.nation, x: check.x, y: check.y, door: check.door, finished: true,
     });
-    settlement.buildings.push(building);
-    for (const tile of footprintTiles(map, check.x, check.y, check.size, 0)) map.buildingAt[tile] = building.id;
-    this.rules.invalidate();
+    const city = createSettlement({
+      id: nextId(),
+      realmId: realm.id,
+      nation: realm.nation,
+      name: pickCityName(realm.nation, state.cities.map(({ name }) => name), rng),
+      center: centerOf(state.map, hall),
+      buildings: [],
+      stock: { wood, stone, food },
+    });
+    state.cities.push(city);
+    this.erect(city, hall);
+    announce(this.context, city, { kind: 'cityFounded', name: city.name, at: hall.door });
+    return city;
+  }
+
+  rename(cityId: number, name: string): CommandResult {
+    const city = cityById(this.context.state, cityId);
+    if (!city) return refuse('notFound');
+    const clean = [...name.replace(/\s+/g, ' ').trim()].slice(0, CITY_NAME_LENGTH).join('').trim();
+    if (clean === '') return refuse('notAllowed');
+    city.name = clean;
+    return OK;
+  }
+
+  restore(buildingId: number): CommandResult {
+    const { state } = this.context;
+    const city = cityOfBuilding(state, buildingId);
+    const building = city?.buildings.find((b) => b.id === buildingId);
+    if (!city || !building) return refuse('notFound');
+    const realm = realmOf(state, city);
+    const price = restorePrice(realm, building);
+    if (price === 0) return refuse(building.construction < 1 ? 'notAllowed' : 'intact');
+    if (realm.finance.gold < price) return refuse('gold');
+    realm.finance.gold -= price;
+    building.hp = building.maxHp;
     this.refresh();
     return OK;
   }
 
-  demolish(buildingId: number): CommandResult {
-    const { state, emit } = this.context;
-    const { map, settlement: { buildings } } = state;
-    const index = buildings.findIndex((b) => b.id === buildingId);
-    const building = buildings[index];
-    if (!building) return { ok: false, reason: 'notFound' };
-    const reason = demolitionRefusal(state, building);
-    if (reason) return { ok: false, reason };
+  restoreAll(cityId: number): CommandResult {
+    const city = cityById(this.context.state, cityId);
+    if (!city) return refuse('notFound');
+    const damaged = city.buildings
+      .filter((b) => b.construction >= 1 && b.hp < b.maxHp)
+      .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp);
+    if (damaged.length === 0) return refuse('intact');
+    const results = damaged.map(({ id }) => this.restore(id));
+    return results.some(({ ok }) => ok) ? OK : refuse('gold');
+  }
 
-    buildings.splice(index, 1);
-    for (const tile of footprintTiles(map, building.x, building.y, building.size, 0)) {
-      if (map.buildingAt[tile] === building.id) map.buildingAt[tile] = -1;
-    }
-    building.operatorId = null;
-    building.operatorPresent = false;
-    returnMaterial(state, building);
-    leaveRubble(this.context, building);
-    this.monitor.forget(building.id);
-    this.rules.invalidate();
-    this.refresh();
-    emit({ kind: 'buildingDemolished', building: building.type, at: centerOf(map, building) });
+  damage(building: BuildingState, amount: number): boolean {
+    const city = this.homeOf(building);
+    if (!city || !wearDown(city, building, amount)) return false;
+    this.collapse(city, building);
+    return true;
+  }
+
+  demolish(buildingId: number): CommandResult {
+    const { state } = this.context;
+    const city = cityOfBuilding(state, buildingId);
+    const building = city?.buildings.find((b) => b.id === buildingId);
+    if (!city || !building) return refuse('notFound');
+    const reason = demolitionRefusal(city, building);
+    if (reason) return refuse(reason);
+    returnMaterial(city, building);
+    this.remove(city, building);
+    announce(this.context, city, { kind: 'buildingDemolished', building: building.type, at: centerOf(state.map, building) });
     return OK;
   }
 
   setPaused(buildingId: number, paused: boolean): CommandResult {
-    const building = this.context.state.settlement.buildings.find((b) => b.id === buildingId);
-    if (!building) return { ok: false, reason: 'notFound' };
-    if (building.type === 'townHall' || building.construction < 1) return { ok: false, reason: 'notAllowed' };
+    const building = cityOfBuilding(this.context.state, buildingId)?.buildings.find((b) => b.id === buildingId);
+    if (!building) return refuse('notFound');
+    if (building.type === 'townHall' || building.construction < 1) return refuse('notAllowed');
     building.paused = paused;
     this.refresh();
     return OK;
   }
 
   missing(building: BuildingState, good: BuildGood): number {
-    return this.stands(building) ? missingMaterial(building, good) : 0;
+    return this.homeOf(building) ? missingMaterial(building, good) : 0;
   }
 
   deliver(building: BuildingState, good: BuildGood, amount: number): number {
-    return this.stands(building) ? acceptMaterial(building, good, amount) : 0;
+    return this.homeOf(building) ? acceptMaterial(building, good, amount) : 0;
   }
 
   construct(building: BuildingState, dt: number): boolean {
-    if (!this.stands(building) || !buildFor(building, dt)) return false;
+    const city = this.homeOf(building);
+    if (!city || !buildFor(building, dt)) return false;
     if (building.construction >= 1) {
       this.refresh();
-      this.context.emit({ kind: 'buildingFinished', building: building.type, at: building.door });
+      announce(this.context, city, { kind: 'buildingFinished', building: building.type, at: building.door });
     }
     return true;
   }
@@ -101,28 +180,76 @@ class City implements CityService {
   }
 
   tick(dt: number): void {
-    const { state, emit } = this.context;
+    const { state } = this.context;
     this.refresh();
-    this.monitor.remind();
-    if (advanceFinance(state, dt)) {
-      const hall = state.settlement.buildings.find((b) => b.type === 'townHall');
-      emit({ kind: 'goldGone', at: hall?.door ?? null });
+    const residents = this.countResidents();
+    for (const city of [...state.cities]) {
+      const ruined = this.keeper.tick(city, residents.get(city.id) ?? 0, dt);
+      for (const building of city.buildings.filter(({ id }) => ruined.includes(id))) this.collapse(city, building);
+      this.monitor.remind(city);
+    }
+    for (const realm of state.realms) {
+      if (!advanceFinance(realm, dt)) continue;
+      const capital = state.cities.find(({ realmId }) => realmId === realm.id);
+      const hall = capital?.buildings.find((b) => b.type === 'townHall');
+      if (capital) announce(this.context, capital, { kind: 'goldGone', at: hall?.door ?? null });
     }
   }
 
   /** Bringt alle abgeleiteten Werte auf den aktuellen Stand, auch bei angehaltenem Spiel. */
   private refresh(): void {
-    updateCapacity(this.context.state);
-    updateFigures(this.context.state);
-    this.monitor.update();
+    const { state } = this.context;
+    const residents = this.countResidents();
+    for (const city of state.cities) {
+      const count = residents.get(city.id) ?? 0;
+      this.monitor.update(city);
+      growTerritory(city, count);
+      updateCapacity(city);
+      updateCauses(city, count, state.clock.seconds);
+      updateBudget(city, count);
+    }
+    for (const realm of state.realms) updateFigures(state, realm);
+  }
+
+  private countResidents(): Map<number, number> {
+    const count = new Map<number, number>();
+    for (const { cityId } of this.context.state.citizens) count.set(cityId, (count.get(cityId) ?? 0) + 1);
+    return count;
+  }
+
+  private erect(city: SettlementState, building: BuildingState): void {
+    const { map } = this.context.state;
+    city.buildings.push(building);
+    for (const tile of footprintTiles(map, building.x, building.y, building.size, 0)) map.buildingAt[tile] = building.id;
+    this.rules.invalidate();
+    this.refresh();
+  }
+
+  private remove(city: SettlementState, building: BuildingState): void {
+    const { map } = this.context.state;
+    city.buildings.splice(city.buildings.indexOf(building), 1);
+    for (const tile of footprintTiles(map, building.x, building.y, building.size, 0)) {
+      if (map.buildingAt[tile] === building.id) map.buildingAt[tile] = -1;
+    }
+    building.operatorId = null;
+    building.operatorPresent = false;
+    leaveRubble(this.context, building);
+    this.monitor.forget(building.id);
+    this.rules.invalidate();
+    this.refresh();
+  }
+
+  private collapse(city: SettlementState, building: BuildingState): void {
+    this.remove(city, building);
+    announce(this.context, city, { kind: 'buildingCollapsed', building: building.type, at: centerOf(this.context.state.map, building) });
   }
 
   /** Ein Träger kann noch ein Gebäude im Sinn haben, das es nicht mehr gibt. */
-  private stands(building: BuildingState): boolean {
-    return this.context.state.settlement.buildings.includes(building);
+  private homeOf(building: BuildingState): SettlementState | null {
+    return this.context.state.cities.find(({ buildings }) => buildings.includes(building)) ?? null;
   }
 }
 
 export function createCity(context: SimContext): CityService {
-  return new City(context);
+  return new Cities(context);
 }

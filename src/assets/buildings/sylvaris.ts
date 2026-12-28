@@ -5,6 +5,9 @@ import { onSurface, paintSurface, project } from '../kit/iso3d';
 import { box, contactShadow, crate, doorOn, flagPole, hanging, logPile, sack, shrub, torch, windowOn } from '../kit/props';
 import { leftWall, revolve, rightWall, topFace } from '../kit/shapes';
 import { dab, line } from '../kit/surface';
+import { sylvarisCity } from './sylvarisCity';
+import { sylvarisCulture } from './sylvarisCulture';
+import { sylvarisTrade } from './sylvarisTrade';
 import { column, SY, spire, stairs, sylvarisKit as kit, templeRoof, walls } from './sylvarisKit';
 import { plotBrushes } from './plots';
 
@@ -195,5 +198,5 @@ export function leafStatue(b: Brush, x: number, y: number, s: number): void {
 }
 
 export const sylvarisBuildings: Partial<Record<BuildingId, (b: Brush) => void>> = {
-  townHall, smallHouse, school, warehouse, plantation, watchtower,
+  townHall, smallHouse, school, warehouse, plantation, watchtower, ...sylvarisCity, ...sylvarisTrade, ...sylvarisCulture,
 };

@@ -164,3 +164,10 @@ export const sylvarisKit: NationKit = {
   },
   house, tower, pavilion, fence,
 };
+
+/** Balken mit dunkler Kontur und Lichtkante. */
+export function beam(b: Brush, points: readonly Vec3[], width: number, color: string = SY.woodLight): void {
+  const path = points.map(project);
+  line(b.ctx, path, '#4a2d26', width + 1.2);
+  line(b.ctx, path.map(([x, y]) => [x - 0.4, y - 0.4] as const), css(lit(color, 0.72)), width * 0.7);
+}

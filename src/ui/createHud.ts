@@ -1,14 +1,18 @@
 import './hud.css';
 import './hud-panels.css';
 import './hud-economy.css';
+import './hud-city.css';
 import './hud-explain.css';
 import './hud-desktop.css';
 import './hud-compact.css';
-import type { GameController, Hud } from '../core/contracts';
+import type { BuildingId, GameController, Hud } from '../core/contracts';
+import { buildingById, citiesOf } from '../core/realm';
 import { groupSelection } from '../core/selection';
 import { NATIONS } from '../data/nations';
 import { applyNationColors } from './colors';
 import { createBuildMenu } from './BuildMenu';
+import { createCitySwitcher } from './CitySwitcher';
+import { activeView } from './cityView';
 import { createContextMenu } from './ContextMenu';
 import { el } from './dom';
 import { createEventTicker } from './EventTicker';
@@ -16,9 +20,12 @@ import { createFeedback } from './Feedback';
 import { createHelpPanel } from './HelpPanel';
 import { bindInput } from './input';
 import { createInspector } from './Inspector';
+import { buildingForWish, finished, leadToBuilding, type Lead } from './leads';
 import { createMinimap } from './Minimap';
 import { createNationSwitcher } from './NationSwitcher';
+import { createOverviewPanel } from './OverviewPanel';
 import { createPlacementHint } from './PlacementHint';
+import { createResearchPanel } from './ResearchPanel';
 import { createResourceBar } from './ResourceBar';
 import { createResourceCard } from './ResourceCard';
 import { neighbourCitizen, nextNation, selectionPlace } from './selectionTools';
@@ -49,38 +56,78 @@ export function createHud(host: HTMLElement, game: GameController): Hud {
       game.cancelPlacement();
       build.refresh();
     }
+    if (panel === 'research') research.refresh();
+    if (panel === 'overview') overview.refresh();
     showPanels();
   };
+  const openBuildMenu = (type?: BuildingId): void => {
+    setPanel('build');
+    build.focus(type);
+  };
+  const openBuilding = (id: number): void => {
+    const building = buildingById(game.state, id);
+    if (!building) return;
+    // Ist das Gebäude schon gewählt, meldet das Spiel keine neue Auswahl.
+    closePanel();
+    game.select({ kind: 'building', id });
+    game.camera.focus({ x: building.x + building.size / 2, y: building.y + building.size / 2 });
+  };
+  const openCitizen = (id: number): void => {
+    const citizen = game.state.citizens.find((entry) => entry.id === id);
+    if (!citizen) return;
+    setPanel(null);
+    game.select({ kind: 'citizen', id });
+    game.camera.focus({ x: citizen.x, y: citizen.y });
+  };
+  /** Führt von einem Hinweis zu dem, was hilft. */
+  function navigate(lead: Lead): void {
+    switch (lead.to) {
+      case 'research':
+        setPanel('research');
+        research.focus(lead.tech);
+        break;
+      case 'build': openBuildMenu(lead.type); break;
+      case 'building': openBuilding(lead.id); break;
+      case 'citizen': openCitizen(lead.id); break;
+      case 'overview': setPanel('overview'); break;
+      case 'wish': navigate(leadToBuilding(activeView(game), buildingForWish(lead.wish))); break;
+      case 'school': case 'hall': {
+        const type = lead.to === 'hall' ? 'townHall' : 'school';
+        const id = finished(game.city, type);
+        if (id === null) navigate(leadToBuilding(activeView(game), type));
+        else openBuilding(id);
+      }
+    }
+  }
   const togglePanel = (panel: PanelId): void => setPanel(open === panel ? null : panel);
   const closePanel = (): void => setPanel(null);
 
   // Zuerst, damit eine Antwort dem Tooltip des nächsten Bedienelements Platz macht.
   const feedback = createFeedback(root);
-  const village = createVillageCard(game);
+  const village = createVillageCard(game, () => togglePanel('overview'));
+  const cities = createCitySwitcher(game);
   const resources = createResourceBar(game, (id, entry) => {
     const isOpen = open === 'resource' && card.current === id;
     card.show(id, entry);
     setPanel(isOpen ? null : 'resource');
   });
-  const card = createResourceCard(game, { close: closePanel, openBuildMenu: () => openBuildMenu() });
+  const card = createResourceCard(game, { close: closePanel, navigate });
   const speed = createSpeedControl(game);
-  const ticker = createEventTicker(root, game, closePanel);
+  const ticker = createEventTicker(root, game, navigate, closePanel);
   const help = createHelpPanel(closePanel);
   const minimap = createMinimap(game);
-  const inspector = createInspector(game, feedback);
-  const build = createBuildMenu(game, feedback, closePanel);
+  const inspector = createInspector(game, feedback, navigate);
+  const build = createBuildMenu(game, feedback, navigate, closePanel);
+  const research = createResearchPanel(game, feedback, navigate, closePanel);
+  const overview = createOverviewPanel(game, feedback, navigate, closePanel);
   const placing = createPlacementHint(root, game, feedback);
   const nations = createNationSwitcher(game);
   const settings = createSettingsPanel(game, closePanel);
   const toolbar = createToolbar(game, feedback, togglePanel);
-  const openBuildMenu = (): void => {
-    setPanel('build');
-    build.focus();
-  };
   const menu = createContextMenu(game, feedback, { onOpen: () => tooltips.hide(), openBuildMenu });
   const tooltips = createTooltips(root, game, () => menu.isOpen || feedback.isOpen);
   const parts = [
-    feedback, village, resources, card, speed, ticker, help, minimap, inspector, build, placing, nations, settings, toolbar,
+    feedback, village, cities, resources, card, speed, ticker, help, minimap, inspector, build, research, overview, placing, nations, settings, toolbar,
     menu, tooltips,
   ];
 
@@ -91,11 +138,11 @@ export function createHud(host: HTMLElement, game: GameController): Hud {
   };
   root.append(
     section('top', village.element, resources.element, speed.element),
-    section('middle', ticker.element, card.element, help.element),
+    section('middle', section('news', cities.element, ticker.element), card.element, help.element),
     section(
       'bottom',
       minimap.element,
-      section('deck', inspector.element, build.element, placing.element),
+      section('deck', inspector.element, build.element, research.element, overview.element, placing.element),
       section('tools', nations.element, settings.element, ticker.history, toolbar.dock, toolbar.zoom),
     ),
     menu.element,
@@ -103,14 +150,19 @@ export function createHud(host: HTMLElement, game: GameController): Hud {
     feedback.element,
   );
 
-  const applyColors = (): void => applyNationColors(root, NATIONS[game.state.settlement.nation]);
-  const focusVillage = (): void => game.camera.focus(game.state.settlement.center);
+  const applyColors = (): void => applyNationColors(root, NATIONS[game.realm.nation]);
+  const focusVillage = (): void => game.camera.focus(game.city.center);
   const focusSelection = (): void => {
     const place = selectionPlace(game.state, game.selection);
     if (place) game.camera.focus({ x: place.x, y: place.y });
   };
+  const nextCity = (): void => {
+    const own = citiesOf(game.state, game.realm.id);
+    const next = own[(own.findIndex(({ id }) => id === game.city.id) + 1) % own.length];
+    if (next && next.id !== game.city.id) game.setCity(next.id);
+  };
   const stepCitizen = (step: 1 | -1): void => {
-    const id = neighbourCitizen(game.state, game.selection, step);
+    const id = neighbourCitizen(activeView(game), game.selection, step);
     if (id === null) return;
     game.select({ kind: 'citizen', id });
     focusSelection();
@@ -151,13 +203,16 @@ export function createHud(host: HTMLElement, game: GameController): Hud {
       centre: focusSelection,
       nextCitizen: () => stepCitizen(1),
       previousCitizen: () => stepCitizen(-1),
-      allCitizens: () => game.select(groupSelection(game.state.citizens.map(({ id }) => id))),
+      allCitizens: () => game.select(groupSelection(activeView(game).citizens.map(({ id }) => id))),
       build: () => {
         if (open === 'build') closePanel();
         else openBuildMenu();
       },
+      nextCity,
+      research: () => togglePanel('research'),
+      overview: () => togglePanel('overview'),
       fog: () => game.setFogEnabled(!game.state.fog.enabled),
-      nation: () => game.setNation(nextNation(game.state.settlement.nation)),
+      nation: () => game.setNation(nextNation(game.realm.nation)),
       settings: () => {
         togglePanel('settings');
         if (open === 'settings') settings.focus();

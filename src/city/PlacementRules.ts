@@ -1,43 +1,84 @@
 import { Fog, Terrain } from '../core/contracts';
 import type {
-  BuildingId, PlacementCheck, PlacementProblem, SimState, TilePos,
+  BuildingId, PlacementCheck, PlacementProblem, SettlementState, SimState, TilePos,
 } from '../core/contracts';
-import { tileIndex, torusDistance, wrap } from '../core/torus';
+import { cityById, playerRealm, realmOf } from '../core/realm';
+import { tileIndex, wrap } from '../core/torus';
 import { BUILDINGS } from '../data/buildings';
-import { doorOptions, floodFrom, footprintTiles, isUnbrokenRing, isWalkable, ringTiles, tilePos } from './ground';
+import { FOUNDING_SUPPLIES } from '../data/rules';
+import { centerOf, doorOptions, floodFrom, footprintTiles, isUnbrokenRing, isWalkable, ringTiles, tilePos } from './ground';
 import type { Footprint, Region } from './ground';
+import { isNearCity, ownerOf } from './territory';
 
 /** Reihenfolge der Meldungen: Was am Platz selbst liegt, steht vor Stadtlimit und Gold. */
 const PROBLEM_ORDER: readonly PlacementProblem[] = [
-  'outsideTerritory', 'unexplored', 'water', 'building', 'tooClose', 'nodes', 'rubble', 'unreachable', 'cityLimit', 'gold',
+  'outsideTerritory', 'nearCity', 'unexplored', 'water', 'building', 'tooClose', 'nodes', 'rubble',
+  'unreachable', 'cityLimit', 'supplies', 'gold',
 ];
+
+/** Daran scheitert ein Platz nicht, sondern nur dieser Augenblick. */
+const PASSING: ReadonlySet<PlacementProblem> = new Set(['cityLimit', 'gold']);
+/** So lange gilt eine Suche nach freien Plätzen. Bäume und Nebel ändern sich langsam. */
+const ROOM_SECONDS = 10;
+
+/** Gründung: `home` ist die Heimat des Gründers. Mit `prepaid` sind Vorräte und Gold schon abgezogen. */
+export interface FoundingPlan { founderId: number; home: SettlementState; prepaid: boolean }
 
 /**
  * Bauplatzregeln. Die Prüfung läuft bei jeder Zeigerbewegung, deshalb kommt die Wegsuche zuletzt und
  * das vom Rathaus aus erreichbare Gebiet bleibt gespeichert, bis sich Gebäude oder Wasser ändern.
  */
 export class PlacementRules {
-  private region: Region | null = null;
+  /** Je Rathaustür. */
+  private readonly regions = new Map<number, Region>();
+
+  /** Je Stadt und Grundfläche. */
+  private readonly room = new Map<string, { free: boolean; until: number }>();
 
   constructor(private readonly state: SimState) {}
 
   /** Nach jeder Änderung an Gebäuden oder Wasser aufrufen. */
   invalidate(): void {
-    this.region = null;
+    this.regions.clear();
+    this.room.clear();
   }
 
-  /** Vom Rathaus aus zu Fuß erreichbares Gebiet, ohne Rathaus null. */
-  private reachable(): Region | null {
-    const start = this.hallDoor();
-    if (start === null) return null;
-    this.region ??= floodFrom(this.state.map, start);
-    return this.region;
+  hasRoom({ id, center, territory }: SettlementState, type: BuildingId): boolean {
+    const { size } = BUILDINGS[type];
+    const { seconds } = this.state.clock;
+    const key = `${id}:${size}`;
+    const known = this.room.get(key);
+    if (known && seconds < known.until) return known.free;
+    const free = this.search(type, id, center, Math.ceil(territory));
+    this.room.set(key, { free, until: seconds + ROOM_SECONDS });
+    return free;
   }
 
-  check(type: BuildingId, rawX: number, rawY: number): PlacementCheck {
-    const { map, settlement, finance, rubble } = this.state;
+  private search(type: BuildingId, cityId: number, center: TilePos, reach: number): boolean {
+    for (let dy = -reach; dy <= reach; dy += 1) {
+      for (let dx = -reach; dx <= reach; dx += 1) {
+        const { cityId: owner, problems } = this.check(type, center.x + dx, center.y + dy);
+        if (owner === cityId && problems.every((problem) => PASSING.has(problem))) return true;
+      }
+    }
+    return false;
+  }
+
+  private regionFrom(start: number): Region {
+    const known = this.regions.get(start);
+    if (known) return known;
+    const region = floodFrom(this.state.map, start);
+    this.regions.set(start, region);
+    return region;
+  }
+
+  check(type: BuildingId, rawX: number, rawY: number, founding: FoundingPlan | null = null): PlacementCheck {
+    const { map, cities, rubble } = this.state;
     const { size, cost, maxPerCity } = BUILDINGS[type];
     const place = { x: wrap(Math.floor(rawX), map.width), y: wrap(Math.floor(rawY), map.height), size };
+    const middle = centerOf(map, place);
+    const city = founding ? founding.home : ownerOf(map, cities, middle);
+    const realm = city ? realmOf(this.state, city) : playerRealm(this.state);
     const footprint = footprintTiles(map, place.x, place.y, size, 0);
     const rubbleTiles = new Set(rubble.map((entry) => tileIndex(map, entry.x, entry.y)));
     const found = new Set<PlacementProblem>();
@@ -45,19 +86,30 @@ export class PlacementRules {
     const tiles = footprint.map((tile) => {
       const pos = tilePos(map, tile);
       const problems = this.tileProblems(tile, pos, rubbleTiles);
+      if (!founding && (!city || ownerOf(map, cities, { x: pos.x + 0.5, y: pos.y + 0.5 }) !== city)) problems.unshift('outsideTerritory');
       for (const problem of problems) found.add(problem);
       return { ...pos, ok: problems.length === 0 };
     });
     // Wer auf einem Gebäude steht, ist ihm auch zu nah. Eine Meldung genügt.
     if (found.has('building')) found.delete('tooClose');
-    if (maxPerCity !== null && settlement.buildings.filter((b) => b.type === type).length >= maxPerCity) found.add('cityLimit');
-    if (finance.gold < cost.gold) found.add('gold');
+    if (founding) {
+      if (isNearCity(map, cities, middle)) found.add('nearCity');
+      if (!founding.prepaid) {
+        const { wood, stone, food, gold } = FOUNDING_SUPPLIES;
+        const { stock } = founding.home.storage;
+        if (stock.wood < wood || stock.stone < stone || stock.food < food) found.add('supplies');
+        if (realm.finance.gold < gold) found.add('gold');
+      }
+    } else {
+      if (city && maxPerCity !== null && city.buildings.filter((b) => b.type === type).length >= maxPerCity) found.add('cityLimit');
+      if (realm.finance.gold < cost.gold) found.add('gold');
+    }
 
-    const options = doorOptions(map, place, settlement.center);
+    const options = doorOptions(map, place, city?.center ?? middle);
     const open = options.filter((door) => isWalkable(map, tileIndex(map, door.x, door.y)));
     let door = open.find((option) => this.isClear(option)) ?? open[0] ?? options[0];
-    if (found.size === 0) {
-      const reachableDoor = this.findDoor(place, footprint, open);
+    if ([...found].every((problem) => PASSING.has(problem)) && city) {
+      const reachableDoor = this.findDoor(city, place, footprint, open);
       if (reachableDoor) door = reachableDoor;
       else found.add('unreachable');
     }
@@ -65,8 +117,10 @@ export class PlacementRules {
     // Ohne einzelne schuldige Kachel ist die ganze Fläche rot.
     const wholeAreaBad = found.size > 0 && tiles.every((tile) => tile.ok);
     return {
+      cityId: city?.id ?? null,
+      founderId: founding?.founderId ?? null,
       type,
-      nation: settlement.nation,
+      nation: realm.nation,
       ...place,
       door,
       problems: PROBLEM_ORDER.filter((problem) => found.has(problem)),
@@ -75,12 +129,10 @@ export class PlacementRules {
   }
 
   private tileProblems(tile: number, pos: TilePos, rubbleTiles: ReadonlySet<number>): PlacementProblem[] {
-    const { map, settlement, fog } = this.state;
-    const problems: PlacementProblem[] = [];
-    const middle = { x: pos.x + 0.5, y: pos.y + 0.5 };
-    if (torusDistance(map, middle, settlement.center) > settlement.territory) problems.push('outsideTerritory');
+    const { map, fog } = this.state;
     // Was der Nebel verdeckt, darf die Vorschau nicht verraten.
-    if (fog.enabled && fog.values[tile] === Fog.Hidden) return [...problems, 'unexplored'];
+    if (fog.enabled && fog.values[tile] === Fog.Hidden) return ['unexplored'];
+    const problems: PlacementProblem[] = [];
     if (map.terrain[tile] === Terrain.Water) problems.push('water');
     if (map.buildingAt[tile] !== -1) problems.push('building');
     else if (footprintTiles(map, pos.x, pos.y, 1, 1).some((near) => map.buildingAt[near] !== -1)) problems.push('tooClose');
@@ -93,11 +145,14 @@ export class PlacementRules {
    * Eine Tür, die vom Rathaus aus erreichbar bleibt, oder null. Auch null, wenn der Bau eine vorhandene Tür
    * oder einen Bürger abschneiden würde.
    */
-  private findDoor(place: Footprint, footprint: readonly number[], open: readonly TilePos[]): TilePos | null {
-    const { map, settlement, citizens } = this.state;
-    const start = this.hallDoor();
-    const before = this.reachable();
-    if (start === null || !before) return null;
+  private findDoor(
+    city: SettlementState, place: Footprint, footprint: readonly number[], open: readonly TilePos[],
+  ): TilePos | null {
+    const { map, cities, citizens } = this.state;
+    const hall = city.buildings.find((b) => b.type === 'townHall');
+    if (!hall) return null;
+    const start = tileIndex(map, hall.door.x, hall.door.y);
+    const before = this.regionFrom(start);
     const tileOf = (pos: TilePos): number => tileIndex(map, pos.x, pos.y);
     const inReach = open.filter((door) => before.tiles[tileOf(door)] === 1);
     if (inReach.length === 0) return null;
@@ -112,7 +167,7 @@ export class PlacementRules {
       return before.tiles[tile] !== 1 || after.tiles[tile] === 1;
     };
     const covered = new Set(footprint);
-    if (!settlement.buildings.every((b) => staysConnected(b.door))) return null;
+    if (!cities.every(({ buildings }) => buildings.every((b) => staysConnected(b.door)))) return null;
     if (!citizens.every((c) => c.inside !== null || covered.has(tileOf(c)) || staysConnected(c))) return null;
     return best(inReach.filter((door) => after.tiles[tileOf(door)] === 1));
   }
@@ -122,9 +177,10 @@ export class PlacementRules {
     return this.state.map.nodeAt[tileIndex(this.state.map, door.x, door.y)] === -1;
   }
 
-  private hallDoor(): number | null {
-    const { map, settlement } = this.state;
-    const hall = settlement.buildings.find((b) => b.type === 'townHall');
-    return hall ? tileIndex(map, hall.door.x, hall.door.y) : null;
+  /** Der Gründer samt Heimatstadt, oder null, wenn es ihn nicht gibt. */
+  founding(founderId: number, prepaid: boolean): FoundingPlan | null {
+    const founder = this.state.citizens.find(({ id }) => id === founderId);
+    const home = cityById(this.state, founder?.cityId ?? null);
+    return home ? { founderId, home, prepaid } : null;
   }
 }

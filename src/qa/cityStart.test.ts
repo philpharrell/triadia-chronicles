@@ -13,7 +13,7 @@ const SEEDS = [...Array.from({ length: 80 }, (_, i) => i + 1), 20261225, 0xfffff
 
 function start(map: MapData, seed: number): SettlementState {
   let id = 1;
-  return createStartSettlement(map, 'azurier', createRng(seed), () => id++);
+  return createStartSettlement(map, 'azurier', 99, createRng(seed), () => id++);
 }
 
 function expectSound(map: MapData, settlement: SettlementState): void {
@@ -67,7 +67,7 @@ describe('Startsiedlung', () => {
     for (const nation of NATION_IDS) {
       let id = 1;
       const map = generateMap({ ...CONFIG.map, seed: 7 });
-      const settlement = createStartSettlement(map, nation, createRng(7), () => id++);
+      const settlement = createStartSettlement(map, nation, 99, createRng(7), () => id++);
       expect(settlement.buildings.every((b) => b.nation === nation)).toBe(true);
       expect(new Set([settlement.id, ...settlement.buildings.map((b) => b.id)]).size).toBe(4);
     }

@@ -1,9 +1,11 @@
 /** Betreiber zuweisen, Einstellungen und Vorratskarten: Das HUD sagt, was die Simulation wirklich tut. */
 import { beforeEach, describe, expect, it } from 'vitest';
-import { NATION_IDS, type BuildingState, type CitizenState, type GameController, type SimState } from '../core/contracts';
+import { NATION_IDS, type BuildingState, type CitizenState, type GameController, type RealmState, type SettlementState, type SimState } from '../core/contracts';
 import { BUILDINGS } from '../data/buildings';
 import { PROFESSIONS } from '../data/professions';
+import { playerRealm } from '../core/realm';
 import { Simulation } from '../sim/Simulation';
+import { viewOfCity, type CityView } from '../ui/cityView';
 import { describeCommand } from '../ui/hoverContent';
 import { actionFor } from '../ui/hotkeys';
 import { describeSelection } from '../ui/inspectorContent';
@@ -14,16 +16,22 @@ import { restoreSettings } from '../ui/SettingsPanel';
 import { createSettingsStore } from '../ui/settingsStore';
 import { StockTrend, TREND_MINIMUM } from '../ui/stockTrend';
 import { describeQueue } from '../ui/trainingContent';
-import { appoint, buildingOf, byProfession, must, placeFinished, run, runUntil } from './economyHelpers';
+import { appoint, buildingOf, byProfession, must, placeFinished, run, runUntil, unlockProfessions } from './economyHelpers';
 
 let sim: Simulation;
 let state: SimState;
+let city: SettlementState;
+let realm: RealmState;
+const view = (): CityView => viewOfCity(state, city);
 const carrier = (index = 0): CitizenState => must(byProfession(sim, 'carrier')[index], 'Träger');
 const post = (building: BuildingState) => must(describePost(state, building), 'Posten');
 
 beforeEach(() => {
   sim = new Simulation(12, 'azurier');
   ({ state } = sim);
+  city = must(state.cities[0], 'Stadt');
+  realm = playerRealm(state);
+  unlockProfessions(sim, 'hunter', 'planter', 'scout');
   run(sim, 1);
   sim.economy.setAutoOperators(false);
 });
@@ -57,7 +65,7 @@ describe('Betreiber im Gebäudemenü', () => {
 
     const other = placeFinished(sim, 'watchtower');
     expect(describeCandidates(state, other)).toMatchObject([
-      { id: second.id }, { id: first.id, doing: 'arbeitet für den Spähturm' },
+      { id: second.id }, { id: first.id, doing: 'arbeitet für den Spähturm und fehlt dann dort', isPosted: true },
     ]);
     expect(describeCommand(state, { kind: 'building', id: tower.id }, [second])).toBe(`Betrieb übernehmen und ${first.name} ablösen`);
     expect(sim.economy.command([second.id], { kind: 'building', id: tower.id })).toBe(1);
@@ -90,14 +98,14 @@ describe('Betreiber im Gebäudemenü', () => {
 
   it('sagt vorher, wenn das Gold nicht reicht', () => {
     const farm = placeFinished(sim, 'plantation');
-    state.finance.gold = 5;
+    realm.finance.gold = 5;
     expect(describeTrainingOffer(state, farm)).toMatchObject({ short: true });
     expect(sim.economy.assignOperator(farm.id, { from: 'carrier' })).toEqual({ ok: false, reason: 'gold' });
   });
 
   it('führt die Meldung über den fehlenden Betreiber zum Menü', () => {
     const event = { kind: 'operatorMissing', building: 'watchtower', at: { x: 1, y: 1 } } as const;
-    expect(describeEvent(event, 'sylvaris')).toMatchObject({
+    expect(describeEvent(event, { ...realm, nation: 'sylvaris' })).toMatchObject({
       opens: 'watchtower', detail: 'Ausguck: Hier klicken und einen Späher zuweisen.',
     });
   });
@@ -139,11 +147,11 @@ describe('Einstellungen', () => {
 
 describe('Vorratskarten', () => {
   const unknown = (): null => null;
-  const steps = (id: 'food' | 'special' | 'wood'): string => describeResourceCard(state, id, unknown).advice.steps.join(' ');
+  const steps = (id: 'food' | 'special' | 'wood'): string => describeResourceCard(view(), id, unknown).advice.steps.join(' ');
 
   it('beantwortet für jeden Vorrat woher, wofür und was hilft', () => {
     for (const id of ['wood', 'stone', 'food', 'special', 'carriers', 'gold'] as const) {
-      const card = describeResourceCard(state, id, unknown);
+      const card = describeResourceCard(view(), id, unknown);
       expect(card.sources.length, id).toBeGreaterThan(0);
       for (const text of [card.title, card.amount, card.verdict, card.uses, ...card.advice.steps]) expect(text, id).not.toBe('');
       expect(card.advice.steps.length, id).toBeGreaterThan(0);
@@ -152,29 +160,32 @@ describe('Vorratskarten', () => {
   });
 
   it('ordnet die Nahrung ein und nennt Quellen und Lager', () => {
-    state.storage.stock.food = state.storage.capacityPerGood;
-    const card = describeResourceCard(state, 'food', unknown);
+    city.storage.stock.food = city.storage.capacityPerGood;
+    const card = describeResourceCard(view(), 'food', unknown);
     expect(card.verdict).toBe('Das ist viel: Mehr passt nicht hinein.');
     expect(card.sources.map(({ name }) => name)).toEqual(['Beeren', 'Fleisch', 'Pilze']);
     expect(card.sources[1]?.now).toBe('kein Jäger');
     expect(card.jumps).toContain('storage');
-    state.storage.stock.food = 3;
-    state.population.hunger = 'scarce';
-    expect(describeResourceCard(state, 'food', unknown)).toMatchObject({ verdict: 'Das ist wenig.', advice: { urgent: true } });
+    city.storage.stock.food = 3;
+    city.population.hunger = 'scarce';
+    expect(describeResourceCard(view(), 'food', unknown)).toMatchObject({ verdict: 'Das ist wenig.', advice: { urgent: true } });
   });
 
   it('rät bei Hunger zu dem, was gerade hilft', () => {
-    expect(steps('food')).toBe('Bilde in der Schule einen Jäger aus oder baue eine Pilzfarm.');
+    expect(steps('food')).toBe('Bilde in der Schule einen Jäger aus.');
+    appoint(sim, carrier(), 'hunter');
+    // Mit dem ersten Jäger zählt die Plantage mehr als ein zweiter.
+    expect(steps('food')).toBe('Baue eine Pilzfarm.');
     placeFinished(sim, 'plantation');
-    state.storage.stock.special = 4;
-    state.storage.stock.food = 1;
+    city.storage.stock.special = 4;
+    city.storage.stock.food = 1;
     expect(steps('food')).toContain('fehlt ein Betreiber');
     expect(steps('food')).toContain('4 Pilze');
   });
 
   it('nennt in Meldungen die Plantage des Volkes', () => {
     for (const nation of NATION_IDS) for (const kind of ['foodScarce', 'foodGone'] as const) {
-      expect(describeEvent({ kind, at: null }, nation).detail)
+      expect(describeEvent({ kind, at: null }, { ...realm, nation }).detail)
         .toContain(`Bilde in der Schule einen Jäger aus oder baue eine ${BUILDINGS.plantation.names[nation]}.`);
     }
   });
@@ -183,8 +194,8 @@ describe('Vorratskarten', () => {
     const trend = new StockTrend();
     const at = (seconds: number, food: number): void => {
       state.clock.seconds = seconds;
-      state.storage.stock.food = food;
-      trend.sample(state);
+      city.storage.stock.food = food;
+      trend.sample(state.clock, city.storage);
     };
     at(0, 20);
     expect(trend.perMinute('food')).toBeNull();

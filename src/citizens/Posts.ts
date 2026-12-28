@@ -1,5 +1,5 @@
 /** Betreiberposten: Wer eingeteilt ist, behält seinen Posten, bis er abgelöst, abgezogen oder umgeschult wird. */
-import type { BuildingState, SimOptions } from '../core/contracts';
+import type { BuildingState } from '../core/contracts';
 import { torusDistance } from '../core/torus';
 import { operatorOf } from './jobs/board';
 import { PostJob } from './jobs/operate';
@@ -53,7 +53,7 @@ export class Posts {
     for (const building of this.services.town.buildings) {
       if (operatorOf(building) === null) continue;
       this.checkHolder(building);
-      if (building.operatorId === null && this.options.autoOperators && isOpen(building)) this.fill(building);
+      if (building.operatorId === null && this.services.state.options.autoOperators && isOpen(building)) this.fill(building);
     }
     for (const id of this.dismissed.keys()) if (!this.services.town.find(id)) this.dismissed.delete(id);
   }
@@ -109,12 +109,8 @@ export class Posts {
     }
   }
 
-  setAuto(enabled: boolean): void {
-    if (enabled && !this.options.autoOperators) this.dismissed.clear();
-    this.options.autoOperators = enabled;
-  }
-
-  private get options(): SimOptions { return this.services.state.options; }
+  /** Beim Einschalten darf die Automatik wieder jeden einsetzen. */
+  forgetDismissals(): void { this.dismissed.clear(); }
 
   private handOver(worker: Worker, building: BuildingState): void {
     const previous = this.holderOf(building);

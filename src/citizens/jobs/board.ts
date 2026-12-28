@@ -17,7 +17,8 @@ import { findHarvest } from './harvest';
 import { Haul, UnloadFirst } from './haul';
 import { findPrey, huntAnimal } from './hunt';
 import { MoveOrder, Wait } from './idle';
-import { findDuty } from './operate';
+import { findDuty } from './duty';
+import { ChaseJob, patrol } from './police';
 import { findUnknown } from './scout';
 
 type Finder = (services: Services, worker: Worker) => Job | null;
@@ -32,6 +33,7 @@ const DUTIES: Partial<Record<ProfessionId, readonly Finder[]>> = {
   stonemason: [findRubble, findGood('stone')],
   hunter: [findPrey],
   scout: [findUnknown],
+  policeman: [patrol],
 };
 
 const GATHERED_BY: Partial<Record<ProfessionId, GoodId>> = { woodcutter: 'wood', stonemason: 'stone' };
@@ -83,6 +85,10 @@ export class JobBoard {
       case 'animal': {
         const animal = state.animals.find((entry) => entry.id === target.id);
         return animal && profession === 'hunter' ? huntAnimal(services, worker, animal) : null;
+      }
+      case 'criminal': {
+        const criminal = state.criminals.find((entry) => entry.id === target.id);
+        return criminal && profession === 'policeman' ? new ChaseJob(services, worker, criminal) : null;
       }
       case 'building': {
         const building = town.find(target.id);

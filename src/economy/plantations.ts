@@ -1,5 +1,5 @@
 /** Wachstum der Beete und Überfälle durch Wildtiere. */
-import type { BuildingState, SimContext, SimSystem } from '../core/contracts';
+import type { BuildingState, SettlementState, SimContext, SimSystem } from '../core/contracts';
 import type { Announcer } from './Announcer';
 import { isProtected } from './protection';
 import { RAID_AFTERMATH_SECONDS } from './wildlife/WildlifeSystem';
@@ -36,12 +36,13 @@ export class PlantationSystem implements SimSystem {
 
   constructor(
     private readonly context: SimContext,
+    private readonly settlement: SettlementState,
     private readonly announcer: Announcer,
     private readonly sendRaid: (plantation: BuildingState, count: number) => number,
   ) {}
 
   tick(dt: number): void {
-    const { buildings } = this.context.state.settlement;
+    const { buildings } = this.settlement;
     for (const building of buildings) {
       if (building.beds.length === 0) continue;
       if (isGrowing(building)) this.grow(building, dt);

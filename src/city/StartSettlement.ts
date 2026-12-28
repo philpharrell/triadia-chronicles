@@ -1,19 +1,15 @@
 import { Terrain } from '../core/contracts';
 import type { BuildingState, MapData, NationId, SettlementState, TilePos } from '../core/contracts';
-import { BUILDINGS } from '../data/buildings';
 import { createBuilding } from './buildingState';
+import { createSettlement, pickCityName } from './createSettlement';
 import { centerOf, footprintTiles } from './ground';
 import { rankSites } from './siteSearch';
 import { surveyQuality, surveySite } from './siteSurvey';
 import { COMPACT_RADIUS, planCompactVillage, planVillage } from './villageLayout';
 import type { PlannedBuilding } from './villageLayout';
 
-const CITY_NAMES: Record<NationId, readonly string[]> = {
-  azurier: ['Blaubrunn', 'Schnurrhafen', 'Pilzingen', 'Kesselbach'],
-  sylvaris: ['Goldlaub', 'Silberhain', 'Eschenwacht', 'Morgenlichtung'],
-  khitari: ['Bernsteinbau', 'Wabenfels', 'Sirrgrund', 'Chitinheim'],
-};
-
+/** Knapp unter der Kapazität des Rathauses, damit die ersten Lieferungen noch hineinpassen. */
+const START_STOCK = { wood: 18, stone: 18, food: 15 } as const;
 /** So viele mögliche Dörfer werden höchstens verglichen, falls keines alle Wünsche erfüllt. */
 const MAX_SURVEYS = 150;
 /** Weniger Bauplätze wären ein Start ohne Zukunft. */
@@ -71,6 +67,7 @@ function erect(map: MapData, nation: NationId, plan: PlannedBuilding, id: number
 export function createStartSettlement(
   map: MapData,
   nation: NationId,
+  realmId: number,
   rng: () => number,
   nextId: () => number,
 ): SettlementState {
@@ -79,13 +76,13 @@ export function createStartSettlement(
   const plans = findVillage(map, sites, rng) ?? reclaimVillage(map, sites[0] ?? middle);
   const id = nextId();
   const buildings = plans.map((plan) => erect(map, nation, plan, nextId()));
-  const names = CITY_NAMES[nation];
-  return {
+  return createSettlement({
     id,
-    name: names[Math.floor(rng() * names.length)] ?? 'Neustadt',
+    realmId,
     nation,
+    name: pickCityName(nation, [], rng),
     center: centerOf(map, plans[0] ?? { ...middle, size: 1 }),
-    territory: BUILDINGS.townHall.territory,
     buildings,
-  };
+    stock: START_STOCK,
+  });
 }

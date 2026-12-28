@@ -8,8 +8,9 @@
   background: linear-gradient(var(--nation) 60%, var(--nation-accent) 60%);
 }
 .hud-facts { display: flex; }
-.hud-facts dt { font-size: 12px; color: var(--ink-soft); }
-.hud-facts dd { font-weight: 700; font-variant-numeric: tabular-nums; }
+.hud-facts > span { display: grid; }
+.hud-facts small { font-size: 12px; color: var(--ink-soft); }
+.hud-facts b { font-weight: 700; font-variant-numeric: tabular-nums; }
 
 /* Baustil */
 .hud-nation {

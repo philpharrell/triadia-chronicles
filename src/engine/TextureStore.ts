@@ -2,6 +2,7 @@ import { CanvasSource, ImageSource, Rectangle, Texture } from 'pixi.js';
 import type { EffectKey } from '../assets/effects';
 import { paintEffect } from '../assets/effects';
 import { blurAlpha, createCanvas } from '../assets/kit/surface';
+import type { Steps } from '../assets/figures/citizens';
 import type { SpriteArt, SpriteKey } from '../assets/spriteRegistry';
 import { resolve } from '../assets/spriteRegistry';
 
@@ -9,6 +10,12 @@ const PAGE_SIZE = 2048;
 const PADDING = 8;
 /** Kleinere Einzelbilder teilen sich einen Atlas, größere bekommen eine eigene Textur. */
 const ATLAS_LIMIT = 520;
+/** Große Einzeltexturen dürfen zusammen so viel Speicher belegen, danach gehen die am längsten ungenutzten. */
+const SINGLE_BUDGET = 420 * 1024 * 1024;
+/** Jünger Benutztes bleibt in jedem Fall, gezählt in Bildern. */
+const KEEP_FRAMES = 900;
+/** Vorsorglich gemalt wird nur alle paar Bilder und nur, wenn nichts Sichtbares wartet. */
+const WISH_PAUSE = 12;
 /** Grafiken mit geworfenem Schatten. Ruhende Gebäude benutzen den ihres normalen Bilds. */
 const SHADOWED = new Set(['building', 'site', 'node', 'rubble', 'pile']);
 const MIP = { scaleMode: 'linear', mipmapFilter: 'linear', autoGenerateMipmaps: true } as const;
@@ -45,23 +52,43 @@ const sizeOf = (image: Picture): [number, number] =>
 /** Besitzt alle Sprite-Texturen, malt Fehlendes nach und nach und packt Kleines in Atlanten. */
 export class TextureStore {
   private readonly pages: Page[] = [];
-  private readonly singles: (CanvasSource | ImageSource)[] = [];
+  private readonly singles = new Map<SpriteKey, { source: CanvasSource | ImageSource; bytes: number; used: number }>();
+  private readonly wishes: SpriteKey[] = [];
+  private singleBytes = 0;
+  private frameCount = 0;
   private readonly sprites = new Map<SpriteKey, Sprite2D>();
   private readonly effects = new Map<EffectKey, EffectSprite>();
   private readonly shadows = new Map<SpriteKey, EffectSprite>();
   private readonly waiting = new Set<SpriteKey>();
   private busy = false;
+  /** Setzt eine unterbrochene Malarbeit im nächsten Bild fort. */
+  private resume: (() => void) | null = null;
   private closed = false;
 
   /** Fertige Grafik oder null. Fehlende werden vorgemerkt und in den nächsten Bildern gemalt. */
   get(key: SpriteKey): Sprite2D | null {
     const known = this.sprites.get(key);
     if (!known) this.waiting.add(key);
+    this.touch(key);
     return known ?? null;
   }
 
   /** Wie get(), aber ohne die Grafik anzufordern. */
-  peek(key: SpriteKey): Sprite2D | null { return this.sprites.get(key) ?? null; }
+  peek(key: SpriteKey): Sprite2D | null {
+    this.touch(key);
+    return this.sprites.get(key) ?? null;
+  }
+
+  /** Grafiken, die bald gebraucht werden könnten. Sie entstehen in ruhigen Momenten. */
+  wish(keys: Iterable<SpriteKey>): void {
+    this.wishes.length = 0;
+    for (const key of keys) if (!this.sprites.has(key)) this.wishes.push(key);
+  }
+
+  private touch(key: SpriteKey): void {
+    const single = this.singles.get(key);
+    if (single) single.used = this.frameCount;
+  }
 
   shadow(key: SpriteKey): EffectSprite | null { return this.shadows.get(key) ?? null; }
 
@@ -81,13 +108,23 @@ export class TextureStore {
     for (const key of keys) await this.load(key);
   }
 
-  /** Höchstens eine Grafik je Bild, damit nichts ruckelt. Danach geänderte Atlanten hochladen. */
+  /** Höchstens ein Arbeitsschritt je Bild, damit nichts ruckelt. Danach geänderte Atlanten hochladen. */
   pump(): void {
+    this.frameCount += 1;
+    // Auf Vorrat nur, solange dafür nichts Benutztes weichen müsste.
+    if (!this.busy && this.waiting.size === 0 && this.frameCount % WISH_PAUSE === 0 && this.singleBytes < SINGLE_BUDGET * 0.8) {
+      const wish = this.wishes.shift();
+      if (wish !== undefined && !this.sprites.has(wish)) this.waiting.add(wish);
+    }
+    if (this.singleBytes > SINGLE_BUDGET) this.evict();
+    const { resume } = this;
+    this.resume = null;
+    resume?.();
     if (!this.busy) {
       const [next] = this.waiting;
       if (next !== undefined) {
         this.busy = true;
-        this.load(next).catch((error: unknown) => console.warn(`Grafik ${next} fehlt`, error)).finally(() => {
+        this.load(next, true).catch((error: unknown) => console.warn(`Grafik ${next} fehlt`, error)).finally(() => {
           this.waiting.delete(next);
           this.busy = false;
         });
@@ -102,34 +139,70 @@ export class TextureStore {
   destroy(): void {
     this.closed = true;
     for (const { source } of this.pages) source.destroy();
-    for (const source of this.singles) source.destroy();
+    for (const { source } of this.singles.values()) source.destroy();
   }
 
-  private async load(key: SpriteKey): Promise<void> {
+  /** Gibt die am längsten ungenutzte große Grafik frei. Wird sie wieder gebraucht, entsteht sie neu. */
+  private evict(): void {
+    let oldest: SpriteKey | null = null;
+    let used = this.frameCount - KEEP_FRAMES;
+    for (const [key, single] of this.singles) {
+      if (single.used >= used) continue;
+      oldest = key;
+      used = single.used;
+    }
+    const single = oldest ? this.singles.get(oldest) : undefined;
+    if (!oldest || !single) return;
+    for (const frame of this.sprites.get(oldest)?.frames ?? []) frame.destroy();
+    single.source.destroy();
+    this.singles.delete(oldest);
+    this.sprites.delete(oldest);
+    this.singleBytes -= single.bytes;
+  }
+
+  private nextFrame(): Promise<void> {
+    return new Promise((done) => { this.resume = done; });
+  }
+
+  /** Im laufenden Spiel (`gently`) verteilt sich die Arbeit an einer Grafik auf mehrere Bilder. */
+  private async load(key: SpriteKey, gently = false): Promise<void> {
     if (this.sprites.has(key)) return;
-    const art = await resolve(key);
+    const steps: Steps = [];
+    const art = await resolve(key, gently ? steps : undefined);
+    for (const step of steps) {
+      await this.nextFrame();
+      step();
+    }
     if (this.closed) return;
     const [width, height] = sizeOf(art.image);
     const cellWidth = width / art.columns;
     const cellHeight = height / art.rows;
     const single = art.columns * art.rows === 1;
-    const whole = single && Math.max(width, height) <= ATLAS_LIMIT ? this.pack(art.image) : null;
-    const frames = whole ? [whole] : this.slice(art, cellWidth, cellHeight);
+    if (gently && single) await this.nextFrame();
     const outline = single ? readOutline(art) : { hit: () => false, top: cellHeight / art.scale * art.anchor[1] };
+    if (gently && single) await this.nextFrame();
+    const casts = single && SHADOWED.has(key.slice(0, key.indexOf('/'))) && !this.shadows.has(key);
+    if (casts) this.shadows.set(key, this.castShadow(art));
+    if (gently && casts) await this.nextFrame();
+    if (this.closed) return;
+    const whole = single && Math.max(width, height) <= ATLAS_LIMIT ? this.pack(art.image) : null;
+    const frames = whole ? [whole] : this.slice(key, art, cellWidth, cellHeight);
     this.sprites.set(key, {
       frames, columns: art.columns, rows: art.rows, unit: 1 / art.scale,
       anchorX: art.anchor[0], anchorY: art.anchor[1], width: cellWidth / art.scale, height: cellHeight / art.scale,
       emitters: art.emitters, crops: art.crops, own: art.own === true, ...outline,
     });
-    if (single && SHADOWED.has(key.slice(0, key.indexOf('/')))) this.shadows.set(key, this.castShadow(art));
   }
 
-  private slice(art: SpriteArt, cellWidth: number, cellHeight: number): Texture[] {
+  private slice(key: SpriteKey, art: SpriteArt, cellWidth: number, cellHeight: number): Texture[] {
     const { image } = art;
     const source = image instanceof HTMLCanvasElement
       ? new CanvasSource({ resource: image, ...MIP })
       : new ImageSource({ resource: image, ...MIP });
-    this.singles.push(source);
+    const [width, height] = sizeOf(image);
+    const bytes = width * height * 4 * 1.33;
+    this.singles.set(key, { source, bytes, used: this.frameCount });
+    this.singleBytes += bytes;
     const frames: Texture[] = [];
     for (let row = 0; row < art.rows; row += 1) {
       for (let column = 0; column < art.columns; column += 1) {

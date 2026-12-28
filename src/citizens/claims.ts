@@ -16,6 +16,8 @@ export const ClaimKind = {
   StockIn: 8,
   /** Gebiet, das ein Späher gerade erkundet. */
   ScoutCell: 9,
+  /** Krimineller, den ein Polizist verfolgt. */
+  Criminal: 10,
 } as const;
 export type ClaimKindCode = (typeof ClaimKind)[keyof typeof ClaimKind];
 

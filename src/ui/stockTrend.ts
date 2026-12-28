@@ -1,4 +1,4 @@
-import type { SimState } from '../core/contracts';
+import type { SettlementState, SimState } from '../core/contracts';
 import { MEAL_SECONDS } from '../data/rules';
 import type { StoredGood } from './economyContent';
 
@@ -15,12 +15,12 @@ export class StockTrend {
   private samples: { clock: number; stock: Stock }[] = [];
 
   /** Darf beliebig oft gerufen werden, gemerkt wird alle paar Spielsekunden. */
-  sample({ clock: { seconds }, storage: { stock } }: Pick<SimState, 'clock' | 'storage'>): void {
+  sample({ seconds }: Pick<SimState['clock'], 'seconds'>, { stock }: Pick<SettlementState['storage'], 'stock'>): void {
     const last = this.samples.at(-1);
     if (last && seconds < last.clock) this.samples = [];
     else if (last && seconds - last.clock < SAMPLE_SECONDS) return;
-    const { wood, stone, food, special } = stock;
-    this.samples.push({ clock: seconds, stock: { wood, stone, food, special } });
+    const { wood, stone, food, special, luxury } = stock;
+    this.samples.push({ clock: seconds, stock: { wood, stone, food, special, luxury } });
     while ((this.samples[1]?.clock ?? Infinity) <= seconds - TREND_WINDOW) this.samples.shift();
   }
 

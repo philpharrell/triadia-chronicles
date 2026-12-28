@@ -1,24 +1,21 @@
 import type {
-  BuildGood, BuildingState, Refusal, RubbleState, SimContext, SimState,
+  BuildGood, BuildingState, Refusal, RubbleState, SettlementState, SimContext,
 } from '../core/contracts';
 import { usedMaterial } from './construction';
+import { isProtected } from './decay';
 import { footprintTiles, isWalkable, tilePos } from './ground';
 
 /**
  * Warum das Gebäude nicht abgerissen werden darf, sonst null.
  * Die letzte Schule bleibt immer: Ohne sie könnte ein fehlender Beruf die Stadt für immer lahmlegen.
  */
-export function demolitionRefusal(state: SimState, building: BuildingState): Refusal | null {
+export function demolitionRefusal(city: SettlementState, building: BuildingState): Refusal | null {
   if (building.type === 'townHall') return 'notAllowed';
-  if (building.type !== 'school' || building.construction < 1) return null;
-  const otherSchool = state.settlement.buildings.some(
-    (b) => b !== building && b.type === 'school' && b.construction >= 1,
-  );
-  return otherSchool ? null : 'lastSchool';
+  return isProtected(city, building) ? 'lastSchool' : null;
 }
 
 /** Unverbautes Material einer Baustelle kommt ins Lager zurück, soweit Platz ist. */
-export function returnMaterial({ storage }: SimState, building: BuildingState): void {
+export function returnMaterial({ storage }: SettlementState, building: BuildingState): void {
   if (building.construction >= 1) return;
   const used = usedMaterial(building);
   for (const good of ['wood', 'stone'] as const satisfies readonly BuildGood[]) {

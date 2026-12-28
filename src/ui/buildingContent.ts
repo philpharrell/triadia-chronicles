@@ -1,7 +1,8 @@
-import type { BuildingState, PointTarget, SimState } from '../core/contracts';
+import type { BuildingState, PointTarget } from '../core/contracts';
 import { BUILDINGS } from '../data/buildings';
 import { NATIONS } from '../data/nations';
-import { FINANCE_CYCLE_SECONDS, FOOD_PER_SPECIAL, MEAL_SECONDS } from '../data/rules';
+import { FINANCE_CYCLE_SECONDS, FOOD_PER_SPECIAL, GROWTH_MOTIVATION, MEAL_SECONDS } from '../data/rules';
+import type { CityView } from './cityView';
 import { balanceOf, foodLasts } from './economyContent';
 import { formatDuration, formatPercent, formatSigned } from './format';
 
@@ -69,38 +70,40 @@ export function buildingRows(building: BuildingState): Row[] {
   return rows;
 }
 
-function growthText({ citizens, population }: SimState): string {
+function growthText({ citizens, city: { population, morale } }: CityView): string {
   if (citizens.length >= population.limit) return 'kein Platz';
   switch (population.hunger) {
     case 'famine': return 'Hungersnot';
     case 'scarce': return 'Nahrung fehlt';
-    case 'none': return formatPercent(population.growth);
+    case 'none': return morale.motivation < GROWTH_MOTIVATION ? 'Stimmung zu schlecht' : formatPercent(population.growth);
   }
 }
 
-export function populationRows(state: SimState): Row[] {
-  const { citizens, population, storage } = state;
+export function populationRows(view: CityView): Row[] {
+  const { citizens, city: { population, storage } } = view;
   const eaten = (citizens.length * 60) / MEAL_SECONDS;
   return [
     { label: 'Bürger', value: `${citizens.length} von ${population.limit}` },
-    { label: 'Zuwachs', value: growthText(state) },
+    { label: 'Zuwachs', value: growthText(view) },
     { label: 'Verbrauch', value: `${eaten.toLocaleString('de-DE', { maximumFractionDigits: 1 })} je min` },
-    { label: 'Nahrung für', value: storage.stock.food > 0 ? formatDuration(foodLasts(state)) : 'nichts da' },
+    { label: 'Nahrung für', value: storage.stock.food > 0 ? formatDuration(foodLasts(view)) : 'nichts da' },
   ];
 }
 
-export function financeRows({ finance }: SimState): Row[] {
+/** Kasse des ganzen Reichs. */
+export function financeRows({ realm: { finance } }: CityView): Row[] {
   return [
     { label: 'Steuern', value: formatSigned(finance.taxIncome + finance.tradeIncome) },
     { label: 'Unterhalt', value: formatSigned(-finance.upkeep) },
+    { label: 'Forschung', value: formatSigned(-finance.researchSpending) },
     { label: 'Bilanz', value: formatSigned(balanceOf(finance)) },
     { label: 'Fällig in', value: formatDuration((1 - finance.cycle) * FINANCE_CYCLE_SECONDS) },
   ];
 }
 
 /** Erklärt den Schieberegler in einem Satz. */
-export function describeConversion({ storage, settlement }: SimState): string {
-  const special = NATIONS[settlement.nation].goods.special;
+export function describeConversion({ city: { storage, nation } }: CityView): string {
+  const special = NATIONS[nation].goods.special;
   const percent = storage.specialToFoodPercent;
   if (percent <= 0) return `Alles bleibt als ${special} im Lager.`;
   if (percent >= 100) return `Die ganze Ernte wird zu Nahrung, aus 1 werden ${FOOD_PER_SPECIAL}.`;
@@ -108,12 +111,12 @@ export function describeConversion({ storage, settlement }: SimState): string {
 }
 
 /** Was „Sofort umwandeln“ jetzt bewirkt. */
-export function describeConvertNow({ storage, settlement }: SimState): string {
+export function describeConvertNow({ city: { storage, nation } }: CityView): string {
   const special = Math.floor(storage.stock.special);
   if (special === 0) return 'Es liegt nichts zum Umwandeln im Lager.';
   const used = Math.min(special, Math.floor(Math.max(0, storage.capacityPerGood - storage.stock.food) / FOOD_PER_SPECIAL));
   if (used === 0) return 'Im Lager ist kein Platz für mehr Nahrung.';
-  return `${used} ${NATIONS[settlement.nation].goods.special} werden zu ${used * FOOD_PER_SPECIAL} Nahrung.`;
+  return `${used} ${NATIONS[nation].goods.special} werden zu ${used * FOOD_PER_SPECIAL} Nahrung.`;
 }
 
 /** Folgen eines Abrisses, als Hinweis vor dem zweiten Druck. */
