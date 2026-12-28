@@ -1,6 +1,7 @@
 /** Gleichmäßige Bewegung entlang eines Kachelwegs, mit Trampelpfaden und Torus-Umlauf. */
 import type { MovingEntity, SimState, TilePos } from '../core/contracts';
 import { tileIndex, wrap, wrapDelta } from '../core/torus';
+import { NATIONS } from '../data/nations';
 import type { Pathfinder } from './pathfinding';
 import type { Traveller } from './worker';
 
@@ -37,6 +38,7 @@ export function travel(state: SimState, paths: Pathfinder, traveller: Traveller,
       continue;
     }
     const speed = WALK_SPEED * traveller.pace
+      * (figure.profession === 'carrier' ? NATIONS[figure.nation].bonus.carrierSpeed : 1)
       * wear.speedFactor(Math.floor(figure.x), Math.floor(figure.y))
       * (paths.isRough(tileIndex(map, figure.x, figure.y)) ? ROUGH_SPEED_FACTOR : 1)
       * (figure.carrying ? CARRY_SPEED_FACTOR : 1);

@@ -11,7 +11,8 @@ import type { PlotPart, PlotSize, SiteStep } from './buildings/site';
 import { paintPlot, paintSite } from './buildings/site';
 import { ANIMAL_CELL, ANIMAL_COLUMNS, paintAnimalSheet } from './figures/animals';
 import type { Steps } from './figures/citizens';
-import { CITIZEN_CELL, paintChaseSheet, paintCitizenSheet } from './figures/citizens';
+import { CITIZEN_CELL, CITIZEN_GROW, paintChaseSheet, paintCitizenSheet } from './figures/citizens';
+import type { Look } from './figures/costume';
 import type { CarriedGood } from './figures/goods';
 import { paintGood } from './figures/goods';
 import { CITIZEN_COLUMNS } from './figures/poses';
@@ -51,6 +52,7 @@ export type SpriteKey =
   | `decor/${DecorKind}`
   | `animal/${AnimalKind}`
   | `citizen/${NationId}/${ProfessionId}`
+  | `citizen/${NationId}/${ProfessionId}-${Look}`
   | `chase/${NationId}`
   | `criminal/${NationId}`
   | `goods/${NationId}/${CarriedGood}`;
@@ -78,7 +80,7 @@ const still = (surface: Surface, emitters: readonly Emitter[] = [], crops: reado
 const built = ({ surface, emitters, crops }: PaintedBuilding): SpriteArt => still(surface, emitters, crops);
 
 const sheet = (image: HTMLCanvasElement, cell: typeof CITIZEN_CELL | typeof ANIMAL_CELL, columns: number): SpriteArt => ({
-  image, columns, rows: DIRECTIONS, scale: cell.scale, anchor: [0.5, 1 - cell.foot / cell.height], emitters: [], crops: [],
+  image, columns, rows: DIRECTIONS, scale: cell === CITIZEN_CELL ? cell.scale / CITIZEN_GROW : cell.scale, anchor: [0.5, 1 - cell.foot / cell.height], emitters: [], crops: [],
 });
 
 /** Malt die Grafik ohne externe Dateien. Mit `later` bleiben große Bögen offen, bis alle Schritte darin gelaufen sind. */
@@ -113,7 +115,10 @@ export function paintSprite(key: SpriteKey, later?: Steps): SpriteArt {
     case 'decor': return still(paintDecor(first as DecorKind));
     case 'goods': return still(paintGood(second as CarriedGood, first as NationId));
     case 'animal': return sheet(paintAnimalSheet(first as AnimalKind), ANIMAL_CELL, ANIMAL_COLUMNS);
-    case 'citizen': return sheet(paintCitizenSheet(first as NationId, second as ProfessionId, later), CITIZEN_CELL, CITIZEN_COLUMNS);
+    case 'citizen': {
+      const [profession, look = 0] = second.split('-');
+      return sheet(paintCitizenSheet(first as NationId, profession as ProfessionId, Number(look) as Look, later), CITIZEN_CELL, CITIZEN_COLUMNS);
+    }
     case 'chase': return sheet(paintChaseSheet(first as NationId, later), CITIZEN_CELL, CITIZEN_COLUMNS);
     case 'criminal': return sheet(paintCriminalSheet(first as NationId, later), CITIZEN_CELL, CITIZEN_COLUMNS);
     default: return {

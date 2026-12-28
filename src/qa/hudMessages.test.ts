@@ -148,10 +148,10 @@ describe('Ereignisticker', () => {
     log.dismiss(entry.id);
     full('special', 20);
     expect(log.visible).toEqual([entry]);
-    expect(entry.detail).toBe('Holz und Rauchmaden: Baue eine Lagerwabe.');
+    expect(entry.detail).toBe('Holz und Goldhonig: Baue eine Lagerwabe.');
     full('special', 80);
     full('special', 1 + MERGE_SECONDS);
-    expect(entry.detail).toBe('Rauchmaden: Baue eine Lagerwabe.');
+    expect(entry.detail).toBe('Goldhonig: Baue eine Lagerwabe.');
   });
 
   it('meldet Änderungen nur, wenn sich etwas Sichtbares ändert', () => {

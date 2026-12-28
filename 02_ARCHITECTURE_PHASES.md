@@ -30,12 +30,12 @@
 ### Phase 2 – Bürger-Simulation, Berufsschule, Bauwesen & Kernwirtschaft
 - Rathaus, Kleines Wohnhaus, Schule/Verpuppungsstätte, Lagerhaus, Spezial-Plantage, Spähturm.
 - Kompletter Bürger-Lebenszyklus: freie Träger, Ausbildungs-Warteschlange & Umschulung, Baumeister, Holzfäller, Steinmetz, Jäger (inkl. Wildtierjagd & Plantagenschutz), Plantagenbauer, Späher.
-- Betreiber-Pflicht, Waren-Transport auf Trampelpfaden, Bauschutt-Recycling, Lagerkapazität (+25/Lagerhaus) und der **0–100-%-Nahrungs-Konverter** für Pilze/Kakao/Maden.
+- Betreiber-Pflicht, Waren-Transport auf Trampelpfaden, Bauschutt-Recycling, Lagerkapazität (+25/Lagerhaus) und der **0–100-%-Nahrungs-Konverter** für Pilze/Kakao/Goldhonig.
 
 ### Phase 3 – Finanzen, 30-Tech-Forschung, Bedürfnisse, Kriminalität & Verfall
 - Forschungslabor mit Gelehrtem, stufenlosem **Forschungsbudget-Regler** und dem kompletten **30-Technologien-Baum**.
 - Steuern, laufende Gebäudekosten, Bank, Gebäude pausieren, Großes Wohnhaus, Stadtgründer (mehrere Städte!).
-- Vollständiges Motivations-, Wunsch- & Kriminalitätssystem: Wirtshaus/Kriegertafel/Orgienhalle, Zeitungsstand, Polizeiwache (mit Kriminellen & Polizisten), Luxus-Fabrik, Tempel, Zirkus/Theater, Bibliothek, Gebäudeverfall & Restaurierung (einzeln + Komfort-Button „Stadt restaurieren“).
+- Vollständiges Motivations-, Wunsch- & Kriminalitätssystem: Wirtshaus/Kriegertafel/Summhalle, Zeitungsstand, Polizeiwache (mit Kriminellen & Polizisten), Luxus-Fabrik, Tempel, Zirkus/Theater, Bibliothek, Gebäudeverfall & Restaurierung (einzeln + Komfort-Button „Stadt restaurieren“).
 
 ### Phase 4 – Diplomatie, Marktplatz-Handel & Komplettes Militärsystem
 - Botschaft (Krieg/Waffenstillstand/Frieden) & Marktplatz (Einkauf/Verkauf, Min/Max-Grenzen, 5er-Händler zwischen eigenen Städten & anderen Völkern).

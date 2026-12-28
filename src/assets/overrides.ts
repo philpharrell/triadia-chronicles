@@ -3,7 +3,7 @@ import { assetFiles } from 'virtual:asset-manifest';
 import { BUILDING_IDS } from '../core/contracts';
 import { BUILDINGS } from '../data/buildings';
 import { ANIMAL_CELL, ANIMAL_COLUMNS } from './figures/animals';
-import { CITIZEN_CELL } from './figures/citizens';
+import { CITIZEN_CELL, CITIZEN_GROW } from './figures/citizens';
 import { CITIZEN_COLUMNS, OLD_SHEET } from './figures/poses';
 import { DIRECTIONS } from './figures/skeleton';
 import type { CropSpot } from './kit/brush';
@@ -37,7 +37,8 @@ const exists = (path: string): boolean => FILES.has(`${path}.png`);
 function find(key: SpriteKey): Found | null {
   const [group, nation, detail] = keyParts(key);
   const candidates: Found[] = [{ path: key }];
-  if (group === 'citizen') candidates.push({ path: `citizen/${nation}` });
+  // Eine Spielart ohne eigenes Bild sieht aus wie die Hauptfassung ihres Berufs.
+  if (group === 'citizen') candidates.push({ path: `citizen/${nation}/${detail.split('-')[0]}` }, { path: `citizen/${nation}` });
   // Ein verfolgender Polizist sieht aus wie der eigene Polizist, wenn es kein eigenes Bild dafür gibt.
   if (group === 'chase') candidates.push({ path: `citizen/${nation}/policeman` }, { path: `citizen/${nation}` });
   if (group === 'unlit') candidates.push({ path: `building/${nation}/${detail}`, resting: true });
@@ -81,7 +82,7 @@ function defaults(key: SpriteKey, image: HTMLImageElement): Omit<SpriteArt, 'ima
     const old = width / height < middle;
     const cell = old ? OLD_SHEET : CITIZEN_CELL;
     const columns = old ? OLD_SHEET.columns : CITIZEN_COLUMNS;
-    const scale = width / columns / cell.width / (old ? OLD_SHEET.grow : 1);
+    const scale = width / columns / cell.width / (old ? OLD_SHEET.grow * CITIZEN_GROW : CITIZEN_GROW);
     return { columns, rows: DIRECTIONS, scale, anchor: [0.5, 1 - cell.foot / cell.height] };
   }
   if (group === 'animal') {

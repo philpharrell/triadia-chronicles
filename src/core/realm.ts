@@ -1,6 +1,7 @@
 /** Nachschlagen von Reichen, Städten und freigeschalteten Technologien. Ohne eigenen Zustand. */
 import type { BuildingState, RealmState, SettlementState, SimState, TechEffects, TechId } from './contracts';
 import { BUILDINGS } from '../data/buildings';
+import { NATIONS } from '../data/nations';
 import { RESTORE_SHARE } from '../data/rules';
 import { TECHNOLOGIES } from '../data/technologies';
 
@@ -46,6 +47,6 @@ export const techFactor = ({ research }: RealmState, effect: keyof TechEffects):
 /** Gold, um den Zustand ganz herzustellen, 0 bei einem unbeschädigten Gebäude oder einer Baustelle. */
 export function restorePrice(realm: RealmState, { type, hp, maxHp, construction }: BuildingState): number {
   if (construction < 1 || hp >= maxHp) return 0;
-  const full = BUILDINGS[type].cost.gold * RESTORE_SHARE * techFactor(realm, 'restoreCost');
+  const full = BUILDINGS[type].cost.gold * RESTORE_SHARE * techFactor(realm, 'restoreCost') * NATIONS[realm.nation].bonus.restoreCost;
   return Math.max(1, Math.ceil(full * (1 - hp / maxHp)));
 }

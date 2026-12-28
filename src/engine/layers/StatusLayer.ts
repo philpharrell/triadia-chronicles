@@ -1,4 +1,5 @@
 import type { BuildingState } from '../../core/contracts';
+import { STATURE } from '../../assets/figures/bodies';
 import type { StatusKind } from '../../assets/symbols';
 import { SpritePool } from '../SpritePool';
 import { forEachImage } from '../view';
@@ -54,12 +55,12 @@ export class StatusLayer {
 
   /** Kleines Zeichen über Kriminellen bei der Tat, nur wo man sie sieht. */
   private thefts({ state, view, store, fog, time }: Frame, scale: number): void {
-    for (const { id, x: tileX, y: tileY, activity } of state.criminals) {
+    for (const { id, nation, x: tileX, y: tileY, activity } of state.criminals) {
       if ((activity !== 'steal' && activity !== 'vandalize') || !fog.isVisible(tileX, tileY)) continue;
       const art = store.get('status/theft');
       if (!art) return;
       forEachImage(state.map, tileX, tileY, view, 80, (x, y) => {
-        this.pool.frame(art, 0, x, y - 38 - Math.abs(Math.sin(time * 4 + id)) * 2 * scale, scale * 0.66, 0);
+        this.pool.frame(art, 0, x, y - STATURE[nation].top - 4 - Math.abs(Math.sin(time * 4 + id)) * 2 * scale, scale * 0.66, 0);
       });
     }
   }

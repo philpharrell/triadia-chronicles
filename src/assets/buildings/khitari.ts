@@ -2,6 +2,7 @@ import type { BuildingId } from '../../core/contracts';
 import type { Brush } from '../kit/brush';
 import { emit } from '../kit/brush';
 import { css, jitter, lit, mix } from '../kit/color';
+import { honeyJar, skep } from '../kit/honey';
 import { paintSurface, project } from '../kit/iso3d';
 import { contactShadow, flagPole, hanging, logPile, sack, shrub, stonePile, torch } from '../kit/props';
 import { cylinder, facing, revolve } from '../kit/shapes';
@@ -123,40 +124,16 @@ function warehouse(b: Brush): void {
   logPile(b, 0.82, -0.04, 2);
 }
 
-/** Dicke Rauchmade, die sich durch das Beet frisst. */
-export function grub(b: Brush, x: number, y: number, s: number, flip: number): void {
-  const [px, py] = project([x, y, 0]);
-  const { ctx } = b;
-  dab(ctx, px + 1.4, py + 1.2, 11 * s, 3.6 * s, 0, 'rgba(30,18,28,0.42)');
-  for (let i = 0; i < 7; i += 1) {
-    const t = i / 6;
-    const cx = px + flip * (-8.5 + 17 * t) * s;
-    const arch = Math.sin(t * Math.PI) * 3.4 * s;
-    const r = (2.7 + Math.sin(t * Math.PI * 0.86 + 0.5) * 1.6) * s;
-    const cy = py - r - arch * 0.7;
-    const fill = ctx.createRadialGradient(cx - r * 0.4, cy - r * 0.5, 0, cx, cy, r * 1.2);
-    fill.addColorStop(0, '#fff8df');
-    fill.addColorStop(0.55, '#f0cf96');
-    fill.addColorStop(1, '#a8683c');
-    dab(ctx, cx, cy, r * 1.12, r * 1.1, 0, '#6d3f2a');
-    ctx.fillStyle = fill;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, r, r, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  const hx = px + flip * 9.4 * s;
-  dab(ctx, hx, py - 3.6 * s, 2.6 * s, 2.5 * s, 0, '#7c4123');
-  dab(ctx, hx + flip * 0.9 * s, py - 4.2 * s, 0.7 * s, 0.8 * s, 0, '#ffd978');
-}
-
+/** Wabenfarm: neun Bienenkörbe auf Wachssockeln in einer Kleewiese. */
 function plantation(b: Brush): void {
   const { base, crop, front } = plotBrushes(b);
   kit.ground(base);
   kit.fence(base, 1.4, true);
   const cells: { x: number; y: number }[] = [];
-  for (let i = 0; i < 4; i += 1) for (let k = 0; k < 4; k += 1) cells.push({ x: -1.0 + i * 0.66, y: -0.98 + k * 0.66 });
-  cells.filter(({ x, y }) => x + y > -1.2).sort((a, c) => a.x + a.y - c.x - c.y).forEach(({ x, y }, index) => {
-    // Sechseckige Brutwanne mit Wachsrand.
+  // Die hintere Ecke gehört dem Haus, deshalb rückt der erste Stock nach vorn.
+  for (let i = 0; i < 3; i += 1) for (let k = 0; k < 3; k += 1) cells.push({ x: -0.62 + i * 0.78 + (i + k ? 0 : 0.22), y: -0.62 + k * 0.78 + (i + k ? 0 : 0.22) });
+  cells.sort((a, c) => a.x + a.y - c.x - c.y).forEach(({ x, y }, index) => {
+    // Sechseckiger Wachssockel, innen Klee mit Blüten.
     const ring = revolve(x, y, [[0.29, 0], [0.31, 3.4], [0.27, 4.2]]);
     contactShadow(base, x, y, 0.28, 0.35);
     paintSurface(base.ctx, ring, { color: KH.combLight, style: 'hex', rows: 1, columns: 9, rng: b.rng, gap: 0.6 });
@@ -167,13 +144,19 @@ function plantation(b: Brush): void {
       const d = Math.sqrt(b.rng());
       dab(base.ctx, px + Math.cos(a) * d * 11, py + Math.sin(a) * d * 5, 2.2, 1.1, b.rng() * 3, css(lit(jitter(KH.moss, 0.2, b.rng), 0.4 + b.rng() * 0.4)));
     }
-    const spot = { x: x + 0.05, y: y + 0.05, s: 0.86 + b.rng() * 0.3, variant: index % 2 };
+    for (const [ox, oy, tone] of [[-8, 2.6, '#fff3d8'], [7, 3.2, '#e58ab8'], [1, 4.8, '#fff3d8'], [-3, -3.4, '#e58ab8']] as const) dab(base.ctx, px + ox, py + oy, 1.3, 1, 0, tone);
+    const spot = { x: x + 0.05, y: y + 0.05, s: 0.96 + b.rng() * 0.2, variant: index % 2 };
     b.crops.push(spot);
-    grub(crop, spot.x, spot.y, spot.s, spot.variant ? 1 : -1);
+    const [cx, cy] = project([spot.x, spot.y, 0]);
+    skep(crop.ctx, cx, cy, spot.s, true, spot.variant ? 1 : -1);
   });
   kit.house(base, { x: -0.86, y: -0.86, r: 0.42, h: 10, rise: 28, windows: 1, chimney: true });
-  pot(front, 1.24, 1.22, 0.9);
+  // Bienen als kleine goldene Lichter und abgefüllter Honig am Tor.
+  for (const [x, y] of [[-0.2, 0.3], [0.7, -0.4], [0.5, 0.9]] as const) emit(b, 'motes', [x, y, 26], 26);
   kit.fence(front, 1.4, false);
+  const [jx, jy] = project([1.3, 0.62, 0]);
+  honeyJar(front.ctx, jx - 4, jy + 9, 1.2);
+  honeyJar(front.ctx, jx + 8, jy + 5, 0.95);
 }
 
 function watchtower(b: Brush): void {

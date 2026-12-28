@@ -1,10 +1,10 @@
 # STATE.md – Projektstatus
 
 - **Projekt:** Triadia: Chronicles of Three Tribes
-- **Aktuelle Phase:** Phase 0 bis 3 umgesetzt. Als Nächstes Phils Vorgaben für die drei Völker, dann Phase 4 nach Phils „Weiter“.
-- **Letzter Build-Check:** `npx tsc --noEmit` und `npm run build` fehlerfrei, `npm test` alle 766 Tests bestanden, verteilt auf zwei Läufe, weil der schlafende Mac Zeitlimits auslöste (28.12.2026)
-- **QA-Berichte:** `docs/qa/phase-3.md`, `docs/qa/phase-2-nachbesserung.md`, `docs/qa/phase-2.md`, `docs/qa/phase-1.md`
-- **Spielregeln der Simulation:** `SPEC.md`, Abschnitte „Phase 2“ und „Phase 3“
+- **Aktuelle Phase:** Phase 0 bis 3 und Phils Vorgaben für die drei Völker umgesetzt. Phase 4 nach Phils „Weiter“.
+- **Letzter Build-Check:** `npx tsc --noEmit` und `npm run build` fehlerfrei, `npm test` alle 772 Tests bestanden, verteilt auf zwei Läufe ohne Zeitlimit, weil der Mac zwischendurch schlief (28.12.2026)
+- **QA-Berichte:** `docs/qa/voelker.md`, `docs/qa/phase-3.md`, `docs/qa/phase-2-nachbesserung.md`, `docs/qa/phase-2.md`, `docs/qa/phase-1.md`
+- **Spielregeln der Simulation:** `SPEC.md`, Abschnitte „Phase 2“, „Phase 3“ und „Völker“
 
 ## Fertig
 
@@ -39,6 +39,12 @@
 - **HUD:** Übersicht mit „Das hilft jetzt“ (U), Forschung (T), Stadtwechsel (N), gruppiertes Baumenü
 - **Nahrung:** Beeren allein reichen für ein kleines Dorf, wachsende Dörfer brauchen Jäger und Plantagen
 
+### Völker (Phils Vorgaben vom 27.12.2026)
+- **Figuren:** alle Berufe je Volk neu gezeichnet und 18 % größer. Azurier klein und stämmig, Sylvaris schlanke Waldkriegerinnen, Khitari Insektoide mit Fühlern und Flügeln.
+- **Khitari:** Wabenfarm mit Goldhonig, Met-Brauerei mit Honigmet, Summhalle, dazu passende Gebäude, Waren und Symbole
+- **Volksboni:** `NationDef.bonus` in `src/data/nations.ts`, im Spiel erklärt in der Völkerkarte (Fähnchen unten rechts)
+- **Große Bilder:** sechs Artworks in `public/assets/art/`, eingebunden über `src/assets/artRegistry.ts`. Benutzt werden bisher der Ladebildschirm und die drei Völkerbilder. Übersicht und Abendbild liegen für Völkerwahl, Sieg und Kampagne bereit.
+
 ## Module
 | Ordner | Inhalt | Zuständig |
 |---|---|---|
@@ -63,11 +69,12 @@ Handel und Militär (Phase 4), Gegner-KI (Phase 5), Ton und Kampagne (Phase 6).
 - **Mehrere Baustellen:** Material geht zuerst an die älteste Baustelle, neuere können warten.
 - **Forschungszeiten:** Der ganze Baum dauert in der Simulation etwa zwei Stunden Spielzeit. Ob sich das gut anfühlt, zeigt erst das Spielen.
 - **Phase 4:** `UNIT_REQUIRED_TECH` in `src/data/units.ts` trennt Basis- und Eliteeinheiten; dieses Feld in `UnitDef` übernehmen. Die Sylvaris haben vor `eliteTraining` keine Nahkämpferin.
-
 - **Fremde Reiche:** `CityService.place` prüft nicht, wem die Stadt gehört. Vor der Gegner-KI ergänzen.
 
+- **Volksboni in Phase 4 fortführen:** `ranged` auch für Fernkämpferinnen, `carrierSpeed` auch für Händler. Phils Liste der Militärgebäude und Einheiten je Volk: Azurier Magierturm mit Sprengkäfer, Flugdrache und Nektar-Heiler; Sylvaris Alchemiebau mit Katapult und Kanone; Khitari Beschwörerstätte mit Feuerspucker, Klauenkrieger und Berserker.
+
 ## Nächster Schritt
-Phils Vorgaben vom 27.12.2026 als eigener Pull Request: neue Figuren je Volk, Goldhonig und Honigmet für die Khitari, drei Volksboni, sechs Bilder in `public/assets/art/`.
+Phase 4 (Handel, Diplomatie, Militär), sobald Phil „Weiter“ sagt.
 
 ## Test-Checkliste
-Die Testliste für Phase 3 steht am Ende von `docs/qa/phase-3.md`, ältere Listen in den Berichten daneben.
+Die Testlisten stehen am Ende von `docs/qa/voelker.md` und `docs/qa/phase-3.md`, ältere Listen in den Berichten daneben.

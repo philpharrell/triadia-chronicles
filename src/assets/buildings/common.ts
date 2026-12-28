@@ -13,7 +13,7 @@ export interface Tones { grand: string; quiet: string; bright: string; rock: str
 export const TONES: Record<NationId, Tones> = {
   azurier: { grand: '#2f7fc4', quiet: '#b9783f', bright: '#d9623e', rock: '#a59aa6', leaf: '#6da544', magic: '#6fc6ff', luxury: 'mushroom' },
   sylvaris: { grand: '#25704a', quiet: '#6f9a45', bright: '#3f8f7c', rock: '#b9b3a2', leaf: '#4f9a4b', magic: '#8df0b0', luxury: 'cake' },
-  khitari: { grand: '#d98e1f', quiet: '#a8622c', bright: '#f0b84a', rock: '#a08468', leaf: '#7f8f3a', magic: '#ffb347', luxury: 'cigar' },
+  khitari: { grand: '#d98e1f', quiet: '#a8622c', bright: '#f0b84a', rock: '#a08468', leaf: '#7f8f3a', magic: '#ffb347', luxury: 'mead' },
 };
 
 type Painter = (b: Brush, kit: NationKit, tones: Tones) => void;

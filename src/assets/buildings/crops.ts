@@ -2,10 +2,10 @@ import type { NationId } from '../../core/contracts';
 import type { Brush } from '../kit/brush';
 import { css, jitter, lit } from '../kit/color';
 import { project } from '../kit/iso3d';
+import { comb, skep } from '../kit/honey';
 import type { Surface } from '../kit/surface';
 import { dab, line } from '../kit/surface';
 import { MUSHROOM_CAPS, mushroom } from './azurier';
-import { grub } from './khitari';
 import { paintLayers } from './paintBuilding';
 import { cocoaTree } from './sylvaris';
 
@@ -31,14 +31,10 @@ function buttons(b: Brush, cap: string): void {
   for (const [x, y, s] of [[-0.05, 0.03, 0.34], [0.07, -0.05, 0.27], [0.06, 0.08, 0.24]] as const) mushroom(b, x, y, s, cap);
 }
 
-/** Helle Eier und eine frisch geschlüpfte Made. */
-function brood(b: Brush, flip: number): void {
-  for (const [x, y] of [[-6, 0.6], [-2.6, -2], [3.4, -2.4], [6.2, 0.2], [1.2, 1.6]] as const) {
-    dab(b.ctx, x * flip + 0.4, y + 0.4, 1.9, 1.5, 0.3, '#8a5a38');
-    dab(b.ctx, x * flip, y, 1.7, 1.35, 0.3, '#f6e3b8');
-    dab(b.ctx, x * flip - 0.5, y - 0.5, 0.7, 0.45, 0.3, '#fffbe8');
-  }
-  grub(b, 0, 0, 0.34, flip);
+/** Erste Wachszellen, aus denen der Bienenstock wächst. */
+function cells(b: Brush, flip: number): void {
+  dab(b.ctx, 1, 1.4, 9, 3.4, 0, 'rgba(30,18,28,0.36)');
+  comb(b.ctx, flip * 0.6, -1.6, 3, 5, 1);
 }
 
 const PAINT: Record<NationId, Record<CropStage, (b: Brush, variant: CropVariant) => void>> = {
@@ -53,9 +49,9 @@ const PAINT: Record<NationId, Record<CropStage, (b: Brush, variant: CropVariant)
     ripe: (b) => cocoaTree(b, 0, 0, 1),
   },
   khitari: {
-    sprout: (b, variant) => brood(b, variant ? 1 : -1),
-    young: (b, variant) => grub(b, 0, 0, 0.72, variant ? 1 : -1),
-    ripe: (b, variant) => grub(b, 0, 0, 1, variant ? 1 : -1),
+    sprout: (b, variant) => cells(b, variant ? 1 : -1),
+    young: (b, variant) => skep(b.ctx, 0, 0, 0.72, false, variant ? 1 : -1),
+    ripe: (b, variant) => skep(b.ctx, 0, 0, 1, true, variant ? 1 : -1),
   },
 };
 

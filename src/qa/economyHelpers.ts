@@ -1,4 +1,5 @@
 /** Bausteine für Tests ganzer Spiele: laufen lassen, bauen, zählen und Reservierungen prüfen. */
+import { NATIONS } from '../data/nations';
 import { CONFIG } from '../core/Config';
 import { Terrain } from '../core/contracts';
 import type {
@@ -94,7 +95,8 @@ export function run(sim: Simulation, seconds: number, done: () => boolean = () =
     sim.step(STEP);
     citizens.forEach((citizen, index) => {
       const from = before[index] ?? citizen;
-      const limit = MAX_STEP * (citizen.profession === 'policeman' ? CHASE_PACE : 1);
+      const haste = citizen.profession === 'carrier' ? NATIONS[citizen.nation].bonus.carrierSpeed : 1;
+      const limit = MAX_STEP * (citizen.profession === 'policeman' ? CHASE_PACE : haste);
       if (torusDistance(map, from, citizen) > limit) throw new Error(`${citizen.name} springt.`);
       if (map.terrain[indexOf(map, citizen.x, citizen.y)] === Terrain.Water) throw new Error(`${citizen.name} steht im Wasser.`);
     });

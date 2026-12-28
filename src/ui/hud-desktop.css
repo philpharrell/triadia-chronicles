@@ -59,7 +59,7 @@
     .hud[data-panel="nation"] .hud-nations, .hud[data-panel="settings"] .hud-settings,
     .hud[data-panel="log"] .hud-log { display: block; }
     .hud-settings { width: 360px; padding: 8px 8px 6px; }
-    .hud-nations { width: 252px; padding: 10px 8px 8px; }
+    .hud-nations { width: 340px; max-height: calc(100vh - var(--edge-top) - var(--edge-bottom) - 52px - 176px - 3 * var(--gap)); padding: 10px 8px 8px; }
     .hud-nations .hud-heading { padding: 0 8px 6px; }
     .hud-nation { width: 100%; padding: 6px 8px; }
     .hud-log {

@@ -12,6 +12,7 @@ Triadia malt alle Grafiken selbst. Sobald hier ein PNG mit dem passenden Namen l
 | --- | --- | --- |
 | Gebäude | `building/<volk>/<gebäude>.png` | `building/azurier/townHall.png` |
 | Bürger eines Berufs | `citizen/<volk>/<beruf>.png` | `citizen/khitari/woodcutter.png` |
+| Einzelne Spielart eines häufigen Berufs | `citizen/<volk>/<beruf>-<1 oder 2>.png` | `citizen/khitari/carrier-2.png` |
 | Alle übrigen Bürger eines Volks | `citizen/<volk>.png` | `citizen/khitari.png` |
 | Polizist auf Verfolgung | `chase/<volk>.png` | `chase/azurier.png` |
 | Kriminelle | `criminal/<volk>.png` | `criminal/sylvaris.png` |
@@ -99,6 +100,9 @@ Ein Bogen mit gleich großen Feldern: Bewegungsphasen nebeneinander, Blickrichtu
 - **`chase` und `criminal`:** gleicher Bogen wie bei Bürgern. Kriminelle schleichen in den Gehspalten und hebeln in den Arbeitsspalten. Fehlt `chase`, gilt dein Bild des Polizisten.
 - **Spalten Tier:** 1 bis 4 stehen und Kopf zum Grasen senken, 5 bis 12 laufen.
 
+- **Spielarten:** Träger gibt es in drei, Bauarbeiter, Holzfäller, Steinmetz, Jäger und Plantagenbauer in zwei Fassungen mit anderer Haut und anderem Haar. Ein Bild ohne Nummer gilt für alle Fassungen, eines mit `-1` oder `-2` nur für diese.
+- **Größe auf der Karte:** Das Spiel zeigt Bürger 18 % größer als im Bogen. Eigene Bilder brauchen deshalb keine andere Feldgröße.
+
 Ältere Bürgerbogen mit 14 Spalten und 1428 × 660 px funktionieren weiter. Das Spiel erkennt sie am Seitenverhältnis und zeigt sie etwas größer.
 
 Vielfache dieser Größe sind erlaubt. Für ein einzelnes Standbild genügt eine JSON-Datei mit `"columns": 1, "rows": 1` und passendem `scale` und `anchor`.
@@ -170,3 +174,15 @@ Neben jedem PNG darf eine Datei mit demselben Namen und der Endung `.json` liege
 ```json
 { "columns": 1, "rows": 1, "scale": 4, "anchor": [0.5, 0.92] }
 ```
+
+## Große Bilder
+Sie liegen in `art/` und lassen sich unter demselben Namen überschreiben, ohne Code zu ändern. Am besten im Format 16:9 und unter 1 MB.
+
+| Datei | Verwendung |
+|---|---|
+| `bg-main-menu.jpeg` | Ladebildschirm, später Hauptmenü |
+| `art-tribes-overview.jpeg` | später Einleitung und Völkerwahl |
+| `art-azurier.jpeg`, `art-sylvaris.jpeg`, `art-khitari.jpeg` | Völkerkarte, später Kampagne |
+| `bg-evening-victory.jpeg` | später Sieg, Frieden und Endlosspiel |
+
+Fehlt eine Datei, erscheint an ihrer Stelle ein passender Farbverlauf.

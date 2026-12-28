@@ -1,7 +1,8 @@
 import { NATION_IDS, type GameController, type NationId } from '../core/contracts';
+import { artPicture } from '../assets/artRegistry';
 import { NATIONS } from '../data/nations';
 import { inkOn } from './colors';
-import { el, setPressed, setTip, type HudPart } from './dom';
+import { el, setPressed, setText, setTip, type HudPart } from './dom';
 import { icon } from './icons';
 
 export function createNationSwitcher(game: GameController): HudPart {
@@ -29,7 +30,28 @@ export function createNationSwitcher(game: GameController): HudPart {
     return { id, button };
   });
 
+  const about = el('div', 'hud-nation-about');
+  const picture = el('div', 'hud-nation-picture');
+  const story = el('p');
+  const bonus = el('p', 'hud-nation-bonus');
+  about.append(bonus, picture, story);
+  element.append(about);
+  let pictured: NationId | null = null;
+  // Das große Bild lädt erst, wenn jemand die Karte wirklich öffnet.
+  const observer = new IntersectionObserver((entries) => {
+    if (entries.some((entry) => entry.isIntersecting)) showPicture();
+  });
+  const showPicture = (): void => {
+    if (pictured === game.realm.nation) return;
+    pictured = game.realm.nation;
+    picture.replaceChildren(artPicture(pictured, 'hud-nation-art'));
+  };
+  observer.observe(picture);
+
   const show = (nation: NationId): void => {
+    setText(story, NATIONS[nation].description);
+    setText(bonus, `Stärke: ${NATIONS[nation].bonusText}`);
+    if (pictured !== null) showPicture();
     for (const entry of buttons) setPressed(entry.button, entry.id === nation);
   };
   show(game.realm.nation);
@@ -37,5 +59,5 @@ export function createNationSwitcher(game: GameController): HudPart {
     game.on('nationChanged', ({ nation }) => show(nation)),
     game.on('stateReplaced', () => show(game.realm.nation)),
   ];
-  return { element, update: () => undefined, destroy: () => offs.forEach((off) => off()) };
+  return { element, update: () => undefined, destroy: () => { observer.disconnect(); offs.forEach((off) => off()); } };
 }

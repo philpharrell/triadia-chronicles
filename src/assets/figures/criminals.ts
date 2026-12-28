@@ -4,4 +4,4 @@ import { paintFigureSheet } from './citizens';
 import { CRIMINAL } from './outfits';
 
 /** Bogen wie bei Bürgern, geduckt schleichend, die Arbeitsspalten zeigen das Aufhebeln. */
-export const paintCriminalSheet = (nation: NationId, later?: Steps): HTMLCanvasElement => paintFigureSheet(nation, CRIMINAL, 'sneak', later);
+export const paintCriminalSheet = (nation: NationId, later?: Steps): HTMLCanvasElement => paintFigureSheet(nation, CRIMINAL, 0, 'sneak', later);

@@ -171,7 +171,9 @@ class WorldRenderer implements GameRenderer {
     this.foresight -= dt;
     if (this.foresight > 0) return;
     this.foresight = FORESIGHT_SECONDS;
-    this.store.wish(foreseenSprites(this.frame.state));
+    const { state } = this.frame;
+    this.store.wish(foreseenSprites(state));
+    this.store.keepNations(new Set([...state.cities, ...state.citizens, ...state.criminals].map(({ nation }) => nation)));
   }
 
   private targetAt({ x, y }: ScreenPoint, pad: number): PointTarget {

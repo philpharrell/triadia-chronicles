@@ -1,10 +1,10 @@
-import type { ProfessionId } from '../../core/contracts';
+import type { NationId, ProfessionId } from '../../core/contracts';
 import type { Motion } from './poses';
 
-export type Tool = 'none' | 'axe' | 'pick' | 'hammer' | 'spear' | 'hoe' | 'staff' | 'book' | 'club' | 'mug' | 'paper' | 'flag' | 'spyglass' | 'purse' | 'crowbar';
+export type Tool = 'none' | 'axe' | 'pick' | 'hammer' | 'spear' | 'hoe' | 'staff' | 'book' | 'club' | 'mug' | 'paper' | 'flag' | 'spyglass' | 'purse' | 'crowbar' | 'bow' | 'dipper';
 export type Hat = 'cap' | 'pointed' | 'straw' | 'hood' | 'helmet' | 'top' | 'band' | 'mitre';
 /** Was zusätzlich am Körper getragen wird. */
-export type Gear = 'none' | 'frame' | 'apron' | 'quiver' | 'basket' | 'cloak' | 'pack' | 'satchel';
+export type Gear = 'none' | 'frame' | 'apron' | 'quiver' | 'basket' | 'cloak' | 'pack' | 'satchel' | 'shield' | 'honey';
 
 export interface Outfit { cloth: string; trim: string; hat: Hat; hatColor: string; tool: Tool; gear: Gear; motion: Motion; mask?: string }
 
@@ -28,6 +28,28 @@ export const OUTFITS: Record<ProfessionId, Outfit> = {
   weaponsmith: { cloth: '#6b4a3a', trim: '#2f2a34', hat: 'band', hatColor: '#a8402f', tool: 'hammer', gear: 'apron', motion: 'hammer' },
   cityFounder: { cloth: '#d86f35', trim: '#fff0cc', hat: 'top', hatColor: '#a84a28', tool: 'flag', gear: 'pack', motion: 'raise' },
 };
+
+/** Wo ein Volk seinen Beruf mit eigenem Gerät ausübt. */
+const NATIVE: Record<NationId, Partial<Record<ProfessionId, Partial<Outfit>>>> = {
+  azurier: { carrier: { gear: 'basket' } },
+  sylvaris: { hunter: { tool: 'bow', motion: 'shoot' }, policeman: { tool: 'spear', gear: 'shield', motion: 'thrust' }, scout: { gear: 'quiver' } },
+  khitari: { planter: { tool: 'dipper', gear: 'honey' } },
+};
+const DRESSED = new Map<string, Outfit>();
+
+/** Ausrüstung eines Berufs in einem Volk. */
+export function outfitOf(nation: NationId, profession: ProfessionId): Outfit {
+  const key = `${nation}/${profession}`;
+  const known = DRESSED.get(key);
+  if (known) return known;
+  const outfit = { ...OUTFITS[profession], ...NATIVE[nation][profession] };
+  DRESSED.set(key, outfit);
+  return outfit;
+}
+
+const ROBED = new Set<ProfessionId>(['scholar', 'priest', 'diplomat', 'banker', 'trader']);
+/** Trägt der Beruf ein langes Gewand? */
+export const isRobed = ({ cloth }: Outfit): boolean => [...ROBED].some((id) => OUTFITS[id].cloth === cloth);
 
 /** Kriminelle tragen Kapuze, Augenbinde und Brecheisen. */
 export const CRIMINAL: Outfit = { cloth: '#4d4a5e', trim: '#8a3b34', hat: 'hood', hatColor: '#34313f', tool: 'crowbar', gear: 'none', motion: 'pry', mask: '#221c2a' };

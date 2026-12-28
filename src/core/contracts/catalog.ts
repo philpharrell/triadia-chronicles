@@ -66,6 +66,21 @@ export interface NationDef {
   colors: { primary: string; secondary: string; accent: string; skin: string };
   /** Volksspezifische Warennamen. */
   goods: Record<GoodId, string>;
+  bonus: NationBonus;
+  /** Dieselben Boni in Worten für Spieler. */
+  bonusText: string;
+}
+
+/** Faktoren, 1 = keine Wirkung. */
+export interface NationBonus {
+  research: number;
+  restoreCost: number;
+  /** Reichweite und Schaden je Sekunde für Jäger, ab Phase 4 auch für Fernkämpfer. */
+  ranged: number;
+  /** Wachstum auf Plantagen. */
+  crops: number;
+  /** Lauf- und Tragetempo der Träger, ab Phase 4 auch der Händler. */
+  carrierSpeed: number;
 }
 
 export type BuildingCategory =
