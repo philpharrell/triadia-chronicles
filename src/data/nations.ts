@@ -1,4 +1,6 @@
-import type { NationDef, NationId } from '../core/contracts';
+import type { NationBonus, NationDef, NationId } from '../core/contracts';
+
+const NO_BONUS: NationBonus = { research: 1, restoreCost: 1, ranged: 1, crops: 1, carrierSpeed: 1 };
 
 /** Die drei spielbaren Völker mit Farben und eigenen Warennamen. */
 export const NATIONS: Record<NationId, NationDef> = {
@@ -18,6 +20,8 @@ export const NATIONS: Record<NationId, NationDef> = {
       special: 'Pilze',
       luxury: 'Pilzschnaps',
     },
+    bonus: { ...NO_BONUS, research: 1.1, restoreCost: 0.8 },
+    bonusText: 'Forscht 10 % schneller und restauriert 20 % günstiger.',
   },
   sylvaris: {
     id: 'sylvaris',
@@ -35,13 +39,15 @@ export const NATIONS: Record<NationId, NationDef> = {
       special: 'Kakao',
       luxury: 'Schokotörtchen',
     },
+    bonus: { ...NO_BONUS, ranged: 1.15, crops: 1.15 },
+    bonusText: 'Jägerinnen treffen 15 % weiter und stärker, Plantagen wachsen 15 % schneller.',
   },
   khitari: {
     id: 'khitari',
     name: 'Khitari',
-    tagline: 'Clevere Insektoide',
+    tagline: 'Geflügelte Waben-Insektoide',
     description:
-      'Die Khitari wohnen in organischen Kuppeln aus Chitin und bernsteingelben Waben. Sie denken schnell, arbeiten im Schwarm und feiern ihre Erfolge bei einer guten Rauchstange.',
+      'Die Khitari wohnen in organischen Kuppeln aus Chitin und bernsteingelben Waben. Sie hüten goldenen Honig, arbeiten im Schwarm und feiern ihre Erfolge bei einem Krug Honigmet.',
     colors: { primary: '#d98e1f', secondary: '#5b3a1e', accent: '#ffd36b', skin: '#a8743a' },
     goods: {
       wood: 'Holz',
@@ -49,8 +55,10 @@ export const NATIONS: Record<NationId, NationDef> = {
       food: 'Nahrung',
       iron: 'Eisen',
       weapons: 'Waffen',
-      special: 'Rauchmaden',
-      luxury: 'Rauchstangen',
+      special: 'Goldhonig',
+      luxury: 'Honigmet',
     },
+    bonus: { ...NO_BONUS, carrierSpeed: 1.15 },
+    bonusText: 'Träger laufen und tragen dank ihrer Flügel 15 % schneller.',
   },
 };

@@ -2,13 +2,14 @@ import type { BuildingId } from '../../core/contracts';
 import type { Brush } from '../kit/brush';
 import { emit } from '../kit/brush';
 import { crest, disc, flask, mug } from '../kit/civic';
-import { css, lit, mix } from '../kit/color';
+import { css, lit } from '../kit/color';
 import { onSurface, paintSurface, project } from '../kit/iso3d';
-import { barrel, contactShadow, sack, shrub, torch } from '../kit/props';
+import { barrel, contactShadow, shrub, torch } from '../kit/props';
 import { cylinder, facing, revolve } from '../kit/shapes';
 import { dab, line, poly } from '../kit/surface';
 import { burrow, combWindow, dome, hive, horn, KH, khitariKit as kit, ribs } from './khitariKit';
-import { pot } from './khitariProps';
+import { mead } from './khitariMead';
+import { pot, vat } from './khitariProps';
 
 const PLAIN = { style: 'plain', rows: 1, columns: 1 } as const;
 /** Umrechnung von der halben Drehfläche auf die ganze der Waben. */
@@ -45,28 +46,6 @@ function largeHouse(b: Brush): void {
   pot(b, 0.62, 0.42, 1.1);
   pot(b, 0.44, 0.62, 0.85);
   shrub(b, -0.8, 0.56, 4.6, KH.moss, '#ffcf5c');
-}
-
-/** Durchscheinende Glasblase mit brodelndem Inhalt auf Chitinfüßen. */
-function vat(b: Brush, x: number, y: number, r: number, color: string): void {
-  const [px, py] = project([x, y, 0]);
-  const cy = py - r - 9;
-  dab(b.ground, px + 2, py + 1, r * 1.1, r * 0.45, 0, 'rgba(36,20,30,0.42)');
-  for (const side of [-1, 1]) horn(b, px + side * r * 0.9, py + 1, px + side * r * 0.6, cy + r * 0.2, side * r * 0.5, 2.4);
-  dab(b.ctx, px, cy, r + 1.4, r * 1.12 + 1.4, 0, KH.chitinDark);
-  const strong = b.lit ? color : css(mix(color, '#5a5060', 0.5));
-  const fill = b.ctx.createRadialGradient(px - r * 0.34, cy - r * 0.4, 0, px, cy, r * 1.2);
-  fill.addColorStop(0, b.lit ? '#ffffff' : '#c8c2c4');
-  fill.addColorStop(0.4, strong);
-  fill.addColorStop(1, css(mix(color, '#24103c', 0.5)));
-  b.ctx.fillStyle = fill;
-  b.ctx.beginPath();
-  b.ctx.ellipse(px, cy, r, r * 1.12, 0, 0, Math.PI * 2);
-  b.ctx.fill();
-  for (const [ox, oy, k] of [[0.3, 0.36, 0.16], [-0.1, 0.5, 0.11], [0.1, 0.02, 0.13], [0.44, -0.14, 0.09]] as const) dab(b.ctx, px + ox * r, cy + oy * r, k * r, k * r, 0, 'rgba(255,255,255,0.55)');
-  dab(b.ctx, px - r * 0.42, cy - r * 0.5, r * 0.18, r * 0.36, 0.6, 'rgba(255,255,255,0.8)');
-  dab(b.ctx, px, cy - r * 1.1, r * 0.46, r * 0.22, 0, KH.shell);
-  b.emitters.push({ kind: 'bubble', x: px, y: cy - r * 1.12, size: r * 0.9, color }, { kind: 'window', x: px, y: cy, size: r * 2.6 });
 }
 
 /** Forschungswabe: violette Kuppel mit Facettenauge, Röhren führen zu drei brodelnden Glasblasen. */
@@ -227,51 +206,6 @@ function police(b: Brush): void {
   torch(b, 0.86, 0.16, 15);
 }
 
-/** Manufaktur: drei glimmende Rauchstangen als Schlote, dazu Trockengestelle voller Blätter. */
-function luxuryFactory(b: Brush): void {
-  kit.ground(b);
-  const cigar = (x: number, y: number, z: number, h: number, r: number): void => {
-    const stick = revolve(x, y, [[r * 0.8, z], [r, z + h * 0.3], [r, z + h * 0.75], [r * 0.84, z + h]]);
-    paintSurface(b.ctx, stick, { color: '#8a5230', style: 'plank', rows: 1, columns: 7, rng: b.rng, jitter: 0.14, gap: 0.5 });
-    paintSurface(b.ctx, (u, v) => stick(u, 0.34 + v * 0.16), { ...PLAIN, color: '#d8402f', rng: b.rng });
-    for (const v of [0.33, 0.51]) line(b.ctx, Array.from({ length: 11 }, (_, i) => project(stick(i / 10, v))), '#f3c94f', 1.4);
-    const [px, py] = project([x, y, z + h]);
-    dab(b.ctx, px, py + 1, r * 40, r * 27, 0, '#8d8690');
-    dab(b.ctx, px, py, r * 34, r * 18, 0, b.lit ? '#ff8a2e' : '#5a4a52');
-    dab(b.ctx, px - 0.6, py - 0.4, r * 18, r * 9, 0, b.lit ? '#ffe08a' : '#77666c');
-    b.emitters.push({ kind: 'smoke', x: px, y: py - 3, size: 7 }, { kind: 'window', x: px, y: py, size: 12 });
-  };
-  cigar(-0.06, -0.7, 0, 88, 0.13);
-  const x = -0.2;
-  const y = -0.14;
-  contactShadow(b, x, y, 0.64);
-  const shell = hive(b, x, y, dome(0.62, 0, 44), '#c9863a', 5.8);
-  ribs(b, shell, 7, 3.6);
-  for (const side of [-1, 0.2, 0.9]) combWindow(b, shell, around(side), 0.34, 4.6);
-  cigar(-0.36, -0.2, 34, 48, 0.12);
-  cigar(0.06, -0.24, 30, 38, 0.11);
-  burrow(b, -0.28, 0.5, 0.19, 17);
-  // Gestelle mit trocknenden Blättern.
-  for (const [ox, oy] of [[0.72, -0.22], [0.66, 0.26]] as const) {
-    const a = project([ox - 0.2, oy + 0.2, 0]);
-    const c = project([ox + 0.2, oy - 0.2, 0]);
-    dab(b.ground, (a[0] + c[0]) / 2, (a[1] + c[1]) / 2 + 2, 16, 5, 0, 'rgba(36,20,30,0.36)');
-    for (const [px, py] of [a, c]) horn(b, px, py, px, py - 28, px === a[0] ? -4 : 4, 2.2);
-    line(b.ctx, [[a[0] - 1, a[1] - 25], [c[0] + 1, c[1] - 25]], KH.chitinDark, 2.6);
-    for (let i = 0; i < 6; i += 1) {
-      const t = 0.1 + i * 0.16;
-      const px = a[0] + (c[0] - a[0]) * t;
-      const py = a[1] - 24;
-      const tone = ['#9a8a3a', '#b07a34', '#7f8f3a'][i % 3] ?? '#9a8a3a';
-      dab(b.ctx, px, py + 8, 2.8, 8.4, 0.08, css(mix(tone, '#2b1730', 0.45)));
-      dab(b.ctx, px - 0.4, py + 7.4, 2.2, 7.4, 0.08, tone);
-      line(b.ctx, [[px - 0.4, py], [px - 0.2, py + 14]], 'rgba(60,40,20,0.5)', 0.6);
-    }
-  }
-  sack(b, -0.72, 0.6, '#a8743a');
-  sack(b, -0.56, 0.72, '#c9a05e');
-}
-
 export const khitariCity: Partial<Record<BuildingId, (b: Brush) => void>> = {
-  largeHouse, laboratory, tavern, police, luxuryFactory,
+  largeHouse, laboratory, tavern, police, luxuryFactory: mead,
 };

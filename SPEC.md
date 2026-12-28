@@ -97,3 +97,15 @@ Zahlen stehen in `src/data/` und in den Fachmodulen. Das Spiel ist für Einsteig
 **Stadtgebiet:** Der Radius beträgt anfangs 14 Kacheln und wächst ab 24 Einwohnern um eine Kachel je 8 weitere, höchstens auf 18. Er schrumpft nicht. Zwei Rathäuser brauchen 28 Kacheln Abstand. Was sich später überschneidet, gehört der näheren Stadt.
 
 **Reihenfolge je Schritt:** Stadt, Forschung, Wirtschaft und Bürger, Trampelpfade, Nebel. Die Stadt berechnet `morale.tempo`, Steuern, Unterhalt und Kriminalität. Die Wirtschaft bewegt Kriminelle und Polizisten.
+
+## Völker
+Alle Völker teilen sich Grundwaren, Gebäude und Bauablauf. Unterschiede sind Aussehen, Namen, Spezialkette und Boni.
+
+**Boni:** `NationDef.bonus` enthält Faktoren, `bonusText` dieselben Boni in Worten. Ein Test vergleicht die Zahlen.
+- **Azurier:** Forschung +10 % (mehr Punkte für dasselbe Gold), Restaurieren 20 % günstiger
+- **Sylvaris:** Jägerinnen werfen 15 % weiter und erlegen Wild schneller, der letzte Schlag bleibt aus der Nähe. Beete wachsen 15 % schneller, auch bei Pflege.
+- **Khitari:** Träger laufen 15 % schneller, mit und ohne Ware
+
+Forschung und Restaurierung richten sich nach dem Volk des Reichs, Beete nach dem Gebäude, Jagd und Tempo nach dem Bürger.
+
+**Große Bilder:** `src/assets/artRegistry.ts` ist die einzige Stelle mit Dateinamen. `artPicture(id, klasse)` zeigt das Bild über einem Farbverlauf. Fehlt die Datei, bleibt der Verlauf. Eine Datei unter gleichem Namen zu überschreiben genügt. Völkerbilder laden erst, wenn die Karte offen ist.

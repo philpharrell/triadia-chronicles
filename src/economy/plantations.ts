@@ -1,5 +1,6 @@
 /** Wachstum der Beete und Überfälle durch Wildtiere. */
 import type { BuildingState, SettlementState, SimContext, SimSystem } from '../core/contracts';
+import { NATIONS } from '../data/nations';
 import type { Announcer } from './Announcer';
 import { isProtected } from './protection';
 import { RAID_AFTERMATH_SECONDS } from './wildlife/WildlifeSystem';
@@ -64,7 +65,7 @@ export class PlantationSystem implements SimSystem {
     const { beds } = plantation;
     for (let bed = 0; bed < beds.length; bed += 1) {
       const growth = beds[bed] ?? 0;
-      if (growth > 0 && growth < 1) beds[bed] = Math.min(1, growth + dt / GROW_SECONDS);
+      if (growth > 0 && growth < 1) beds[bed] = Math.min(1, growth + (dt * NATIONS[plantation.nation].bonus.crops) / GROW_SECONDS);
     }
   }
 

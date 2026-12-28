@@ -1,5 +1,6 @@
 import type { CitizenState, PointTarget, Selection } from '../../core/contracts';
 import { buildingById } from '../../core/realm';
+import { STATURE } from '../../assets/figures/bodies';
 import { selectedCitizens } from '../../core/selection';
 import { SpritePool } from '../SpritePool';
 import { forEachImage } from '../view';
@@ -11,8 +12,6 @@ import { rubbleKey } from './RubbleLayer';
 import { statusOf } from './StatusLayer';
 
 interface Marked { x: number; y: number; marker: 'ring' | 'footRing' | 'diamond'; size: number; top: number }
-
-const CITIZEN_TOP = 38;
 
 /** Pulsierende Markierung am Boden, ein Pfeil über einer Einzelauswahl und die Ziele laufender Befehle. */
 export class SelectionLayer {
@@ -45,7 +44,7 @@ export class SelectionLayer {
       if (!ids.includes(citizen.id) || citizen.inside !== null) continue;
       this.goal(frame, citizen);
       const { x, y } = entityAt(frame.state, citizen, frame.alpha, this.spot);
-      this.draw(frame, { x, y, marker: 'footRing', size: 1, top: ids.length === 1 ? CITIZEN_TOP : 0 });
+      this.draw(frame, { x, y, marker: 'footRing', size: STATURE[citizen.nation].ring, top: ids.length === 1 ? STATURE[citizen.nation].top + 2 : 0 });
     }
   }
 
@@ -100,7 +99,7 @@ export class SelectionLayer {
         const criminal = state.criminals.find(({ id }) => id === target.id);
         if (!criminal || !fog.isVisible(criminal.x, criminal.y)) return null;
         const { x, y } = entityAt(state, criminal, alpha, this.spot);
-        return { x, y, marker: 'footRing', size: 1, top: CITIZEN_TOP };
+        return { x, y, marker: 'footRing', size: STATURE[criminal.nation].ring, top: STATURE[criminal.nation].top + 2 };
       }
       case 'citizen': return null;
     }

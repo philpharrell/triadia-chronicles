@@ -12,7 +12,7 @@ export function citizenFrame(columns: number, clip: keyof typeof CITIZEN_CLIPS, 
 }
 
 /** Arbeitsbewegung eines Berufs. */
-export type Motion = 'chop' | 'mine' | 'hammer' | 'thrust' | 'plant' | 'gather' | 'look' | 'tend' | 'raise' | 'pry';
+export type Motion = 'chop' | 'mine' | 'hammer' | 'thrust' | 'plant' | 'gather' | 'look' | 'tend' | 'raise' | 'pry' | 'shoot';
 /** Grundhaltung eines ganzen Bogens: normal, geduckt schleichend oder rennend mit erhobenem Werkzeug. */
 export type Stance = 'normal' | 'sneak' | 'chase';
 
@@ -48,6 +48,8 @@ const WORK: Record<Motion, { both: boolean; keys: readonly Key[] }> = {
   look: { both: true, keys: [[4.2, 3.4, 1.5, 0.2], [4.2, 3.5, 1.48, 0.2], [4.3, 3.6, 1.44, 0.3], [4.4, 3.7, 1.42, 0.4], [4.3, 3.6, 1.44, 0.3], [4.2, 3.5, 1.48, 0.2]] },
   raise: { both: true, keys: [[3.4, 0.4, 0.1, 0.2], [3, 3, -0.1, -0.4], [3, 4.4, -0.15, -0.6], [3.6, 0.6, 0.04, 0.8], [3.8, -1.8, 0.1, 1.6], [3.6, -1, 0.06, 1]] },
   pry: { both: true, keys: [[3.6, -3, 0.8, 1.2], [4.4, -3.6, 1.2, 2], [4.6, -4.2, 1.5, 2.8], [3.6, -3.2, 0.9, 1.6], [2.4, -1.6, 0.2, 0], [3, -2.2, 0.5, 0.6]] },
+  // Die Neigung sagt hier, wie weit die Sehne gespannt ist: Das fünfte Bild lässt los.
+  shoot: { both: true, keys: [[4.6, -1.6, 0.1, 0.2], [5.4, -0.4, 0.45, 0], [5.8, 0, 0.8, -0.2], [5.8, 0, 1, -0.3], [5.8, 0, 0, 0.2], [5.4, -0.6, 0.02, 0.2]] },
   tend: { both: false, keys: [[3.2, -2.6, 0.2, 0.4], [3.4, -2.2, 0.26, 0.5], [3.6, -1.8, 0.32, 0.6], [3.6, -1.7, 0.34, 0.6], [3.4, -2.1, 0.28, 0.5], [3.2, -2.5, 0.22, 0.4]] },
 };
 

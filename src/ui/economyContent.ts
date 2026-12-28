@@ -34,7 +34,7 @@ export interface ResourceEntry {
   facts: readonly string[];
 }
 
-const SPECIAL_ICON: Readonly<Record<NationId, IconName>> = { azurier: 'mushroom', sylvaris: 'cocoa', khitari: 'grub' };
+const SPECIAL_ICON: Readonly<Record<NationId, IconName>> = { azurier: 'mushroom', sylvaris: 'cocoa', khitari: 'honey' };
 export function goodIcon(good: StoredGood, nation: NationId): IconName {
   return good === 'special' ? SPECIAL_ICON[nation] : good;
 }

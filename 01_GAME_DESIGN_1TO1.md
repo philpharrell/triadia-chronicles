@@ -14,12 +14,16 @@ Alle 3 Völker teilen sich die strategische Tiefe, haben aber eigene Architektur
 |---|---|---|---|
 | **Optik & Architektur** | Warm-gemütliche Rundhäuser, blaue Haut, humorvoll | Elegante Holz-/Steintempel, grüne/goldene Banner | Organische Chitin-/Waben-Kuppeln, bernsteingelb |
 | **Ausbildungsgebäude** | Schule | Schule | Verpuppungsstätte |
-| **Spezial-Plantage** | Pilzfarm (Pilze) | Kakaoplantage (Kakao) | Madenfarm (Rauchmaden) |
-| **Luxus-Genussmittel** | Pilzschnaps (Brennerei) | Schokotörtchen (Konditorei) | Rauchstangen / Zigarillos (Manufaktur) |
-| **Haupt-Vergnügen** | Wirtshaus & Zirkus | Kriegertafel & Theater | Fest-/Orgienhalle & Arena |
+| **Spezial-Plantage** | Pilzfarm (Pilze) | Kakaoplantage (Kakao) | Wabenfarm / Nektar-Imkerei (Goldhonig) |
+| **Luxus-Genussmittel** | Pilzschnaps (Brennerei) | Schokotörtchen (Konditorei) | Honigmet / Nektar-Elixier (Met-Brauerei) |
+| **Haupt-Vergnügen** | Wirtshaus & Zirkus | Kriegertafel & Theater | Fest-/Summhalle & Arena |
 | **Kaserne-Einheiten** | Bogenschütze, Schwertkämpfer, Hammerträger, Saboteur | Armbrustschützin, Langschwertkämpferin, Saboteurin | Feuerspucker (Pyro), Klauenkrieger, Berserker |
 | **Tier-/Belagerungsfarm** | Reit-Kreaturen (Sprengkäfer, Flugdrache, Nektar-Heiler) | Katapult & Kanone | Saboteur-Käfer, Spuck-Kreatur, Brutwächter |
+| **Volksbonus** | +10 % Forschungsgeschwindigkeit, Restaurierung 20 % günstiger | +15 % Reichweite und Schaden für Jägerinnen und Fernkämpferinnen, Plantagen wachsen 15 % schneller | Träger und Händler laufen und tragen 15 % schneller |
+| **Erscheinung** | Klein, stämmig, blaue Haut, runde Gesichter, Latzhosen und Schürzen, Schiebermützen oder Tüftlerbrillen | Schlank, hochgewachsen, geflochtene Haare, Blätterschmuck, grün-braune Lederrüstung | Aufrecht gehende, bernsteingelbe Insektoide mit Fühlern, hellen Flügeln, Werkzeuggürteln und Honiggefäßen |
 | **Magie-Gebäude** | Magierturm (Magier & Meistermagier) | Alchemiebau (Alchemistin & Meisterin) | Beschwörerstätte (Anbeter & Beschwörer) |
+
+Wirtschaft und Bauablauf sind für alle Völker gleich, auch die Umwandlung 1:2 der Spezialware in Nahrung. Unterschiede entstehen nur durch die Zeilen dieser Tabelle.
 
 ## C. Bürger-, Berufs- & Betreiber-System (Kern-Besonderheit)
 - **Bevölkerungswachstum:** Wohnhäuser erhöhen das Bevölkerungslimit (Kleines Wohnhaus = 3 Bürger, Großes Wohnhaus = 6–8 Bürger, wirtschaftlicher pro Unterhalt; Rathaus allein trägt 3 Bürger). Bei guter Motivation und genug Nahrung entstehen im Rathaus/Wohnhaus neue **freie Träger**.
@@ -38,8 +42,8 @@ Alle 3 Völker teilen sich die strategische Tiefe, haben aber eigene Architektur
   - **Eisen:** Mine (betrieben durch Bergarbeiter/Steinmetz) verbraucht **Holz** und fördert **Eisen**.
   - **Waffen:** Waffenschmiede wandelt **Eisen** in **Waffen** um (Voraussetzung für fortgeschrittene Militäreinheiten).
 - **Spezial-Rohstoff & Prozent-Umwandlung (wichtigste Wirtschaftsmechanik!):**
-  - Plantagenbauer pflanzt Pilze / Kakao / Maden an; sobald sie reif sind, tragen Träger sie ins Lager.
-  - Im Lager-/Rathausmenü gibt es einen **Schieberegler (0–100 %)** für die automatische Umwandlung in Nahrung (**1 Spezialrohstoff = 2 Nahrung**) sowie einen Sofort-Umwandeln-Button. Der Rest geht an die Luxus-Fabrik (Pilzschnaps / Schokotörtchen / Zigarillos) oder in den Handel.
+  - Plantagenbauer pflanzt Pilze / Kakao / Honigwaben an; sobald sie reif sind, tragen Träger sie ins Lager.
+  - Im Lager-/Rathausmenü gibt es einen **Schieberegler (0–100 %)** für die automatische Umwandlung in Nahrung (**1 Spezialrohstoff = 2 Nahrung**) sowie einen Sofort-Umwandeln-Button. Der Rest geht an die Luxus-Fabrik (Pilzschnaps / Schokotörtchen / Honigmet) oder in den Handel.
 - **Lagerkapazität:** Rathaus lagert 25 Einheiten pro Gut; jedes **Lagerhaus** erhöht die Kapazität um **+25**. Volle Lager melden *„Deine Lager sind voll“* und stoppen den Abtransport.
 
 ## E. Finanzen, Steuern, Forschung, Bedürfnisse & Kriminalität
@@ -73,13 +77,13 @@ Alle 3 Völker teilen sich die strategische Tiefe, haben aber eigene Architektur
 5. **Forschungslabor** (30 Technologien, Gelehrter)
 6. **Lagerhaus** (+25 Lagerkapazität pro Gut)
 7. **Spähturm / Ausguck** (deckt großen Nebelbereich auf, Späher)
-8. **Spezial-Plantage** (Pilze / Kakao / Maden)
-9. **Wirtshaus / Kriegertafel / Orgienhalle** (Basis-Unterhaltung)
+8. **Spezial-Plantage** (Pilze / Kakao / Goldhonig)
+9. **Wirtshaus / Kriegertafel / Summhalle** (Basis-Unterhaltung)
 10. **Marktplatz** (Handel, Händler)
 11. **Botschaft** (Diplomatie, Diplomat, max. 1/Stadt)
 12. **Polizeiwache** (senkt Kriminalität, Polizist)
 13. **Zeitungsstand / Infostätte** (Information & Motivation)
-14. **Luxus-Fabrik** (Pilzschnaps / Schokotörtchen / Zigarillos)
+14. **Luxus-Fabrik** (Pilzschnaps / Schokotörtchen / Honigmet)
 15. **Tempel** (Motivation + **Priester/Heiler**, der verwundete Einheiten heilt)
 16. **Mine** (verbraucht Holz → fördert Eisen)
 17. **Waffenschmiede** (verbraucht Eisen → produziert Waffen)

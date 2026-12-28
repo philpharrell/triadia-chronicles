@@ -1,5 +1,5 @@
 /** Innerer Zustand eines Bürgers. Nach außen gilt nur CitizenState. */
-import type { BuildingState, CitizenState, CitizenTask, GoodId, MovingEntity, TrainingOrder } from '../core/contracts';
+import type { BuildingState, CitizenState, CitizenTask, GoodId, MovingEntity, NationId, ProfessionId, TrainingOrder } from '../core/contracts';
 import type { Home } from './home';
 
 /** Nach `failed` macht der Bürger eine kurze Pause, nach `done` geht es sofort weiter. */
@@ -31,7 +31,7 @@ export interface Training {
 
 /** Alles, was auf Kachelwegen läuft: Bürger und Kriminelle. */
 export interface Traveller {
-  readonly figure: MovingEntity & { readonly carrying?: GoodId | null };
+  readonly figure: MovingEntity & { readonly nation: NationId; readonly carrying?: GoodId | null; readonly profession?: ProfessionId };
   /** Seitlicher Versatz zur Kachelmitte. */
   readonly laneX: number;
   readonly laneY: number;

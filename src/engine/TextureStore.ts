@@ -1,4 +1,5 @@
 import { CanvasSource, ImageSource, Rectangle, Texture } from 'pixi.js';
+import { NATION_IDS } from '../core/contracts';
 import type { EffectKey } from '../assets/effects';
 import { paintEffect } from '../assets/effects';
 import { blurAlpha, createCanvas } from '../assets/kit/surface';
@@ -14,6 +15,7 @@ const ATLAS_LIMIT = 520;
 const SINGLE_BUDGET = 420 * 1024 * 1024;
 /** Jünger Benutztes bleibt in jedem Fall, gezählt in Bildern. */
 const KEEP_FRAMES = 900;
+const FOREIGN_FRAMES = 240;
 /** Vorsorglich gemalt wird nur alle paar Bilder und nur, wenn nichts Sichtbares wartet. */
 const WISH_PAUSE = 12;
 /** Grafiken mit geworfenem Schatten. Ruhende Gebäude benutzen den ihres normalen Bilds. */
@@ -49,12 +51,19 @@ export interface EffectSprite { texture: Texture; unit: number; anchorX: number;
 const sizeOf = (image: Picture): [number, number] =>
   image instanceof HTMLCanvasElement ? [image.width, image.height] : [image.naturalWidth, image.naturalHeight];
 
+const NATIONS = new Set<string>(NATION_IDS);
+const isForeign = (key: SpriteKey, kept: ReadonlySet<string>): boolean => {
+  const nation = key.split('/')[1] ?? '';
+  return NATIONS.has(nation) && !kept.has(nation);
+};
+
 /** Besitzt alle Sprite-Texturen, malt Fehlendes nach und nach und packt Kleines in Atlanten. */
 export class TextureStore {
   private readonly pages: Page[] = [];
   private readonly singles = new Map<SpriteKey, { source: CanvasSource | ImageSource; bytes: number; used: number }>();
   private readonly wishes: SpriteKey[] = [];
   private singleBytes = 0;
+  private nations: ReadonlySet<string> | null = null;
   private frameCount = 0;
   private readonly sprites = new Map<SpriteKey, Sprite2D>();
   private readonly effects = new Map<EffectKey, EffectSprite>();
@@ -83,6 +92,11 @@ export class TextureStore {
   wish(keys: Iterable<SpriteKey>): void {
     this.wishes.length = 0;
     for (const key of keys) if (!this.sprites.has(key)) this.wishes.push(key);
+  }
+
+  /** Große Grafiken anderer Völker als dieser verschwinden, sobald sie kurze Zeit ungenutzt sind. */
+  keepNations(nations: ReadonlySet<string>): void {
+    this.nations = nations;
   }
 
   private touch(key: SpriteKey): void {
@@ -116,7 +130,8 @@ export class TextureStore {
       const wish = this.wishes.shift();
       if (wish !== undefined && !this.sprites.has(wish)) this.waiting.add(wish);
     }
-    if (this.singleBytes > SINGLE_BUDGET) this.evict();
+    if (this.singleBytes > SINGLE_BUDGET) this.evict(KEEP_FRAMES);
+    else if (this.nations) this.evict(FOREIGN_FRAMES, this.nations);
     const { resume } = this;
     this.resume = null;
     resume?.();
@@ -142,12 +157,12 @@ export class TextureStore {
     for (const { source } of this.singles.values()) source.destroy();
   }
 
-  /** Gibt die am längsten ungenutzte große Grafik frei. Wird sie wieder gebraucht, entsteht sie neu. */
-  private evict(): void {
+  /** Gibt die am längsten ungenutzte große Grafik frei, mit `kept` nur solche fremder Völker. Bei Bedarf entsteht sie neu. */
+  private evict(idle: number, kept?: ReadonlySet<string>): void {
     let oldest: SpriteKey | null = null;
-    let used = this.frameCount - KEEP_FRAMES;
+    let used = this.frameCount - idle;
     for (const [key, single] of this.singles) {
-      if (single.used >= used) continue;
+      if (single.used >= used || (kept && !isForeign(key, kept))) continue;
       oldest = key;
       used = single.used;
     }

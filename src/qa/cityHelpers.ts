@@ -68,9 +68,10 @@ export function worldOn(map: MapData, seed = 1, edit?: (settlement: SettlementSt
   const events: SimEvent[] = [];
   let id = 1;
   const nextId = (): number => id++;
-  const realm = createRealm(nextId(), 'azurier');
+  // Die Khitari haben weder bei Forschung noch bei Restaurierung einen Bonus.
+  const realm = createRealm(nextId(), 'khitari');
   learnAll(realm);
-  const home = createStartSettlement(map, 'azurier', realm.id, rng, nextId);
+  const home = createStartSettlement(map, 'khitari', realm.id, rng, nextId);
   Object.assign(home.storage.stock, { wood: 25, stone: 20, food: 20 });
   edit?.(home);
   const state: SimState = {

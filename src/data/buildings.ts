@@ -71,7 +71,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   plantation: {
     id: 'plantation',
     category: 'production',
-    names: { azurier: 'Pilzfarm', sylvaris: 'Kakaoplantage', khitari: 'Madenfarm' },
+    names: { azurier: 'Pilzfarm', sylvaris: 'Kakaoplantage', khitari: 'Wabenfarm' },
     description: 'Hier wächst der Spezialrohstoff deines Volkes. Wildtiere fressen ungeschützte Beete leer.',
     size: 3, cost: { wood: 14, stone: 4, gold: 40 }, buildSeconds: 35, upkeep: 2,
     operator: 'planter', population: 0, storageBonus: 0, sight: 5, territory: 0,
@@ -80,7 +80,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   tavern: {
     id: 'tavern',
     category: 'culture',
-    names: { azurier: 'Wirtshaus', sylvaris: 'Kriegertafel', khitari: 'Festhalle' },
+    names: { azurier: 'Wirtshaus', sylvaris: 'Kriegertafel', khitari: 'Summhalle' },
     description: 'Der erste Treffpunkt nach der Arbeit. Ein Wirt hält hier die Stimmung hoch.',
     size: 2, cost: { wood: 18, stone: 10, gold: 45 }, buildSeconds: 45, upkeep: 4,
     operator: 'innkeeper', population: 0, storageBonus: 0, sight: 5, territory: 0,
@@ -125,7 +125,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   luxuryFactory: {
     id: 'luxuryFactory',
     category: 'production',
-    names: { azurier: 'Brennerei', sylvaris: 'Konditorei', khitari: 'Manufaktur' },
+    names: { azurier: 'Brennerei', sylvaris: 'Konditorei', khitari: 'Met-Brauerei' },
     description: 'Veredelt den Spezialrohstoff zu einem begehrten Genussmittel.',
     size: 2, cost: { wood: 22, stone: 18, gold: 140 }, buildSeconds: 60, upkeep: 7,
     operator: 'innkeeper', population: 0, storageBonus: 0, sight: 5, territory: 0,

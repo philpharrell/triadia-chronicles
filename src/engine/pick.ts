@@ -1,4 +1,5 @@
-import type { AnimalKind, PointTarget, SimState, TilePos } from '../core/contracts';
+import type { AnimalKind, NationId, PointTarget, SimState, TilePos } from '../core/contracts';
+import { STATURE } from '../assets/figures/bodies';
 import { tileToWorld, worldToTile } from '../core/iso';
 import { wrap, wrapDelta } from '../core/torus';
 import type { FogField } from './ground/FogField';
@@ -12,11 +13,8 @@ import { forEachImage } from './view';
 
 /** Halbe Breite und Höhe der Trefferfläche in Weltpixeln. */
 const ANIMAL_BOX: Record<AnimalKind, readonly [number, number]> = { deer: [13, 28], boar: [13, 17], rabbit: [7, 11] };
-const CITIZEN_BOX = [8, 35] as const;
 /** Kleine bewegliche Ziele gewinnen knapp gegen gleich tiefe große. */
 const CREATURE_BONUS = 7;
-/** So viel vom Körper muss der Auswahlrahmen mindestens berühren können: halbe Breite und Höhe. */
-const BODY = [6, 29] as const;
 
 export interface Scene {
   state: SimState;
@@ -53,12 +51,13 @@ export function pick({ state, store, fog, alpha }: Scene, world: { x: number; y:
     if (creature && (outside > creature.outside || (outside === creature.outside && aside >= creature.aside))) return;
     creature = { target, depth: foot.y + CREATURE_BONUS, outside, aside };
   };
+  const bodyOf = ({ nation }: { nation: NationId }): readonly [number, number] => [STATURE[nation].half - 1, STATURE[nation].top - 2];
   const spot = { x: 0, y: 0 };
   for (const citizen of citizens) {
-    if (citizen.inside === null && fog.isVisible(citizen.x, citizen.y)) consider({ kind: 'citizen', id: citizen.id }, entityAt(state, citizen, alpha, spot), ...CITIZEN_BOX);
+    if (citizen.inside === null && fog.isVisible(citizen.x, citizen.y)) consider({ kind: 'citizen', id: citizen.id }, entityAt(state, citizen, alpha, spot), ...bodyOf(citizen));
   }
   for (const criminal of criminals) {
-    if (fog.isVisible(criminal.x, criminal.y)) consider({ kind: 'criminal', id: criminal.id }, entityAt(state, criminal, alpha, spot), ...CITIZEN_BOX);
+    if (fog.isVisible(criminal.x, criminal.y)) consider({ kind: 'criminal', id: criminal.id }, entityAt(state, criminal, alpha, spot), ...bodyOf(criminal));
   }
   for (const animal of animals) {
     if (fog.isVisible(animal.x, animal.y)) consider({ kind: 'animal', id: animal.id }, entityAt(state, animal, alpha, spot), ...ANIMAL_BOX[animal.kind]);
@@ -107,10 +106,12 @@ export function pick({ state, store, fog, alpha }: Scene, world: { x: number; y:
 export function citizensIn({ state, fog, alpha }: Scene, area: View, accept?: (id: number) => boolean): number[] {
   const spot = { x: 0, y: 0 };
   const ids: number[] = [];
-  const [halfWidth, height] = BODY;
   for (const citizen of state.citizens) {
     if (citizen.inside !== null || !fog.isVisible(citizen.x, citizen.y) || accept?.(citizen.id) === false) continue;
     const position = entityAt(state, citizen, alpha, spot);
+    // Der Rahmen muss den Körper berühren, Hut und Flügel zählen nicht.
+    const halfWidth = STATURE[citizen.nation].half - 3;
+    const height = STATURE[citizen.nation].top - 7;
     let inside = false;
     forEachImage(state.map, position.x, position.y, area, height, (x, y) => {
       inside ||= x + halfWidth >= area.left && x - halfWidth <= area.right && y >= area.top && y - height <= area.bottom;

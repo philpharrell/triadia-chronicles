@@ -1,6 +1,6 @@
 import type { Ctx } from '../kit/surface';
 import { dab, line, poly } from '../kit/surface';
-import type { Gear, Outfit, Tool } from './outfits';
+import type { Outfit, Tool } from './outfits';
 import type { BodyPoint, Figure } from './skeleton';
 
 const STEEL = '#cdd6e2';
@@ -10,6 +10,7 @@ const DARK_STEEL = '#4d5464';
 const SHAFT: Partial<Record<Tool, readonly [number, number, string, number]>> = {
   axe: [11, 5, '#a06a40', 1.6], pick: [11, 5, '#a06a40', 1.6], hammer: [7.6, 3, '#a06a40', 1.7], spear: [14, 8, '#a8754a', 1.5],
   hoe: [10.4, 5.4, '#a06a40', 1.5], staff: [13, 8, '#b98a4e', 1.6], club: [6.4, 2, '#5c3b2c', 2.2], flag: [15, 5, '#8a5a38', 1.4], crowbar: [8, 3, '#6d7688', 1.5],
+  dipper: [9, 5, '#a06a40', 1.5],
 };
 
 /**
@@ -144,6 +145,22 @@ export function drawTool(figure: Figure, ctx: Ctx, { tool, trim }: Outfit, hand:
     case 'crowbar':
       head(() => line(ctx, shape([[-0.4, 0], [1.2, 1], [1, 3], [-0.8, 3.6]]), '#c3cad6', 1.7));
       break;
+    case 'dipper':
+      // Honiglöffel mit Rillen, von dem es golden tropft.
+      head(() => {
+        const [x, y] = figure.screen(along(fore));
+        for (const d of [-2.4, -0.8, 0.8, 2.4]) {
+          const [rx, ry] = figure.screen(along(fore + d));
+          dab(ctx, rx, ry, 3.1 - Math.abs(d) * 0.3, 1.5, 0, '#6d3f1c');
+          dab(ctx, rx, ry - 0.2, 2.5 - Math.abs(d) * 0.3, 0.95, 0, '#ffb52e');
+        }
+        line(ctx, [[x + 1, y + 1], [x + 1, y + 5]], '#ffb52e', 1.2);
+        dab(ctx, x + 1, y + 5.2, 0.9, 1.2, 0, '#ffd75e');
+      });
+      break;
+    case 'bow':
+      figure.mark(hand, () => bow(figure, ctx, hand, working ? tilt : 0, working), 0.6);
+      break;
     case 'club':
       figure.mark(along(fore), () => {
         const path = [figure.screen(along(2)), figure.screen(along(fore + 0.8))];
@@ -157,68 +174,18 @@ export function drawTool(figure: Figure, ctx: Ctx, { tool, trim }: Outfit, hand:
   }
 }
 
-/** Tragegestell, Schürze, Köcher, Korb oder Umhang. `hip` und `chest` sind Höhen, `lean` das Vorbeugen am Brustkorb. */
-export function drawGear(figure: Figure, ctx: Ctx, gear: Gear, outfit: Outfit, body: { hip: number; chest: number; belly: number; width: number; lean: number; swing: number }): void {
-  const { hip, chest, belly, width, lean, swing } = body;
-  switch (gear) {
-    case 'frame': {
-      // Leeres Tragegestell: zwei Holme, Sprossen und eine zusammengerollte Decke.
-      const back = -width - 2.4 + lean * 0.6;
-      const at = (s: number, z: number): BodyPoint => [back - (chest - z) * 0.04, s, z];
-      figure.mark([back, 0, (hip + chest) / 2], () => {
-        for (const [color, w] of [['#3d2622', 2.4], ['#c08a55', 1.3]] as const) {
-          for (const side of [-1, 1]) line(ctx, [figure.screen(at(side * 3.5, hip - 1)), figure.screen(at(side * 3.9, chest + 5))], color, w);
-          for (const z of [hip + 1.4, hip + 5, chest + 2.8]) line(ctx, [figure.screen(at(-3.8, z)), figure.screen(at(3.8, z))], color, w * 0.86);
-        }
-      }, -0.6);
-      figure.limb([back - 1, -3.2, hip + 0.8], [back - 1, 3.2, hip + 0.8], 1.7, 1.7, '#d8c08e', -0.9);
-      for (const side of [-1, 1]) figure.limb([width * 0.5 + lean * 0.6, side * width * 0.72, chest - 0.4], [width * 0.42 + lean * 0.4, side * width * 0.8, hip + 3.4], 0.62, 0.62, '#6d432c', 1.1);
-      break;
-    }
-    case 'apron':
-      figure.limb([belly * 0.36, 0, hip - 1.4], [belly * 0.42 + lean * 0.4, 0, hip + 4], belly * 0.82, belly * 0.7, outfit.cloth === '#f3e4c8' ? '#c9503c' : '#8a5a38', 0.8);
-      figure.limb([belly * 0.52, -belly * 0.4, hip + 0.8], [belly * 0.52, belly * 0.4, hip + 0.8], 1.05, 1.05, '#5d3a28', 1.6);
-      break;
-    case 'quiver':
-      figure.limb([-width - 0.6, 2.2, hip + 2], [-width - 1.4 + lean * 0.6, -1.8, chest + 1.4], 1.7, 2, '#7a4a30', -0.7);
-      figure.mark([-width - 1.4 + lean * 0.6, -1.8, chest + 1.4], () => {
-        for (const [ds, color] of [[-1.1, '#d8573f'], [0, '#fff3d8'], [1.1, '#d8573f']] as const) {
-          const foot = figure.screen([-width - 1.4 + lean * 0.6, -1.8 + ds, chest + 2]);
-          const tip = figure.screen([-width - 1.8 + lean * 0.6, -2.8 + ds * 1.5, chest + 6.6]);
-          line(ctx, [foot, tip], '#4d3226', 0.9);
-          line(ctx, [[(foot[0] + tip[0]) / 2, (foot[1] + tip[1]) / 2], tip], color, 1.8);
-        }
-      }, -0.4);
-      break;
-    case 'basket':
-      figure.limb([-width - 1.6, 0, hip + 1.4], [-width - 2 + lean * 0.5, 0, chest - 0.8], 2.9, 3.5, '#b98042', -0.8);
-      figure.mark([-width - 2 + lean * 0.5, 0, chest + 0.6], (x, y) => {
-        dab(ctx, x, y - 1, 4, 2.2, 0, '#6d4526');
-        dab(ctx, x, y - 1.2, 3.5, 1.8, 0, '#e8bb74');
-        for (const [dx, dy, color] of [[-1.6, -1.8, '#6fae4c'], [0.4, -2.4, '#8cc85c'], [1.8, -1.6, '#5a9a44']] as const) dab(ctx, x + dx, y + dy, 1.5, 1.2, 0, color);
-      }, -0.5);
-      break;
-    case 'pack': {
-      // Hoher Reiserucksack mit Schlafrolle und Kochtopf.
-      const back = -width - 2.2 + lean * 0.5;
-      figure.limb([back, 0, hip + 1.6], [back - 0.3, 0, chest + 1.4], 3.7, 3.4, '#9a6a3c', -0.8);
-      figure.limb([back - 0.4, -3.8, chest + 5], [back - 0.4, 3.8, chest + 5], 1.9, 1.9, '#5f8a86', -0.6);
-      figure.limb([back - 2.6, 0, hip + 1], [back - 2.6, 0, hip + 3], 2, 2, '#c08a55', -1.4);
-      figure.ball([back - 0.6, 3.9, hip + 2], 1.7, '#7b8496', -0.6);
-      for (const side of [-1, 1]) figure.limb([width * 0.5 + lean * 0.6, side * width * 0.72, chest - 0.4], [width * 0.42 + lean * 0.4, side * width * 0.8, hip + 3.4], 0.62, 0.62, '#5d3a28', 1.1);
-      break;
-    }
-    case 'satchel':
-      // Umhängetasche voller Zeitungen an der linken Hüfte.
-      figure.limb([width * 0.7 + lean * 0.5, width * 0.7, chest - 0.6], [0.6, -belly * 0.9, hip + 1.8], 0.6, 0.6, '#5d3a28', 1.2);
-      figure.limb([-0.8, -belly - 1, hip - 0.4], [1.4, -belly - 1, hip - 0.4], 2.4, 2.4, '#a8743a', 0.5);
-      figure.limb([-0.8, -belly - 1, hip + 2], [1.4, -belly - 1, hip + 2.2], 1.5, 1.5, '#fffaf0', 0.4);
-      break;
-    case 'cloak':
-      figure.limb([-3.4 - Math.abs(swing) * 1.1, 0, hip - 2.6], [-2.4 + lean * 0.5, 0, chest], 4.5, 2.9, outfit.hatColor, -0.2);
-      figure.ball([width * 0.86 + lean * 0.7, 0, chest - 0.2], 1.1, outfit.trim, 1.6);
-      break;
-    case 'none':
-      break;
+/** Langbogen in der Ebene aus Blickrichtung und Höhe. `draw` 0 bis 1 spannt die Sehne. */
+function bow(figure: Figure, ctx: Ctx, [f, s, z]: BodyPoint, draw: number, working: boolean): void {
+  const lean = working ? 0 : 0.5;
+  const at = (up: number, front: number): readonly [number, number] => figure.screen([f + front + up * lean * 0.5, s + (working ? 0 : up * 0.12), z + up]);
+  const limbs = [at(-9.6, -3.4), at(-7, -0.8), at(-3.4, 0.6), at(0, 0.2), at(3.4, 0.6), at(7, -0.8), at(9.6, -3.4)];
+  const notch = at(0, -3.4 - draw * 5.6);
+  line(ctx, [at(-9.6, -3.4), notch, at(9.6, -3.4)], '#fff3dc', 0.7);
+  line(ctx, limbs, '#3d2622', 2.9);
+  line(ctx, limbs, '#b9753c', 1.7);
+  line(ctx, [at(-1.4, 0.4), at(1.4, 0.4)], '#e2b93b', 2.6);
+  if (working && draw > 0.08) {
+    line(ctx, [notch, at(0, 5.4)], '#6b4630', 1.2);
+    line(ctx, [at(0, 4.6), at(0, 7)], '#e4eaf2', 2);
   }
 }
