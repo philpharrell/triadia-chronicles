@@ -1,5 +1,5 @@
 import type { Sprite } from 'pixi.js';
-import type { AnimalState, CitizenState, GoodId, MovingEntity } from '../../core/contracts';
+import type { AnimalState, CitizenState, CriminalState, GoodId, MovingEntity } from '../../core/contracts';
 import { torusDistance } from '../../core/torus';
 import { CONFIG } from '../../core/Config';
 import { ANIMAL_CLIPS } from '../../assets/figures/animals';
@@ -30,6 +30,9 @@ const WORK_BEAT = 6.4;
 /** Laufende Phase, stabile Blickrichtung und die letzte Verletzung je Lebewesen. */
 interface Gait { phase: number; facing: number; seen: number; hits: number; hurt: number }
 
+/** Schnelleres Hebeln, wenn etwas zerstört wird. */
+const PRY_BEAT = 9;
+
 export const citizenKey = ({ nation, profession }: CitizenState): SpriteKey => `citizen/${nation}/${profession}`;
 
 export class CreatureLayer {
@@ -53,6 +56,7 @@ export class CreatureLayer {
     this.shadows.begin();
     for (const animal of state.animals) this.animal(frame, animal);
     for (const citizen of state.citizens) this.citizen(frame, citizen);
+    for (const criminal of state.criminals) this.criminal(frame, criminal);
     this.pool.end();
     this.shadows.end();
     if (this.tick % 600 === 0) {
@@ -88,16 +92,15 @@ export class CreatureLayer {
       this.shadow(frame, animal.kind, x, y, alpha);
       const sprite = this.figure(art, column, gait.facing, x + shake, y, alpha, hovered, jump);
       if (sprite && pain > 0.25) sprite.tint = HIT_TINT;
-      if (raiding) this.crumbs(frame, animal, gait.facing, x, y, alpha);
+      if (raiding) this.crumbs(frame, animal.id, MOUTH[animal.kind] ?? 10, gait.facing, x, y, alpha);
     });
   }
 
-  /** Krümel fliegen vom Maul weg, solange das Tier am Beet frisst. */
-  private crumbs({ store, time }: Frame, { id, kind }: AnimalState, facing: number, x: number, y: number, alpha: number): void {
+  /** Krümel fliegen nach vorn weg, wo ein Tier frisst oder jemand etwas zerschlägt. */
+  private crumbs({ store, time }: Frame, id: number, reach: number, facing: number, x: number, y: number, alpha: number): void {
     const art = store.get('particle/crumbs');
     if (!art) return;
     const angle = (facing * Math.PI) / 4;
-    const reach = MOUTH[kind] ?? 10;
     const mouthX = x + Math.sin(angle) * reach;
     const mouthY = y + Math.cos(angle) * reach * 0.5 - 2;
     for (let i = 0; i < 3; i += 1) {
@@ -113,7 +116,9 @@ export class CreatureLayer {
     const { state, store, fog, view, time } = frame;
     const alpha = creatureAlpha(fog.level(citizen.x, citizen.y));
     if (alpha < 0.02) return;
-    const art = store.get(citizenKey(citizen));
+    // Bis der Bogen für die Verfolgung gemalt ist, läuft er mit dem gewöhnlichen.
+    const chasing = citizen.task === 'chase' && citizen.profession === 'policeman' ? store.get(`chase/${citizen.nation}`) : null;
+    const art = chasing ?? store.get(citizenKey(citizen));
     if (!art) return;
     const gait = this.gait(frame, citizen, 'citizen');
     const beat = time * (state.clock.speed > 0 ? 1 : 0) + citizen.id * 0.37;
@@ -122,21 +127,62 @@ export class CreatureLayer {
       : citizen.activity === 'work' ? citizenFrame(art.columns, 'work', beat * WORK_BEAT) : citizenFrame(art.columns, 'idle', beat * 1.4);
     const position = entityAt(state, citizen, frame.alpha, this.spot);
     const hovered = frame.hover?.kind === 'citizen' && frame.hover.id === citizen.id;
-    const load = citizen.carrying ? store.get(`goods/${citizen.nation}/${carriedGood(citizen, citizen.carrying)}`) : null;
-    const angle = (gait.facing * Math.PI) / 4;
-    const hop = citizen.moving ? Math.abs(Math.cos(gait.phase * Math.PI * 2)) : 0;
+    const good = goodOf(citizen);
+    const load = good ? store.get(`goods/${citizen.nation}/${good}`) : null;
     forEachImage(state.map, position.x, position.y, view, MARGIN, (x, y) => {
       this.shadow(frame, 'citizen', x, y, alpha);
       this.figure(art, column, gait.facing, x, y, alpha, hovered);
-      if (!load) return;
-      // Dem Betrachter zugewandt trägt der Bürger vor der Brust, sonst sichtbar auf dem Rücken.
-      const front = Math.cos(angle) > 0.4;
-      const reach = front ? 6 : -7;
-      // Von der Seite gesehen steckt die Last hinter der Schulter, sonst liegt sie vor dem Körper.
-      const depth = Math.abs(gait.facing) === 2 ? y - 0.03 : y + 0.03;
-      const goods = this.pool.frame(load, 0, x + Math.sin(angle) * reach, y + Math.cos(angle) * reach * 0.5 - (front ? 7.4 : 12) - hop, 1.12, depth);
-      if (goods) goods.alpha = alpha;
+      if (load) this.load(load, gait, citizen.moving, x, y, alpha);
     });
+  }
+
+  private load(good: Sprite2D, { facing, phase }: Gait, moving: boolean, x: number, y: number, alpha: number): void {
+    const angle = (facing * Math.PI) / 4;
+    const hop = moving ? Math.abs(Math.cos(phase * Math.PI * 2)) : 0;
+    // Dem Betrachter zugewandt trägt die Figur vor der Brust, sonst sichtbar auf dem Rücken.
+    const front = Math.cos(angle) > 0.4;
+    const reach = front ? 6 : -7;
+    // Von der Seite gesehen steckt die Last hinter der Schulter, sonst liegt sie vor dem Körper.
+    const depth = Math.abs(facing) === 2 ? y - 0.03 : y + 0.03;
+    const sprite = this.pool.frame(good, 0, x + Math.sin(angle) * reach, y + Math.cos(angle) * reach * 0.5 - (front ? 7.4 : 12) - hop, 1.12, depth);
+    if (sprite) sprite.alpha = alpha;
+  }
+
+  /** Schleicht geduckt, hebelt mit dem Brecheisen und flieht mit Beute und Staubfahne. */
+  private criminal(frame: Frame, criminal: CriminalState): void {
+    const { state, store, fog, view, time } = frame;
+    const alpha = creatureAlpha(fog.level(criminal.x, criminal.y));
+    if (alpha < 0.02) return;
+    const art = store.get(`criminal/${criminal.nation}`);
+    if (!art) return;
+    const gait = this.gait(frame, criminal, 'citizen');
+    const { activity, loot, moving, id } = criminal;
+    const beat = time * (state.clock.speed > 0 ? 1 : 0) + id * 0.37;
+    const busy = !moving && (activity === 'steal' || activity === 'vandalize');
+    const column = moving
+      ? citizenFrame(art.columns, 'walk', gait.phase * 8)
+      : busy ? citizenFrame(art.columns, 'work', beat * (activity === 'vandalize' ? PRY_BEAT : WORK_BEAT)) : citizenFrame(art.columns, 'idle', beat * 2);
+    const position = entityAt(state, criminal, frame.alpha, this.spot);
+    const hovered = frame.hover?.kind === 'criminal' && frame.hover.id === id;
+    const load = loot ? store.get(`goods/${criminal.nation}/${loot}`) : null;
+    forEachImage(state.map, position.x, position.y, view, MARGIN, (x, y) => {
+      this.shadow(frame, 'citizen', x, y, alpha);
+      this.figure(art, column, gait.facing, x, y, alpha, hovered);
+      if (load) this.load(load, gait, moving, x, y, alpha);
+      if (activity === 'vandalize' && busy) this.crumbs(frame, id, 8, gait.facing, x, y - 12, alpha);
+      if (activity === 'flee' && moving) this.trail(frame, criminal, x, y, alpha);
+    });
+  }
+
+  /** Kleine Staubwolken hinter Rennenden. */
+  private trail({ store, time }: Frame, { id, dirX, dirY }: MovingEntity, x: number, y: number, alpha: number): void {
+    const length = Math.hypot(dirX, dirY) || 1;
+    for (let i = 0; i < 3; i += 1) {
+      const age = (time * 1.5 + id * 0.3 + i / 3) % 1;
+      const back = 6 + age * 20;
+      const puff = this.pool.effect(store.effect('dust'), x - ((dirX - dirY) / length) * back * 0.8, y - ((dirX + dirY) / length) * back * 0.4 - age * 4, 0.1 + age * 0.13, y - 0.05);
+      puff.alpha = alpha * (1 - age) * 0.7;
+    }
   }
 
   private figure(art: Sprite2D, column: number, facing: number, x: number, y: number, alpha: number, hovered: boolean, lift = 0): Sprite | null {
@@ -170,6 +216,10 @@ export class CreatureLayer {
     return gait;
   }
 }
+
+/** Sichtbare Last. Wer in eine andere Stadt zieht, hat sein Bündel dabei. */
+const goodOf = (citizen: CitizenState): CarriedGood | null =>
+  citizen.carrying ? carriedGood(citizen, citizen.carrying) : citizen.task === 'move' ? 'bundle' : null;
 
 /** Jäger tragen Wildbret statt eines Beerenkorbs. */
 const carriedGood = ({ profession }: CitizenState, good: GoodId): CarriedGood =>

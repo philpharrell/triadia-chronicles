@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Fog, type AnimalState, type BuildingState } from '../core/contracts';
 import { torusDistance } from '../core/torus';
-import { BERRY_BATCH, BERRY_SECONDS, SAPLING_SCALE, treeAtStage, TREE_STAGES } from '../economy/NodeSystem';
+import { BERRY_BATCH, BERRY_SECONDS } from '../economy/BerryPatch';
+import { SAPLING_SCALE, treeAtStage, TREE_STAGES } from '../economy/NodeSystem';
 import { isTempting, tastiestBed } from '../economy/plantations';
 import { hungerOf } from '../economy/PopulationSystem';
 import { isProtected, PROTECTION_RADIUS } from '../economy/protection';
@@ -9,7 +10,7 @@ import { HERDS } from '../economy/wildlife/species';
 import { nextBed } from '../citizens/jobs/operate';
 import { Simulation } from '../sim/Simulation';
 import {
-  appoint, brokenRule, byProfession, economyOf, eventsOf, indexOf, must, onlyWorking, placeFinished, removeAnimals, run, runUntil,
+  capital, appoint, brokenRule, byProfession, economyOf, eventsOf, indexOf, must, onlyWorking, placeFinished, removeAnimals, run, runUntil,
   STEP,
 } from './economyHelpers';
 
@@ -40,16 +41,16 @@ describe('Plantage', () => {
     removeAnimals(sim);
     const plantation = placeFinished(sim, 'plantation');
     const planter = appoint(sim, must(byProfession(sim, 'carrier')[0], 'Träger'), 'planter');
-    sim.economy.setConversion(0);
+    sim.economy.setConversion(capital(sim.state).settlement.id, 0);
     runUntil(sim, 60, 'Betrieb', () => plantation.operatorPresent && plantation.beds.some((growth) => growth > 0));
     expect(plantation.operatorId).toBe(planter.id);
     expect(planter.inside).toBeNull();
-    const { stock } = sim.state.storage;
+    const { stock } = capital(sim.state).storage;
     runUntil(sim, 400, 'neun Ernten im Lager', () => {
       removeAnimals(sim);
       return stock.special >= 9;
     });
-    expect(sim.state.settlement.buildings).toContain(plantation);
+    expect(capital(sim.state).settlement.buildings).toContain(plantation);
   });
 
   it('wächst nicht ohne Betreiber und nicht in der Pause', () => {
@@ -88,7 +89,7 @@ describe('Überfälle', () => {
     const plantation = ripePlantation(sim);
     const hunter = appoint(sim, must(sim.state.citizens[0], 'Bürger'), 'hunter');
     // Volles Lager: Der Jäger hat keinen Grund, die Plantage zu verlassen.
-    const { storage } = sim.state;
+    const { storage } = capital(sim.state);
     storage.stock.food = storage.capacityPerGood;
     runUntil(sim, 60, 'Wache', () => isProtected(sim.state, plantation));
     run(sim, 300, () => {
@@ -103,7 +104,7 @@ describe('Überfälle', () => {
   it('brechen ab, sobald ein Jäger kommt', () => {
     const sim = start(2);
     const plantation = ripePlantation(sim);
-    const { animals, citizens, storage } = sim.state;
+    const { animals, citizens, storage } = capital(sim.state);
     runUntil(sim, 300, 'Überfall', () => animals.some(({ activity }) => activity === 'raid'));
     const raiders = animals.filter(({ activity }) => activity === 'raid');
     storage.stock.food = storage.capacityPerGood;
@@ -118,7 +119,7 @@ describe('Wildtiere und Jagd', () => {
 
   it.each(['rabbit', 'deer', 'boar'] as const)('%s: drei Treffer, dann trägt der Jäger das Fleisch heim', (kind) => {
     const sim = start(5);
-    const { state } = sim;
+    const state = capital(sim.state);
     onlyWorking(sim, []);
     const hunter = appoint(sim, must(state.citizens[0], 'Bürger'), 'hunter');
     const prey = must(state.animals.find((animal) => animal.kind === kind), kind);
@@ -142,7 +143,7 @@ describe('Wildtiere und Jagd', () => {
 
   it('sterben auch bei fünf Jägern nicht aus und kehren außer Sicht zurück', () => {
     const sim = start(6);
-    const { state } = sim;
+    const state = capital(sim.state);
     onlyWorking(sim, []);
     for (const citizen of state.citizens.slice(0, 5)) appoint(sim, citizen, 'hunter');
     const known = new Set(state.animals.map(({ id }) => id));
@@ -200,8 +201,8 @@ describe('Rohstoffe wachsen nach', () => {
 
   it('leere Bäume verschwinden, neue sprießen, und die Karte meldet nur sichtbare Änderungen', () => {
     const sim = start(9);
-    const { state } = sim;
-    const { map, storage } = state;
+    const state = capital(sim.state);
+    const { map, storage } = capital(state);
     const count = (): number => [...map.nodes.values()].filter(({ good }) => good === 'wood').length;
     const goal = count();
     onlyWorking(sim, byProfession(sim, 'woodcutter'));
@@ -234,8 +235,8 @@ describe('Rohstoffe wachsen nach', () => {
         .reduce((sum, { kind, amount }) => sum + (kind === 'berries' ? amount : 0), 0);
       onlyWorking(sim, []);
       const before = berries();
-      run(sim, 310);
-      expect(berries() - before).toBe((300 / BERRY_SECONDS) * BERRY_BATCH);
+      run(sim, 210);
+      expect(berries() - before).toBe((200 / BERRY_SECONDS) * BERRY_BATCH);
     }
   });
 });
@@ -247,7 +248,7 @@ describe('Nahrung und Bevölkerung', () => {
 
   it('jeder Bürger isst in 90 Sekunden 1 Nahrung', () => {
     const sim = start(11);
-    const { storage, citizens } = sim.state;
+    const { storage, citizens } = capital(sim.state);
     onlyWorking(sim, []);
     run(sim, 180.5);
     expect(citizens).toHaveLength(6);
@@ -256,7 +257,7 @@ describe('Nahrung und Bevölkerung', () => {
 
   it('wächst bis zum Limit, ein Träger je 40 Sekunden für 2 Nahrung', () => {
     const sim = start(12);
-    const { state } = sim;
+    const state = capital(sim.state);
     onlyWorking(sim, []);
     placeFinished(sim, 'smallHouse');
     const births: number[] = [];
@@ -274,7 +275,7 @@ describe('Nahrung und Bevölkerung', () => {
 
   it('hungert ohne Nahrung, wächst nicht, meldet es selten und erholt sich', () => {
     const sim = start(13);
-    const { state } = sim;
+    const state = capital(sim.state);
     onlyWorking(sim, []);
     placeFinished(sim, 'smallHouse');
     state.storage.stock.food = 0;
@@ -291,16 +292,16 @@ describe('Nahrung und Bevölkerung', () => {
 
   it('wandelt Spezialrohstoff im eingestellten Verhältnis und auf Wunsch sofort um', () => {
     const sim = start(14);
-    const { storage } = sim.state;
-    expect(sim.economy.convertNow()).toEqual({ ok: false, reason: 'nothingToConvert' });
+    const { storage } = capital(sim.state);
+    expect(sim.economy.convertNow(capital(sim.state).settlement.id)).toEqual({ ok: false, reason: 'nothingToConvert' });
     storage.stock.special = 10;
     storage.stock.food = 19;
-    expect(sim.economy.convertNow()).toEqual({ ok: true });
+    expect(sim.economy.convertNow(capital(sim.state).settlement.id)).toEqual({ ok: true });
     expect(storage.stock).toMatchObject({ special: 7, food: 25 });
-    expect(sim.economy.convertNow()).toEqual({ ok: false, reason: 'storageFull' });
-    sim.economy.setConversion(250);
+    expect(sim.economy.convertNow(capital(sim.state).settlement.id)).toEqual({ ok: false, reason: 'storageFull' });
+    sim.economy.setConversion(capital(sim.state).settlement.id, 250);
     expect(storage.specialToFoodPercent).toBe(100);
-    sim.economy.setConversion(-3);
+    sim.economy.setConversion(capital(sim.state).settlement.id, -3);
     expect(storage.specialToFoodPercent).toBe(0);
     expect(economyOf(sim).claims.owners()).toHaveLength(0);
   });

@@ -1,8 +1,9 @@
 import type { GameController } from '../core/contracts';
 import { NATIONS } from '../data/nations';
 import { describeConversion, describeConvertNow } from './buildingContent';
-import { createBar, el, part, setAttr, setText, setTip, setTipFacts, textButton } from './dom';
-import { amountOf, goodIcon, LEVEL_WORDS, levelOf, STORED_GOODS, type StoredGood } from './economyContent';
+import { activeView } from './cityView';
+import { createBar, el, part, setAttr, setHidden, setText, setTip, setTipFacts, textButton } from './dom';
+import { amountOf, goodIcon, LEVEL_WORDS, levelOf, showsLuxury, STORED_GOODS, type StoredGood } from './economyContent';
 import type { Feedback } from './Feedback';
 import { icon } from './icons';
 
@@ -31,10 +32,10 @@ export function createStoragePanel(game: GameController, feedback: Feedback): St
     list.append(element);
     let shownIcon = '';
     return () => {
-      const { state } = game;
-      const { nation } = state.settlement;
-      const { capacityPerGood } = state.storage;
-      const level = levelOf(state, good);
+      const view = activeView(game);
+      const { nation, storage: { capacityPerGood } } = view.city;
+      const level = levelOf(view, good);
+      setHidden(element, good === 'luxury' && !showsLuxury(view));
       const symbolName = goodIcon(good, nation);
       if (shownIcon !== symbolName) {
         shownIcon = symbolName;
@@ -43,9 +44,9 @@ export function createStoragePanel(game: GameController, feedback: Feedback): St
       setAttr(element, 'data-level', level);
       setText(name, NATIONS[nation].goods[good]);
       setText(word, LEVEL_WORDS[level]);
-      setText(value, String(amountOf(state, good)));
+      setText(value, String(amountOf(view, good)));
       setText(limit, `/${capacityPerGood}`);
-      bar.set(capacityPerGood > 0 ? amountOf(state, good) / capacityPerGood : 0);
+      bar.set(capacityPerGood > 0 ? amountOf(view, good) / capacityPerGood : 0);
     };
   };
   const goods = STORED_GOODS.map(createGood);
@@ -62,25 +63,25 @@ export function createStoragePanel(game: GameController, feedback: Feedback): St
   slider.setAttribute('aria-label', 'Anteil der Ernte, der zu Nahrung wird');
   const explain = el('p', 'hud-hint');
   const now = textButton('swap', 'Sofort umwandeln', 'hud-quiet', () => {
-    if (feedback.accept(game.convertNow(), now)) show();
+    if (feedback.accept(game.convertNow(game.city.id), now)) show();
   });
   slider.addEventListener('input', () => {
-    game.setConversion(Number(slider.value));
+    game.setConversion(game.city.id, Number(slider.value));
     show();
   });
 
   const show = (): void => {
-    const { state } = game;
+    const view = activeView(game);
     for (const refresh of goods) refresh();
-    const value = String(Math.round(state.storage.specialToFoodPercent));
+    const value = String(Math.round(view.city.storage.specialToFoodPercent));
     if (slider.value !== value) slider.value = value;
     slider.style.setProperty('--fill', `${value}%`);
     setAttr(slider, 'aria-valuetext', `${value} Prozent`);
-    setText(from, `${NATIONS[state.settlement.nation].goods.special} zu Nahrung`);
+    setText(from, `${NATIONS[view.city.nation].goods.special} zu Nahrung`);
     setText(percent, `${value} %`);
-    setText(explain, describeConversion(state));
+    setText(explain, describeConversion(view));
     setTip(now, 'Sofort umwandeln');
-    setTipFacts(now, [describeConvertNow(state)]);
+    setTipFacts(now, [describeConvertNow(view)]);
   };
 
   return {

@@ -1,92 +1,122 @@
 import { describe, expect, it } from 'vitest';
-import type { BuildingId, ProfessionId } from '../core/contracts';
+import type { BuildingId, BuildingState, NationId } from '../core/contracts';
+import { NATION_IDS } from '../core/contracts';
+import { playerRealm } from '../core/realm';
 import { BUILDINGS } from '../data/buildings';
-import { CURRENT_PHASE, PROFESSIONS } from '../data/professions';
-import type { CityWorld } from './cityHelpers';
-import { addCitizen, finish, flatMap, placeSite, worldOn } from './cityHelpers';
+import { CityPlayer } from './cityPlayer';
 
-const BUILD_MENU: readonly BuildingId[] = ['smallHouse', 'school', 'warehouse', 'plantation', 'watchtower'];
-const CITIZENS_AT_START = 6;
-const FOOD_SECONDS = 90;
-const FOOD_PER_BIRTH = 2;
+const BUILD_MENU: readonly BuildingId[] = ['smallHouse', 'school', 'laboratory', 'plantation', 'tavern', 'warehouse', 'watchtower'];
+const GAMES: readonly [number, NationId][] = NATION_IDS.map((nation, i) => [i * 7 + 1, nation]);
 
-interface Minute { build?: readonly BuildingId[]; train?: readonly ProfessionId[]; births?: number }
-
-/**
- * Zügiger, aber machbarer Aufbau. Ein Haus steht nach gut einer Minute, dann entstehen drei Bürger in je 40 Sekunden.
- * Gebäude kosten Gold beim Setzen und Unterhalt ab der nächsten Minute.
- */
-const TEN_MINUTES: readonly Minute[] = [
-  { build: ['smallHouse', 'plantation'], train: ['hunter', 'planter', 'stonemason'] },
-  {},
-  { births: 1 },
-  { births: 2, build: ['warehouse'] },
-  { build: ['smallHouse'] },
-  {},
-  { births: 2, build: ['watchtower'], train: ['scout'] },
-  { births: 1, build: ['smallHouse'] },
-  { train: ['builder'] },
-  { births: 2 },
-];
-
-function start(): CityWorld {
-  const world = worldOn(flatMap(72, 72));
-  for (let i = 0; i < CITIZENS_AT_START; i += 1) addCitizen(world, 'carrier');
-  return world;
+/** Spielt weiter, bis die Stadt wieder satt, zufrieden und bei Kasse ist. Liefert die Minuten. */
+function recovery(player: CityPlayer, limit: number): number {
+  const { state } = player.sim;
+  const start = state.clock.seconds;
+  player.run(limit, () => {
+    const { morale, population } = player.city;
+    return morale.motivation >= 42 && playerRealm(state).finance.gold > 50 && population.hunger === 'none';
+  });
+  return (state.clock.seconds - start) / 60;
 }
 
-describe('Gleichgewicht der ersten zehn Minuten', () => {
-  it('trägt einen zügigen Aufbau, ohne dass das Gold knapp wird', () => {
-    const world = start();
-    const { state } = world;
-    const lines: string[] = [];
-    let eaten = 0;
-    let lowest = Infinity;
-    TEN_MINUTES.forEach(({ build = [], train = [], births = 0 }, minute) => {
-      const sites = build.map((type) => placeSite(world, type));
-      for (const profession of train) state.finance.gold -= PROFESSIONS[profession].cost;
-      lowest = Math.min(lowest, state.finance.gold);
-      for (let i = 0; i < births; i += 1) addCitizen(world, 'carrier');
-      eaten += (state.citizens.length * 60) / FOOD_SECONDS + births * FOOD_PER_BIRTH;
-      expect(state.citizens.length).toBeLessThanOrEqual(state.population.limit);
-      world.run(60);
-      const { gold, taxIncome, upkeep } = state.finance;
-      lines.push(`Minute ${minute + 1}: ${state.citizens.length} Bürger, +${taxIncome} −${upkeep}, ${gold} Gold`);
-      for (const site of sites) finish(world, site);
+describe('Gleichgewicht mit einem gemütlichen Anfänger', () => {
+  it.each(GAMES)('Seed %i, %s: Forschung und Wünsche kommen in gutem Tempo', (seed, nation) => {
+    const player = new CityPlayer(seed, nation);
+    let famine = 0;
+    let looks = 0;
+    let lowest = 100;
+    player.run(180, () => player.reached.allTechs !== undefined, () => {
+      looks += 1;
+      if (player.city.population.hunger === 'famine') famine += 1;
+      lowest = Math.min(lowest, player.city.morale.motivation);
     });
-    console.info([...lines, `Tiefststand ${lowest} Gold, ${eaten.toFixed(0)} Nahrung verbraucht`].join('\n'));
-    expect(lowest).toBeGreaterThanOrEqual(60);
-    expect(state.finance.taxIncome - state.finance.upkeep).toBeGreaterThan(15);
-    expect(world.events.some((e) => e.kind === 'goldGone')).toBe(false);
-  });
+    const { firstTech = 999, tavern = 999, tier3 = 999, founding = 999, allTechs = 999 } = player.reached;
+    console.info([seed, nation, ...[firstTech, tavern, tier3, founding, allTechs].map((m) => m.toFixed(1))].join(' '));
+    expect(firstTech).toBeLessThan(4.5);
+    expect(tavern).toBeGreaterThan(9);
+    expect(tavern).toBeLessThan(17);
+    expect(tier3).toBeGreaterThan(50);
+    expect(tier3).toBeLessThan(80);
+    expect(founding).toBeLessThan(90);
+    expect(allTechs).toBeGreaterThan(105);
+    expect(allTechs).toBeLessThan(155);
+    expect(famine / looks).toBeLessThan(0.08);
+    expect(lowest).toBeGreaterThan(30);
+  }, 60_000);
 
-  it('ein Wohnhaus bezahlt sich selbst', () => {
-    const { population, upkeep, cost } = BUILDINGS.smallHouse;
-    const surplus = population * 3 - upkeep;
-    expect(surplus).toBeGreaterThan(0);
-    expect(cost.gold / surplus).toBeLessThan(5);
-  });
+  it.each(['ohne Baumeister', 'halb zerfallen', 'alles zugleich'] as const)('%s, ohne Gold und Nahrung: Die Stadt kommt zurück', (kind) => {
+    const player = new CityPlayer(3, 'sylvaris');
+    player.run(20);
+    const { city, sim } = player;
+    const { stock } = city.storage;
+    playerRealm(sim.state).finance.gold = 0;
+    stock.food = 0;
+    if (kind !== 'halb zerfallen') {
+      for (const citizen of sim.state.citizens) if (kind === 'alles zugleich' || citizen.profession === 'builder') citizen.profession = 'carrier';
+    }
+    if (kind !== 'ohne Baumeister') {
+      for (const building of [...city.buildings]) sim.city.damage(building, building.maxHp * 0.5);
+      city.morale.motivation = 0;
+    }
+    if (kind === 'alles zugleich') {
+      Object.assign(stock, { wood: 0, stone: 0 });
+      city.morale.crime = 100;
+    }
+    expect(recovery(player, 40)).toBeLessThan(25);
+  }, 60_000);
 
-  it('jedes Gebäude im Baumenü passt in ein Lager ohne Lagerhaus', () => {
+  it('jedes frühe Gebäude passt in ein Lager ohne Lagerhaus', () => {
     for (const type of BUILD_MENU) {
       expect(BUILDINGS[type].cost.wood).toBeLessThanOrEqual(25);
       expect(BUILDINGS[type].cost.stone).toBeLessThanOrEqual(25);
     }
   });
+});
 
-  it('aus einer Pleite führt Pausieren immer heraus, bis zur teuersten Ausbildung', () => {
-    const world = start();
-    const { state, city } = world;
-    state.finance.gold = 10_000;
-    for (let i = 0; i < 8; i += 1) finish(world, placeSite(world, 'watchtower'));
-    state.finance.gold = 0;
-    world.run(120);
-    expect(state.finance.gold).toBe(0);
-    for (const { id, type } of state.settlement.buildings) if (type !== 'townHall') city.setPaused(id, true);
-    const school = state.settlement.buildings.find((b) => b.type === 'school');
-    if (school) city.setPaused(school.id, false);
-    world.run(180);
-    const dearest = Math.max(...Object.values(PROFESSIONS).filter((p) => p.phase <= CURRENT_PHASE).map((p) => p.cost));
-    expect(state.finance.gold).toBeGreaterThanOrEqual(dearest);
-  });
+describe('Zweite Stadt', () => {
+  it.each([2, 9])('Seed %i: Aus Gründer und Begleitern wird ein lebensfähiges Dorf', (seed) => {
+    const player = new CityPlayer(seed, 'khitari');
+    const { sim, city } = player;
+    const { state } = sim;
+    player.run(35);
+    player.learn('trade', 'diplomacy', 'law', 'printing', 'faith', 'banking', 'urbanism', 'founding');
+    const { finance } = playerRealm(state);
+    finance.gold = 400;
+    expect(sim.economy.train(city.id, { from: 'carrier' }, 'cityFounder')).toEqual({ ok: true });
+    player.run(3);
+    const founder = state.citizens.find(({ profession }) => profession === 'cityFounder');
+    if (!founder) throw new Error('Kein Stadtgründer.');
+    finance.gold = 400;
+    Object.assign(city.storage.stock, { wood: 25, stone: 25, food: 25 });
+    let sent = false;
+    for (let i = 0; i < 72 * 72 && !sent; i += 1) {
+      const [x, y] = [i % 72, Math.floor(i / 72)];
+      if (sim.city.checkPlacement('townHall', x, y, founder.id).problems.length === 0) sent = sim.economy.sendFounder(founder.id, x, y).ok;
+    }
+    expect(sent).toBe(true);
+    player.run(5, () => state.cities.length > 1);
+    const next = state.cities[1];
+    if (!next) throw new Error('Nicht gegründet.');
+    const plan: BuildingId[] = ['school', 'smallHouse', 'smallHouse', 'smallHouse'];
+    const people = () => state.citizens.filter(({ cityId }) => cityId === next.id);
+    const isSite = (b: BuildingState): boolean => b.construction < 1;
+    player.run(20, () => false, () => {
+      for (const job of ['woodcutter', 'stonemason', 'hunter'] as const) {
+        const busy = next.buildings.some((b) => b.queue.length > 0);
+        if (!busy && people().length > (job === 'woodcutter' ? 1 : 4) && !people().some((c) => c.profession === job)) {
+          sim.economy.train(next.id, { from: 'carrier' }, job);
+        }
+      }
+      const [type] = plan;
+      if (!type || next.buildings.some(isSite)) return;
+      for (let i = 0; i < 24 * 24; i += 1) {
+        if (!sim.city.place(type, Math.floor(next.center.x) + (i % 24) - 12, Math.floor(next.center.y) + Math.floor(i / 24) - 12).ok) continue;
+        plan.shift();
+        return;
+      }
+    });
+    expect(next.buildings.filter((b) => !isSite(b))).toHaveLength(5);
+    expect(people().length).toBeGreaterThanOrEqual(9);
+    expect(next.population.hunger).toBe('none');
+  }, 60_000);
 });

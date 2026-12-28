@@ -1,7 +1,8 @@
-import type { BuildingState } from '../../core/contracts';
+import type { BuildingState, NationId } from '../../core/contracts';
 import type { CropStage } from '../../assets/buildings/crops';
 import type { PileCount } from '../../assets/buildings/debris';
 import { siteStep } from '../../assets/buildings/site';
+import type { WearLevel } from '../../assets/buildings/wear';
 import type { CropSpot } from '../../assets/kit/brush';
 import type { SpriteKey } from '../../assets/spriteRegistry';
 import { BUILDINGS } from '../../data/buildings';
@@ -12,6 +13,22 @@ export const buildingKey = ({ nation, type }: Pick<BuildingState, 'nation' | 'ty
 /** Grafik, deren Umriss gerade zu sehen ist: Baustelle oder fertiges Gebäude. */
 export const outlineKey = (building: BuildingState): SpriteKey =>
   building.construction < 1 ? `site/${building.nation}/${building.type}-${siteStep(building.construction)}` : buildingKey(building);
+
+/** Unter diesem Anteil der Haltbarkeit zeigt sich die erste, zweite und dritte Stufe des Verfalls. */
+const WEAR_BELOW = [0.8, 0.55, 0.3] as const;
+/** So früh vor der nächsten Stufe wird ihr Bild schon gemalt. */
+const WEAR_AHEAD = 0.08;
+
+const wearLevel = (share: number): 0 | WearLevel => (share < WEAR_BELOW[2] ? 3 : share < WEAR_BELOW[1] ? 2 : share < WEAR_BELOW[0] ? 1 : 0);
+
+/** Auflage für den jetzigen Zustand und die bald nötige nächste. */
+export function wearKeys({ type, hp, maxHp }: BuildingState, nation: NationId): { now: SpriteKey | null; soon: SpriteKey | null } {
+  const share = hp / Math.max(1, maxHp);
+  const level = wearLevel(share);
+  const next = wearLevel(share - WEAR_AHEAD);
+  const key = (at: 0 | WearLevel): SpriteKey | null => (at === 0 ? null : `worn/${nation}/${type}-${at}`);
+  return { now: key(level), soon: next === level ? null : key(next) };
+}
 
 /** Ohne Betreiber oder in der Pause brennt kein Licht. */
 export const isResting = ({ status }: BuildingState): boolean => status === 'paused' || status === 'waiting';

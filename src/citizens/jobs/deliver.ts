@@ -1,6 +1,5 @@
 /** Baustellen beliefern: Material im Lager holen und zur Tür der Baustelle bringen. */
 import type { BuildGood, BuildingState } from '../../core/contracts';
-import { goodIndex } from '../../economy/Storage';
 import type { Claim } from '../claims';
 import { ClaimKind } from '../claims';
 import type { Services } from '../services';
@@ -87,7 +86,7 @@ export function findDelivery(services: Services, worker: Worker): Job | null {
     const amount = Math.min(CARRY_LIMIT, demand, stock[good]);
     const owner = worker.citizen.id;
     claims.add(owner, siteClaim(good), site.id, amount);
-    const stockClaim = claims.add(owner, ClaimKind.StockOut, goodIndex(good), amount);
+    const stockClaim = claims.add(owner, ClaimKind.StockOut, services.storage.claimId(good), amount);
     return new DeliverJob(services, worker, site, good, amount, depot, stockClaim);
   }
   return null;

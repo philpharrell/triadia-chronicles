@@ -3,10 +3,13 @@ import { icon } from './kit/signs';
 import type { Ctx, Surface } from './kit/surface';
 import { createSurface, dab, line, poly } from './kit/surface';
 
-export const STATUS_KINDS = ['operator', 'paused', 'materials', 'builder', 'storageFull', 'raided', 'gold'] as const;
+export const STATUS_KINDS = ['operator', 'paused', 'materials', 'builder', 'storageFull', 'raided', 'gold', 'decay', 'theft'] as const;
 export type StatusKind = (typeof STATUS_KINDS)[number];
 export type MarkerKind = 'tile' | 'door';
 export type ParticleKind = 'crumbs' | 'spark';
+
+/** Rot gerahmt: Hier geht gerade etwas verloren. */
+const ALARMING = new Set<StatusKind>(['raided', 'decay', 'theft']);
 
 const INK = '#4a2a22';
 const ALERT = '#c9402f';
@@ -82,6 +85,22 @@ const STATUS: Record<StatusKind, (ctx: Ctx) => void> = {
     dab(ctx, 0, 2.4, 4.4, 3.7, 0, ALERT);
     for (const [x, y] of [[-5.2, -1.1], [-2.1, -4.3], [2.1, -4.3], [5.2, -1.1]] as const) dab(ctx, x, y, 1.75, 2.2, x * 0.05, ALERT);
   },
+  decay: (ctx) => {
+    // Haus mit durchgehendem Riss.
+    poly(ctx, [[-7, -0.4], [0, -7], [7, -0.4], [5.4, -0.4], [5.4, 6.4], [-5.4, 6.4], [-5.4, -0.4]], INK);
+    poly(ctx, [[-4.5, -0.6], [4.5, -0.6], [4.5, 5.5], [-4.5, 5.5]], '#e8cfa2');
+    poly(ctx, [[-5.4, -0.9], [0, -5.8], [5.4, -0.9]], '#c9573f');
+    line(ctx, [[0.6, -5], [-1, -2.2], [1.4, 0.2], [-0.8, 2.6], [0.8, 5.4]], INK, 1.7);
+    alert(ctx, 5.8, 4.4);
+  },
+  theft: (ctx) => {
+    // Augenbinde über einem Geldsack.
+    dab(ctx, 0, 2.4, 5.6, 4.6, 0, INK);
+    dab(ctx, 0, 2.3, 4.7, 3.7, 0, '#c9944a');
+    dab(ctx, 0, 2.6, 2, 2, 0, '#ffd75e');
+    dab(ctx, 0, -3.6, 6.6, 2.9, 0, '#2c2430');
+    for (const x of [-2.6, 2.6]) dab(ctx, x, -3.5, 1.4, 1.1, 0, '#fff8e6');
+  },
   gold: (ctx) => {
     ctx.save();
     ctx.scale(1.2, 1.2);
@@ -118,10 +137,10 @@ export function paintStatus(kind: StatusKind): Surface {
   ctx.fill();
   ctx.restore();
   shape(1.7);
-  ctx.fillStyle = kind === 'raided' ? '#8e2c22' : '#5d3b2a';
+  ctx.fillStyle = ALARMING.has(kind) ? '#8e2c22' : '#5d3b2a';
   ctx.fill();
   shape(0.5);
-  ctx.fillStyle = kind === 'raided' ? '#e5836c' : kind === 'paused' ? '#aeb6c6' : '#e2b45a';
+  ctx.fillStyle = ALARMING.has(kind) ? '#e5836c' : kind === 'paused' ? '#aeb6c6' : '#e2b45a';
   ctx.fill();
   const paper = ctx.createLinearGradient(0, -34, 0, -6);
   paper.addColorStop(0, '#fffaf0');

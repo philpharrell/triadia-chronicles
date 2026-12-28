@@ -12,14 +12,15 @@
     .hud-top > .hud-card { height: 52px; }
     .hud-village { justify-self: start; display: flex; align-items: center; gap: 18px; padding: 0 16px 0 20px; }
     .hud-village .hud-title { max-width: 190px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .hud-facts { gap: 16px; line-height: 1.2; flex: none; }
+    .hud-facts { gap: 14px; line-height: 1.2; flex: none; }
     .hud-speed { justify-self: end; align-items: center; padding: 5px; }
 
     /* Mitte: Meldungen und bei Bedarf die Hilfe, sonst freie Sicht */
     .hud-middle { flex: 1 1 0; min-height: 0; }
-    .hud-notices { width: 376px; align-items: flex-start; }
+    .hud-news { width: 376px; display: grid; gap: 8px; justify-items: start; }
+    .hud-notices { width: 100%; align-items: flex-start; }
     .hud-notice { max-width: 100%; }
-    .hud:is([data-panel="help"], [data-panel="log"]) .hud-notices { visibility: hidden; }
+    .hud:is([data-panel="help"], [data-panel="log"]) .hud-news { visibility: hidden; }
     /* Die Hilfe darf in niedrigen Fenstern über das Pult reichen, statt darin zu schrumpfen. */
     .hud-help {
       display: none; position: absolute; z-index: 1; left: 0; right: 0; margin-inline: auto;
@@ -30,7 +31,7 @@
     .hud-help-groups { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 0 32px; }
     .hud-help .hud-rows > div { padding: 3px 0; font-size: 14px; }
     .hud-help-keys .hud-rows { columns: 2; column-gap: 28px; }
-    .hud-help-keys .hud-rows > div { break-inside: avoid; align-items: center; min-height: 31px; }
+    .hud-help-keys .hud-rows > div { break-inside: avoid; align-items: center; min-height: 30px; }
 
     /* Die Vorratskarte hängt unter ihrem Eintrag und lässt den Meldungen links ihren Platz. */
     .hud-explain {
@@ -48,9 +49,9 @@
     .hud-deck { flex: 1 1 0; min-width: 0; display: flex; justify-content: center; container-type: inline-size; }
     .hud-tools { position: relative; flex: none; display: flex; gap: 6px; }
     .hud-dock { display: grid; grid-template-columns: repeat(3, var(--control)); }
+    .hud-zoom { align-self: flex-end; }
     .hud .hud-build-button { grid-column: 1 / -1; font-weight: 700; background: var(--nation); color: var(--nation-ink); }
     .hud-zoom { flex-direction: column; }
-    .hud-zoom .hud-btn { flex: 1 1 0; }
 
     /* Völker und Einstellungen klappen über den Werkzeugen auf, die Chronik ersetzt links die Meldungen. */
     .hud-nations, .hud-settings, .hud-log { display: none; position: absolute; z-index: 1; }
@@ -68,19 +69,33 @@
     .hud-log .hud-panel-header { position: sticky; top: -6px; background: var(--paper); }
 
     /* Im Pult steht immer nur eins: Hinweiszeile vor Baumenü vor Auswahl. */
-    .hud-build { display: none; }
-    .hud[data-panel="build"] .hud-build { display: block; }
+    :is(.hud-build, .hud-research, .hud-overview) { display: none; }
+    .hud[data-panel="build"] .hud-build, .hud[data-panel="research"] .hud-research, .hud[data-panel="overview"] .hud-overview { display: block; }
     .hud-placing { display: flex; }
-    .hud[data-panel="build"] .hud-inspector, .hud-deck:has(> .hud-placing:not([hidden])) .hud-inspector { display: none; }
-    .hud-build { width: min(100%, 940px); max-height: 384px; padding: 6px 12px 12px 16px; }
-    .hud-plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(152px, 1fr)); gap: 8px; margin-right: 4px; }
+    .hud:is([data-panel="build"], [data-panel="research"], [data-panel="overview"]) .hud-inspector, .hud-deck:has(> .hud-placing:not([hidden])) .hud-inspector { display: none; }
+    :is(.hud-build, .hud-research, .hud-overview) { width: min(100%, 1000px); max-height: max(320px, min(440px, 100vh - 320px)); padding: 0 12px 12px 16px; }
+    :is(.hud-build, .hud-research, .hud-overview) > .hud-panel-header {
+      position: sticky; top: 0; z-index: 1; margin-inline: -16px -12px; padding: 6px 8px 5px 16px; background: var(--paper);
+    }
+    .hud-plans { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+    .hud-plan-group { display: grid; gap: 6px; align-content: start; }
+    .hud-research-body { display: grid; grid-template-columns: 184px minmax(0, 1fr); gap: 14px; }
+    .hud-research-queue { max-height: 196px; overflow: auto; scrollbar-width: thin; }
+    .hud-research-main { display: grid; gap: 8px; }
+    .hud-tree { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+    .hud-tier { display: grid; gap: 3px; align-content: start; grid-auto-rows: 38px; grid-template-rows: 18px; }
+    .hud-overview-body { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.1fr) minmax(0, 1fr); gap: 12px 22px; align-items: start; }
+    .hud-overview-column { display: grid; gap: 12px; }
+    .hud-overview :is(.hud-part-people, .hud-part-money) .hud-rows > div { padding: 3px 0; font-size: 14px; }
+    .hud-overview > .hud-panel-header .hud-title { margin-right: auto; }
+    .hud-overview > .hud-panel-header .hud-btn { margin-left: 0; height: 34px; }
     .hud-placing { max-width: 100%; padding: 8px 8px 8px 10px; }
 
     .hud-inspector {
-      display: grid; gap: 10px 22px; width: min(100%, 780px); max-height: 224px; padding: 13px 14px 13px 16px;
+      display: grid; gap: 10px 22px; width: min(100%, 780px); max-height: 296px; padding: 13px 14px 13px 16px;
       grid-template-columns: minmax(180px, 220px) minmax(0, 1fr) auto;
       grid-template-rows: minmax(0, 1fr) auto;
-      grid-template-areas: "head body close" "acts body close";
+      grid-template-areas: "head body close" "acts acts acts";
     }
     .hud-inspector-header { grid-area: head; align-self: start; }
     .hud-inspector-body, .hud-group { grid-area: body; }
@@ -109,6 +124,7 @@
     .hud-building > .hud-part { flex: 1 1 0; }
     .hud-building .hud-about { flex-grow: 1.4; align-content: start; }
     .hud-building .hud-part-beds { flex: none; }
+    .hud-inspector:has(.hud-building[data-menu="school"]) { max-height: min(394px, 100vh - 230px); }
     .hud-inspector:has(.hud-building[data-menu="post"]) { min-width: min(100%, 880px); }
     /* Feste Höhe: Kommt oder geht ein Nachfolger, rutschen die Knöpfe nicht unter dem Zeiger weg. */
     .hud-building .hud-part-post { flex: 0 0 236px; min-height: 178px; }
@@ -123,21 +139,26 @@
     .hud-building .hud-rows > div:first-child { border-top: 0; padding-top: 0; }
     .hud-building .hud-btn { height: 34px; }
     .hud-jobs { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
-    .hud-retrain { grid-area: body; min-height: 0; overflow: auto; align-content: start; scrollbar-width: thin; }
+    .hud-retrain { grid-template-columns: repeat(auto-fill, minmax(114px, 1fr)); gap: 5px; grid-area: body; min-height: 0; overflow: auto; align-content: start; scrollbar-width: thin; }
 
     @container (max-width: 860px) {
       .hud-inspector { gap: 10px 16px; grid-template-columns: 190px minmax(0, 1fr) auto; }
-      .hud-inspector[data-kind="building"] { width: 100%; max-height: 330px; }
+      .hud-inspector[data-kind="building"] { width: 100%; max-height: 360px; }
       .hud-building { gap: 14px 16px; font-size: 14px; }
       .hud-building .hud-part:is(.hud-part-money, .hud-part-training) { min-width: 0; }
       .hud-building .hud-part-people { min-width: 162px; }
-      .hud-plans { grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 6px; }
-      .hud-plan { padding-inline: 8px; column-gap: 7px; }
-      .hud .hud-plan .hud-crest { width: 28px; height: 28px; border-radius: 8px; }
-      .hud-plan .hud-crest .hud-icon { width: 18px; height: 18px; }
-      .hud-plan-name { font-size: 14px; }
-      .hud-plan-cost { gap: 5px; }
-      .hud-plan-cost .hud-icon { width: 15px; height: 15px; }
+      .hud-plans { gap: 6px; }
+      .hud-plan { padding-inline: 6px; column-gap: 6px; }
+      .hud-plan-cost { gap: 5px; font-size: 13px; }
+      .hud-price { gap: 2px; }
+      .hud .hud-plan { grid-template-columns: minmax(0, 1fr); }
+      .hud .hud-plan .hud-crest { display: none; }
+      .hud .hud-plan :is(.hud-plan-name, .hud-plan-purpose) { grid-column: 1; }
+      /* Schmales Pult: Budget und Warteschlange liegen über dem Baum, der dafür die volle Breite bekommt. */
+      .hud-research-body { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+      .hud-research-side { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 18px; }
+      .hud-research-queue { max-height: 104px; }
+      .hud .hud-overview-hall { display: none; }
       .hud-building .hud-part-stock { min-width: 172px; }
       .hud-building .hud-part-converter { min-width: 196px; }
       .hud-building .hud-part-queue { flex-basis: 226px; }
@@ -145,6 +166,9 @@
       .hud-building .hud-part > .hud-heading { font-size: 14px; white-space: nowrap; }
     }
     @container (max-width: 640px) {
+      .hud-plans { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .hud-overview-body { grid-template-columns: minmax(0, 1fr); }
+      .hud-tree { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .hud-inspector[data-kind="building"] {
         min-width: 0; max-height: 384px; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto;
         grid-template-areas: "head close" "main main" "acts acts";
@@ -159,6 +183,7 @@
         max-height: 384px; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto;
         grid-template-areas: "head close" "body body" "acts acts";
       }
+      .hud-inspector[data-kind="building"] .hud-inspector-actions { flex-wrap: wrap; }
       .hud-inspector-body { flex-direction: column; align-items: stretch; gap: 8px; }
       .hud-about, .hud-inspector-body .hud-rows { flex: none; }
       .hud-group { grid-template-columns: minmax(0, 1fr); }
@@ -166,7 +191,8 @@
 
     /* Breitenstufen. Sie stehen hier innen, weil „not all and“ sonst die ganze Bedingung verneint. */
     @media (max-width: 1359.98px) {
-      .hud-resources { grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 0.8fr) minmax(0, 1.2fr); }
+      .hud-res[data-id="carriers"] { flex-grow: 0.8; }
+      .hud-res[data-id="gold"] { flex-grow: 1.2; }
       .hud-res { padding-inline: 8px; gap: 0 6px; }
       .hud-res .hud-meter-bar { left: 8px; right: 8px; }
       .hud-res-caption, .hud-res .hud-res-word { display: none; }
@@ -184,13 +210,17 @@
       .hud-village .hud-title { max-width: 130px; }
       .hud-notice:nth-child(n + 4) { display: none; }
       /* Ohne Kapazität sind die Waren schmal, das Gold behält seine Bilanz. */
-      .hud-resources { grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.65fr); }
+      .hud-res[data-id="gold"] { flex-grow: 1.65; }
       .hud-res:not([data-id="gold"]) .hud-res-amount small { display: none; }
     }
     @media (max-width: 999.98px) {
-      .hud-facts > div:nth-child(2), .hud-res .hud-res-amount small { display: none; }
-      .hud-resources { grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.4fr); }
+      .hud-facts > span:nth-child(3), .hud-res .hud-res-amount small { display: none; }
+      .hud-res[data-id="gold"] { flex-grow: 1.4; }
       .hud-res { padding-inline: 5px; }
+    }
+    @media (max-height: 799.98px) {
+      .hud[data-panel="help"] .hud-deck { display: none; }
+      .hud[data-panel="help"] :is(.hud-map, .hud-tools) { visibility: hidden; }
     }
     @media (max-height: 679.98px) {
       .hud-notice:nth-child(n + 3) { display: none; }

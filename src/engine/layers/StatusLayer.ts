@@ -9,9 +9,13 @@ import { fogAlpha } from './scene';
 /** Höhe des Schilds auf dem Bildschirm bleibt gleich, nur ganz nah wächst es leicht mit. */
 const sizeAt = (zoom: number): number => Math.max(0.95 / zoom, 0.62);
 
+/** Darunter droht der Einsturz. */
+const RUINOUS = 0.3;
+
 /** Genau ein Hinweis je Gebäude: Überfall vor Pause vor dem größten Hindernis. */
-export function statusOf({ status, issue, paused }: BuildingState): StatusKind | null {
+export function statusOf({ status, issue, paused, construction, hp, maxHp }: BuildingState): StatusKind | null {
   if (issue === 'raided') return issue;
+  if (construction >= 1 && hp < maxHp * RUINOUS) return 'decay';
   if (paused || status === 'paused') return 'paused';
   return issue;
 }
@@ -25,10 +29,10 @@ export class StatusLayer {
   }
 
   update(frame: Frame): void {
-    const { state: { settlement, map }, view, store, fog, time } = frame;
+    const { state: { cities, map }, view, store, fog, time } = frame;
     this.pool.begin();
     const scale = sizeAt(view.zoom);
-    for (const building of settlement.buildings) {
+    for (const { buildings } of cities) for (const building of buildings) {
       const kind = statusOf(building);
       if (!kind) continue;
       const centerX = building.x + building.size / 2;
@@ -44,6 +48,19 @@ export class StatusLayer {
         if (icon) icon.alpha = alpha;
       });
     }
+    this.thefts(frame, scale);
     this.pool.end();
+  }
+
+  /** Kleines Zeichen über Kriminellen bei der Tat, nur wo man sie sieht. */
+  private thefts({ state, view, store, fog, time }: Frame, scale: number): void {
+    for (const { id, x: tileX, y: tileY, activity } of state.criminals) {
+      if ((activity !== 'steal' && activity !== 'vandalize') || !fog.isVisible(tileX, tileY)) continue;
+      const art = store.get('status/theft');
+      if (!art) return;
+      forEachImage(state.map, tileX, tileY, view, 80, (x, y) => {
+        this.pool.frame(art, 0, x, y - 38 - Math.abs(Math.sin(time * 4 + id)) * 2 * scale, scale * 0.66, 0);
+      });
+    }
   }
 }

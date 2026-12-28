@@ -24,8 +24,10 @@ function problemOf(sim: Simulation, entity: MovingEntity): string | null {
 export function runWorld(seed: number): void {
   const sim = new Simulation(seed, 'azurier');
   const { state } = sim;
+  const [city] = state.cities;
+  if (!city) throw new Error('Startstadt fehlt');
   // Mit einer Baustelle und Platz im Lager haben alle sechs vom Start etwas zu tun.
-  state.storage.stock.wood = 10;
+  city.storage.stock.wood = 10;
   placeSite(sim, 'smallHouse');
   const starters = [...state.citizens];
   expect(state.citizens.length).toBeGreaterThan(0);
@@ -61,7 +63,7 @@ export function runWorld(seed: number): void {
 
   const { map, wear, fog, clock } = state;
   for (const c of starters) expect(active.has(c.id), `${c.name} hat nie gearbeitet (Seed ${seed})`).toBe(true);
-  expect(state.settlement.buildings.every((b) => b.construction === 1), 'Haus fertig').toBe(true);
+  expect(city.buildings.every((b) => b.construction === 1), 'Haus fertig').toBe(true);
   expect(state.citizens.length, 'Zuwachs').toBeGreaterThan(starters.length);
   expect(clock.seconds).toBeCloseTo(GAME_MINUTES * 60, 3);
   expect(wear.values.every((v) => v >= 0 && v <= 1)).toBe(true);

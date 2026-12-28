@@ -1,4 +1,4 @@
-/** Betreiber: Späher im Turm, Plantagenbauer bei den Beeten. */
+/** Betreiber: in ihrem Gebäude oder als Plantagenbauer bei den Beeten. */
 import type { BuildingState, CitizenTask } from '../../core/contracts';
 import { GROW_SECONDS } from '../../economy/plantations';
 import { lookAt } from '../movement';
@@ -62,19 +62,19 @@ export abstract class PostJob implements Job {
   }
 }
 
-class IndoorPost extends PostJob {
+export class IndoorPost extends PostJob {
   get task(): CitizenTask { return 'operate'; }
 
   protected override arrive(): JobResult { return this.operate(); }
 
-  protected operate(): JobResult {
+  protected operate(_dt = 0): JobResult {
     this.worker.citizen.inside = this.building.id;
     this.worker.working = true;
     return 'busy';
   }
 }
 
-class PlantationPost extends PostJob {
+export class PlantationPost extends PostJob {
   private bed = -1;
   private tile = -1;
   private progress = 0;
@@ -95,7 +95,7 @@ class PlantationPost extends PostJob {
     if (walk !== 'arrived') return walk === 'walking' ? 'busy' : 'failed';
     lookAt(services.state, worker.citizen, bedCenter(building, this.bed));
     worker.working = true;
-    this.progress += dt * workRate(services.state);
+    this.progress += dt * workRate(services);
     const growth = beds[this.bed] ?? 0;
     if (this.progress < (growth <= 0 ? PLANT_SECONDS : TEND_SECONDS)) return 'busy';
     beds[this.bed] = growth <= 0 ? SPROUT_GROWTH : Math.min(1, growth + TEND_GROWTH);
@@ -107,12 +107,4 @@ class PlantationPost extends PostJob {
     const walk = this.services.nav.walkTo(this.worker, this.goal, dt);
     return walk === 'unreachable' ? 'failed' : 'busy';
   }
-}
-
-/** Dienst auf dem eigenen Posten. Null ohne Posten oder solange das Gebäude ruht. */
-export function findDuty(services: Services, worker: Worker): Job | null {
-  const building = worker.postId === null ? null : services.town.find(worker.postId);
-  if (!building || building.operatorId !== worker.citizen.id || !isOpen(building)) return null;
-  return building.type === 'plantation'
-    ? new PlantationPost(services, worker, building) : new IndoorPost(services, worker, building);
 }

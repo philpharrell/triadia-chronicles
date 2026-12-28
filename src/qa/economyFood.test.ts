@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { NationId, ProfessionId } from '../core/contracts';
 import { Simulation } from '../sim/Simulation';
-import { appoint, byProfession, must, placeFinished, run, runUntil, STEP } from './economyHelpers';
+import { capital, appoint, byProfession, must, placeFinished, run, runUntil, STEP } from './economyHelpers';
 
 const MAPS: readonly (readonly [number, NationId])[] = [
   [97, 'azurier'], [194, 'sylvaris'], [291, 'khitari'], [388, 'azurier'], [485, 'sylvaris'], [582, 'khitari'],
@@ -25,7 +25,7 @@ function hungrySeconds(sim: Simulation, from: number, to: number): number {
   let ticks = 0;
   for (let t = 0; t < to; t += STEP) {
     sim.step(STEP);
-    if (t >= from && sim.state.population.hunger !== 'none') ticks += 1;
+    if (t >= from && capital(sim.state).population.hunger !== 'none') ticks += 1;
   }
   return ticks * STEP;
 }
@@ -33,14 +33,14 @@ function hungrySeconds(sim: Simulation, from: number, to: number): number {
 describe.each(MAPS)('Nahrung auf Karte %i (%s)', (seed, nation) => {
   it('das Startdorf lebt eine halbe Stunde von Beeren, das Lager ist nicht sofort voll', () => {
     const sim = village(seed, nation, 0);
-    const { storage } = sim.state;
+    const { storage } = capital(sim.state);
     expect(run(sim, 180, () => storage.stock.food >= storage.capacityPerGood)).toBeGreaterThanOrEqual(180 - STEP);
     expect(hungrySeconds(sim, 0, 1620)).toBe(0);
   }, LONG);
 
   it('12 Bürger ohne Jäger und Plantage geraten in Not, ein Jäger rettet sie', () => {
     const sim = village(seed, nation, 2);
-    const { population, citizens } = sim.state;
+    const { population, citizens } = capital(sim.state);
     const scarce = runUntil(sim, 720, 'knapp', () => population.hunger !== 'none');
     expect(scarce).toBeGreaterThan(180);
     runUntil(sim, 600, 'Hungersnot', () => population.hunger === 'famine');

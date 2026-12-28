@@ -1,9 +1,11 @@
 import type { BuildingState, GameController } from '../core/contracts';
 import { BUILDINGS } from '../data/buildings';
 import { buildingRows, financeRows, populationRows } from './buildingContent';
+import { activeView } from './cityView';
 import { createBar, el, part, setAttr, setHidden, setText } from './dom';
 import type { Feedback } from './Feedback';
 import { formatPercent } from './format';
+import type { Navigate } from './leads';
 import { createOperatorPanel } from './OperatorPanel';
 import { createRowList } from './RowList';
 import { createSchoolPanel } from './SchoolPanel';
@@ -17,7 +19,7 @@ export interface BuildingPanel {
 }
 
 /** Inhalt des Gebäudemenüs. Jedes Gebäude zeigt nur die Abschnitte, die es wirklich hat. */
-export function createBuildingPanel(game: GameController, feedback: Feedback): BuildingPanel {
+export function createBuildingPanel(game: GameController, feedback: Feedback, navigate: Navigate): BuildingPanel {
   const element = el('div', 'hud-building');
 
   const description = el('p', 'hud-description');
@@ -47,7 +49,7 @@ export function createBuildingPanel(game: GameController, feedback: Feedback): B
   let shown: BuildingState | null = null;
   const operator = createOperatorPanel(game, feedback, () => { if (shown) show(shown); });
   const storage = createStoragePanel(game, feedback);
-  const school = createSchoolPanel(game, feedback);
+  const school = createSchoolPanel(game, feedback, navigate);
   const people = createRowList(game);
   const money = createRowList(game);
   const peoplePart = part('Bevölkerung', 'hud-part-people', people.element);
@@ -90,8 +92,8 @@ export function createBuildingPanel(game: GameController, feedback: Feedback): B
     if (stores) storage.show();
     if (teaches) school.show(building);
     if (hall) {
-      people.show(populationRows(game.state));
-      money.show(financeRows(game.state));
+      people.show(populationRows(activeView(game)));
+      money.show(financeRows(activeView(game)));
     }
     if (building.beds.length > 0) {
       beds.forEach((bed, index) => {

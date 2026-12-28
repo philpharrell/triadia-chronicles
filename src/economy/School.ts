@@ -1,25 +1,25 @@
-/** Ausbildung und Umschulung: Einschreibung, Warteschlangen und Abschluss. */
+/** Ausbildung und Umschulung in einer Stadt: Einschreibung, Warteschlangen und Abschluss. */
 import type {
-  BuildingState, CommandResult, ProfessionId, Refusal, SimContext, SimSystem, Trainee, TrainingOrder,
+  BuildingState, CommandResult, ProfessionId, RealmState, Refusal, SimContext, SimSystem, TechId, Trainee, TrainingOrder,
 } from '../core/contracts';
+import { knows } from '../core/realm';
 import { torusDistance } from '../core/torus';
+import type { Home } from '../citizens/home';
 import type { Navigator } from '../citizens/navigation';
 import type { Posts } from '../citizens/Posts';
 import { burden } from '../citizens/Posts';
 import type { Town } from '../citizens/town';
 import type { Worker } from '../citizens/worker';
 import { CURRENT_PHASE, PROFESSIONS } from '../data/professions';
+import { TECHNOLOGIES } from '../data/technologies';
 
 /** Ist die Schule so lange nicht erreichbar, endet die Ausbildung mit Erstattung. */
 export const STRANDED_SECONDS = 20;
 
-/** Zugriff auf die Bürger, ohne ihre Steuerung zu kennen. */
-export interface Pupils {
-  readonly workers: readonly Worker[];
-  workerOf(citizenId: number): Worker | null;
-  /** Beendet die laufende Aufgabe und gibt alles frei. */
-  interrupt(worker: Worker): void;
-}
+/** Technologie, die den Beruf freischaltet, oder null. */
+export const techFor = (profession: ProfessionId): TechId | null => (
+  Object.values(TECHNOLOGIES).find(({ unlocks }) => unlocks.professions.includes(profession))?.id ?? null
+);
 
 /** Nur der vorderste anwesende Schüler lernt. */
 export const currentPupil = (queue: readonly TrainingOrder[]): TrainingOrder | null => (
@@ -33,13 +33,18 @@ const isTeaching = (building: BuildingState): boolean => (
 const refuse = (reason: Refusal): CommandResult => ({ ok: false, reason });
 
 export class School implements SimSystem {
+  private readonly town: Town;
+  private readonly nav: Navigator;
+  private readonly realm: RealmState;
+  private readonly posts: Posts;
+
   constructor(
     private readonly context: SimContext,
-    private readonly town: Town,
-    private readonly nav: Navigator,
-    private readonly pupils: Pupils,
-    private readonly posts: Posts,
-  ) {}
+    private readonly pupils: Home,
+  ) {
+    ({ town: this.town, nav: this.nav, realm: this.realm } = pupils.services);
+    this.posts = pupils.posts;
+  }
 
   tick(dt: number): void {
     for (const worker of this.pupils.workers) {
@@ -58,6 +63,7 @@ export class School implements SimSystem {
    */
   train(who: Trainee, target: ProfessionId, postId: number | null = null): CommandResult {
     if (PROFESSIONS[target].phase > CURRENT_PHASE) return refuse('notAllowed');
+    if (!knows(this.realm, techFor(target))) return refuse('unknownTech');
     const schools = this.town.buildings.filter(isTeaching);
     if (schools.length === 0) return refuse('noSchool');
     if ('from' in who) {
@@ -84,7 +90,7 @@ export class School implements SimSystem {
   private enrol(
     worker: Worker, target: ProfessionId, schools: readonly BuildingState[], postId: number | null,
   ): CommandResult {
-    const { finance } = this.context.state;
+    const { finance } = this.realm;
     if (worker.training) return refuse('alreadyTraining');
     if (worker.citizen.profession === target) return refuse('sameProfession');
     const school = this.bestSchool(worker, schools);
@@ -151,19 +157,19 @@ export class School implements SimSystem {
     worker.citizen.profession = order.target;
     const post = order.postId === null ? null : this.town.find(order.postId);
     if (post) this.posts.appoint(worker, post);
-    this.context.emit({
+    this.pupils.services.announcer.tell({
       kind: 'trainingFinished', profession: order.target, name: worker.citizen.name, at: { ...school.door },
     });
   }
 
-  /** Beendet eine Ausbildung vorzeitig. Das Gold gibt es nur zurück, wenn sie noch nicht begonnen hat. */
-  private dismiss(worker: Worker): void {
+  /** Beendet eine Ausbildung vorzeitig, auch vor einem Umzug. Das Gold gibt es nur zurück, wenn sie noch nicht begonnen hat. */
+  dismiss(worker: Worker): void {
     const { training } = worker;
     if (!training) return;
     const { queue } = training.school;
     const index = queue.indexOf(training.order);
     if (index !== -1) queue.splice(index, 1);
-    if (training.order.progress <= 0) this.context.state.finance.gold += PROFESSIONS[training.order.target].cost;
+    if (training.order.progress <= 0) this.realm.finance.gold += PROFESSIONS[training.order.target].cost;
     this.pupils.interrupt(worker);
     worker.training = null;
   }

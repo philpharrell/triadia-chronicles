@@ -1,11 +1,14 @@
-import type { FinanceState, GoodId, NationId, SimState, TrainingOrder } from '../core/contracts';
+import type { FinanceState, GoodId, NationId, ProfessionId, SettlementState, SimState, TrainingOrder } from '../core/contracts';
+import { knows } from '../core/realm';
+import { BUILDINGS } from '../data/buildings';
 import { NATIONS } from '../data/nations';
 import { FINANCE_CYCLE_SECONDS, MEAL_SECONDS } from '../data/rules';
+import type { CityView } from './cityView';
 import { formatDuration, formatSigned } from './format';
 import type { IconName } from './icons';
 
 /** Waren, die es im jetzigen Entwicklungsstand wirklich gibt. */
-export const STORED_GOODS = ['wood', 'stone', 'food', 'special'] as const satisfies readonly GoodId[];
+export const STORED_GOODS = ['wood', 'stone', 'food', 'special', 'luxury'] as const satisfies readonly GoodId[];
 export type StoredGood = (typeof STORED_GOODS)[number];
 
 /** Darunter gelten Holz und Stein als knapp. */
@@ -36,38 +39,46 @@ export function goodIcon(good: StoredGood, nation: NationId): IconName {
   return good === 'special' ? SPECIAL_ICON[nation] : good;
 }
 
-export function amountOf({ storage }: SimState, good: GoodId): number {
+export function amountOf({ city: { storage } }: { city: Pick<SettlementState, 'storage'> }, good: GoodId): number {
   return Math.floor(storage.stock[good]);
 }
 
-export function levelOf(state: SimState, good: StoredGood): Level {
-  const amount = amountOf(state, good);
-  if (amount >= state.storage.capacityPerGood) return 'full';
-  if (good === 'special') return 'normal';
+export function levelOf(view: CityView, good: StoredGood): Level {
+  const { population, storage } = view.city;
+  const amount = amountOf(view, good);
+  if (amount >= storage.capacityPerGood) return 'full';
+  if (good === 'special' || good === 'luxury') return 'normal';
   if (amount <= 0) return 'empty';
-  if (good === 'food') return state.population.hunger === 'none' ? 'normal' : 'low';
+  if (good === 'food') return population.hunger === 'none' ? 'normal' : 'low';
   return amount < LOW_STOCK ? 'low' : 'normal';
 }
 
-/** Einträge aller Schulen, Bürger-Id zu Ausbildung. */
-export function trainingOrders({ settlement }: SimState): Map<number, TrainingOrder> {
-  return new Map(settlement.buildings.flatMap(({ queue }) => queue).map((order) => [order.citizenId, order]));
+/** Einträge aller Schulen aller Städte, Bürger-Id zu Ausbildung. */
+export function trainingOrders({ cities }: SimState): Map<number, TrainingOrder> {
+  return new Map(cities.flatMap(({ buildings }) => buildings).flatMap(({ queue }) => queue).map((order) => [order.citizenId, order]));
+}
+
+/** Bürger in diesem Beruf, samt denen, die ihn gerade lernen. */
+export function countWorkers({ state, citizens }: CityView, profession: ProfessionId): number {
+  const orders = trainingOrders(state);
+  return citizens.filter((citizen) => (orders.get(citizen.id)?.target ?? citizen.profession) === profession).length;
 }
 
 /** Träger, die für eine Ausbildung infrage kommen, und wie viele davon gerade nichts zu tun haben. */
-export function freeCarriers(state: SimState): { count: number; idle: number } {
+export function freeCarriers({ state, citizens }: CityView): { count: number; idle: number } {
   const learning = trainingOrders(state);
-  const carriers = state.citizens.filter(({ id, profession }) => profession === 'carrier' && !learning.has(id));
+  const carriers = citizens.filter(({ id, profession }) => profession === 'carrier' && !learning.has(id));
   return { count: carriers.length, idle: carriers.filter(({ task }) => task === 'free').length };
 }
 
-export function balanceOf({ taxIncome, tradeIncome, upkeep, researchBudget }: FinanceState): number {
-  return taxIncome + tradeIncome - upkeep - researchBudget;
+/** Was je Abrechnung übrig bleibt, mit dem Gold, das die Forschung wirklich verbraucht. */
+export function balanceOf({ taxIncome, tradeIncome, upkeep, researchSpending }: FinanceState): number {
+  return taxIncome + tradeIncome - upkeep - researchSpending;
 }
 
 /** Sekunden, die der Vorrat ohne Nachschub reicht. */
-export function foodLasts(state: SimState): number {
-  return state.citizens.length === 0 ? Infinity : (state.storage.stock.food * MEAL_SECONDS) / state.citizens.length;
+export function foodLasts({ city, citizens }: CityView): number {
+  return citizens.length === 0 ? Infinity : (city.storage.stock.food * MEAL_SECONDS) / citizens.length;
 }
 
 function warningFor(level: Level, good: StoredGood): string | null {
@@ -79,15 +90,14 @@ function warningFor(level: Level, good: StoredGood): string | null {
   }
 }
 
-function describeStock(state: SimState, good: StoredGood): ResourceEntry {
-  const { capacityPerGood } = state.storage;
-  const { nation } = state.settlement;
-  const level = levelOf(state, good);
-  const amount = amountOf(state, good);
+function describeStock(view: CityView, good: StoredGood): ResourceEntry {
+  const { nation, storage: { capacityPerGood } } = view.city;
+  const level = levelOf(view, good);
+  const amount = amountOf(view, good);
   const warning = warningFor(level, good);
   const facts = [`${amount} von ${capacityPerGood} im Lager`];
   if (warning) facts.push(warning);
-  if (good === 'food' && amount > 0) facts.push(`Reicht ohne Nachschub etwa ${formatDuration(foodLasts(state))}.`);
+  if (good === 'food' && amount > 0) facts.push(`Reicht ohne Nachschub etwa ${formatDuration(foodLasts(view))}.`);
   return {
     id: good, icon: goodIcon(good, nation), label: NATIONS[nation].goods[good],
     value: String(amount), extra: `/${capacityPerGood}`, level, facts,
@@ -95,8 +105,8 @@ function describeStock(state: SimState, good: StoredGood): ResourceEntry {
   };
 }
 
-function describeCarriers(state: SimState): ResourceEntry {
-  const { count, idle } = freeCarriers(state);
+function describeCarriers(view: CityView): ResourceEntry {
+  const { count, idle } = freeCarriers(view);
   return {
     id: 'carriers', icon: 'carrier', label: 'Freie Träger', value: String(count), extra: '', fill: null,
     level: count === 0 ? 'empty' : 'normal',
@@ -104,11 +114,11 @@ function describeCarriers(state: SimState): ResourceEntry {
   };
 }
 
-function describeGold({ finance }: SimState): ResourceEntry {
+function describeGold({ realm: { finance } }: CityView): ResourceEntry {
   const balance = balanceOf(finance);
   const gold = Math.floor(finance.gold);
   const facts = [
-    `Steuern ${formatSigned(finance.taxIncome + finance.tradeIncome)}, Unterhalt ${formatSigned(-finance.upkeep)}`,
+    `Steuern ${formatSigned(finance.taxIncome + finance.tradeIncome)}, Unterhalt ${formatSigned(-finance.upkeep)}, Forschung ${formatSigned(-finance.researchSpending)}`,
     `Bilanz ${formatSigned(balance)} je Abrechnung, die nächste in ${formatDuration((1 - finance.cycle) * FINANCE_CYCLE_SECONDS)}`,
   ];
   if (balance < 0 && gold > 0) facts.push(`Reicht noch etwa ${formatDuration((gold / -balance) * FINANCE_CYCLE_SECONDS)}.`);
@@ -118,7 +128,12 @@ function describeGold({ finance }: SimState): ResourceEntry {
   };
 }
 
-/** Inhalt der Ressourcenleiste in Anzeigereihenfolge. */
-export function describeResources(state: SimState): ResourceEntry[] {
-  return [...STORED_GOODS.map((good) => describeStock(state, good)), describeCarriers(state), describeGold(state)];
+/** Luxusgüter stehen erst in der Leiste, wenn sie im Spiel eine Rolle spielen. */
+export function showsLuxury({ city, realm }: CityView): boolean {
+  return city.storage.stock.luxury > 0 || knows(realm, BUILDINGS.luxuryFactory.requiresTech);
+}
+
+/** Alle Einträge der Ressourcenleiste in Anzeigereihenfolge. */
+export function describeResources(view: CityView): ResourceEntry[] {
+  return [...STORED_GOODS.map((good) => describeStock(view, good)), describeCarriers(view), describeGold(view)];
 }

@@ -31,11 +31,18 @@ const BODIES: Record<NationId, Partial<Record<BuildingId, SiteBody>>> = {
   },
 };
 
+/** Wandhöhe und Dachhöhe der Stadtgebäude, damit schon der Rohbau zur späteren Gestalt passt. */
+const HEIGHTS: Partial<Record<BuildingId, readonly [number, number]>> = {
+  largeHouse: [40, 32], laboratory: [38, 26], tavern: [28, 34], newsstand: [26, 18], police: [44, 20],
+  luxuryFactory: [30, 30], bank: [36, 24], temple: [48, 40], theater: [30, 16], library: [44, 38],
+};
+
 export function bodyOf(nation: NationId, type: BuildingId): SiteBody {
   const { size } = BUILDINGS[type];
   const own = BODIES[nation][type];
   if (own) return own;
-  const tall = { h: 28 + size * 3, rise: 28 };
+  const [h, rise] = HEIGHTS[type] ?? [28 + size * 3, 28];
+  const tall = { h, rise };
   if (size === 1) return { x: -0.18, y: -0.18, w: 0.38, d: 0.38, ...tall };
   return { x: size * -0.05 - (size === 2 ? 0.21 : 0), y: size * -0.05 - (size === 2 ? 0.17 : 0), w: size * 0.57, d: size * 0.54, ...tall };
 }

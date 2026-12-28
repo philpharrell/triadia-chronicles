@@ -1,7 +1,7 @@
 /** Einzige Liste aller HUD-Tasten. Tastatursteuerung, Tooltips und Hilfe lesen dieselben Einträge. */
 export type HudAction =
   | 'pause' | 'speed1' | 'speed2' | 'speed4' | 'village' | 'centre' | 'nextCitizen' | 'previousCitizen'
-  | 'allCitizens' | 'build' | 'fog' | 'nation' | 'settings' | 'help' | 'cancel';
+  | 'allCitizens' | 'nextCity' | 'build' | 'research' | 'overview' | 'fog' | 'nation' | 'settings' | 'help' | 'cancel';
 
 export interface Hotkey {
   /** Wert von KeyboardEvent.key, Buchstaben klein. */
@@ -27,7 +27,10 @@ export const HOTKEYS: Readonly<Record<HudAction, Hotkey>> = {
   nextCitizen: { key: 'Tab', repeat: true, yieldsToFocus: true, label: 'Nächster Bürger' },
   previousCitizen: { key: 'Tab', shift: true, repeat: true, yieldsToFocus: true, label: 'Voriger Bürger' },
   allCitizens: { key: 'a', command: true, label: 'Alle Bürger auswählen' },
+  nextCity: { key: 'n', label: 'Nächste Stadt' },
   build: { key: 'b', label: 'Baumenü' },
+  research: { key: 't', label: 'Forschung, Technologien' },
+  overview: { key: 'u', label: 'Stadtübersicht' },
   fog: { key: 'f', label: 'Nebel ein und aus' },
   nation: { key: 'v', label: 'Nächstes Volk ansehen' },
   settings: { key: 'e', label: 'Einstellungen' },

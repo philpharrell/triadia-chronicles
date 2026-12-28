@@ -1,9 +1,11 @@
-import type { BuildingId, BuildingState, GameController, Selection } from '../core/contracts';
+import type { BuildingState, GameController, Selection } from '../core/contracts';
+import { buildingById, cityOfBuilding, restorePrice } from '../core/realm';
 import { selectedCitizens } from '../core/selection';
 import { BUILDINGS } from '../data/buildings';
 import { BUILD_ICONS } from './buildContent';
 import { demolishNote, describeStatus, isPausable, needsAttention } from './buildingContent';
 import { createBuildingPanel } from './BuildingPanel';
+import { createCityActions } from './CityActions';
 import { confirmTwice } from './confirm';
 import {
   createBar, createThrottle, el, iconButton, setAttr, setHidden, setPressed, setText, setTip, setTipFacts, textButton,
@@ -13,15 +15,14 @@ import { trainingOrders } from './economyContent';
 import type { Feedback } from './Feedback';
 import { formatPercent } from './format';
 import { createGroupList } from './GroupList';
-import { icon, type IconName } from './icons';
+import { icon } from './icons';
 import { describeSelection, type InspectorModel } from './inspectorContent';
 import { createJobGrid } from './JobGrid';
+import type { Navigate } from './leads';
 import { createRowList } from './RowList';
 import { selectionPlace } from './selectionTools';
 
-const ICONS: Partial<Record<BuildingId, IconName>> = BUILD_ICONS;
-
-export function createInspector(game: GameController, feedback: Feedback): HudPart {
+export function createInspector(game: GameController, feedback: Feedback, navigate: Navigate): HudPart {
   const element = el('section', 'hud-card hud-panel hud-inspector');
   element.setAttribute('aria-label', 'Auswahl');
   const crest = el('span', 'hud-crest');
@@ -30,7 +31,8 @@ export function createInspector(game: GameController, feedback: Feedback): HudPa
   const status = el('span');
   subtitle.append(icon('warn'), status);
   const heading = el('div', 'hud-inspector-heading');
-  heading.append(title, subtitle);
+  const city = createCityActions(game, feedback, () => refresh());
+  heading.append(title, city.form, subtitle);
   const header = el('header', 'hud-inspector-header');
   header.append(crest, heading);
 
@@ -49,15 +51,15 @@ export function createInspector(game: GameController, feedback: Feedback): HudPa
   body.append(about, rows.element);
 
   const group = createGroupList(game);
-  const building = createBuildingPanel(game, feedback);
+  const building = createBuildingPanel(game, feedback, navigate);
   let retraining = false;
-  const jobs = createJobGrid(game, feedback, () => setRetraining(false));
+  const jobs = createJobGrid(game, feedback, navigate, () => setRetraining(false));
   jobs.element.classList.add('hud-retrain');
   const touch = window.matchMedia('(pointer: coarse)');
 
-  const chosenBuilding = (): BuildingState | undefined => {
+  const chosenBuilding = (): BuildingState | null => {
     const { selection, state } = game;
-    return selection?.kind === 'building' ? state.settlement.buildings.find(({ id }) => id === selection.id) : undefined;
+    return selection?.kind === 'building' ? buildingById(state, selection.id) : null;
   };
 
   const pause = textButton('pause', 'Pausieren', 'hud-quiet', () => {
@@ -76,6 +78,14 @@ export function createInspector(game: GameController, feedback: Feedback): HudPa
     if (target) feedback.accept(game.demolish(target.id), demolish);
   });
 
+  const restore = textButton('restore', '', 'hud-quiet', () => {
+    const target = chosenBuilding();
+    if (target && feedback.accept(game.restore(target.id), restore)) refresh();
+  });
+  const restoreText = restore.querySelector('span') ?? restore;
+  setTip(restore, 'Gebäude restaurieren');
+  setTipFacts(restore, ['Der Zustand ist danach sofort wieder bei 100 %.']);
+
   const retrain = textButton('train', 'Umschulen', 'hud-quiet', () => setRetraining(!retraining));
   setTip(retrain, 'Neuen Beruf in der Schule lernen');
   const quit = textButton('close', 'Ausbildung abbrechen', 'hud-quiet', () => {
@@ -91,7 +101,7 @@ export function createInspector(game: GameController, feedback: Feedback): HudPa
   const release = textButton('close', 'Auswahl aufheben', 'hud-quiet', () => game.select(null));
   setTip(release, 'Gruppe loslassen', 'cancel');
   const actions = el('div', 'hud-inspector-actions');
-  actions.append(centre, retrain, quit, release, pause, demolish);
+  actions.append(centre, ...city.buttons, retrain, quit, release, restore, pause, demolish);
   const close = iconButton('close', 'Auswahl aufheben', () => game.select(null), 'cancel');
   close.classList.add('hud-close');
   element.append(header, body, group.element, jobs.element, building.element, actions, close);
@@ -114,7 +124,11 @@ export function createInspector(game: GameController, feedback: Feedback): HudPa
 
   const showBuilding = (target: BuildingState): void => {
     const { names, upkeep } = BUILDINGS[target.type];
-    setText(title, names[target.nation]);
+    const owner = target.type === 'townHall' ? cityOfBuilding(game.state, target.id) : null;
+    setText(title, owner ? `${names[target.nation]} von ${owner.name}` : names[target.nation]);
+    const price = restorePrice(game.realm, target);
+    setHidden(restore, price === 0);
+    setText(restoreText, `Restaurieren, ${price} Gold`);
     setText(status, describeStatus(target));
     setHidden(pause, !isPausable(target));
     setHidden(demolish, target.type === 'townHall');
@@ -133,7 +147,9 @@ export function createInspector(game: GameController, feedback: Feedback): HudPa
     const { selection } = game;
     if (!selection) return;
     const target = chosenBuilding();
-    subtitle.classList.toggle('is-warn', target !== undefined && needsAttention(target));
+    city.show();
+    setHidden(title, city.isRenaming);
+    subtitle.classList.toggle('is-warn', target !== null && needsAttention(target));
     if (target) {
       showBuilding(target);
       return;
@@ -167,7 +183,7 @@ export function createInspector(game: GameController, feedback: Feedback): HudPa
     setHidden(building.element, !isBuilding);
     setHidden(release, kind !== 'citizens');
     setHidden(close, kind === 'citizens');
-    for (const button of [pause, demolish]) setHidden(button, !isBuilding);
+    for (const button of [pause, demolish, restore]) setHidden(button, !isBuilding);
     for (const button of [retrain, quit]) setHidden(button, isBuilding);
     setPressed(retrain, retraining);
   };
@@ -181,10 +197,11 @@ export function createInspector(game: GameController, feedback: Feedback): HudPa
     setHidden(element, selection === null);
     demolition.reset();
     building.reset();
+    city.reset();
     if (!selection) return;
     setAttr(element, 'data-kind', selection.kind);
     const type = chosenBuilding()?.type;
-    crest.replaceChildren(icon((type && ICONS[type]) ?? selection.kind));
+    crest.replaceChildren(icon((type && BUILD_ICONS[type]) ?? selection.kind));
     for (const part of [body, group.element, building.element]) part.scrollTop = 0;
     setRetraining(false);
   };

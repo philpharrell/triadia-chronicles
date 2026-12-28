@@ -1,6 +1,7 @@
 /** Weltzustand. Alle Koordinaten sind Kachelkoordinaten auf dem Torus: x in [0,width), y in [0,height). */
 import type { BuildingId, GoodId, NationId, ProfessionId } from './catalog';
-import type { TrainingOrder } from './society';
+import type { MoraleState, StorageState, TrainingOrder } from './society';
+import type { PopulationState } from './simulation';
 
 export interface TilePos { x: number; y: number }
 
@@ -57,6 +58,7 @@ export interface BuildingState {
   x: number;
   y: number;
   size: number;
+  /** Zustand: sinkt durch Verfall und Vandalismus. Bei 0 stürzt das Gebäude ein. */
   hp: number;
   maxHp: number;
   /** 0..1 */
@@ -79,14 +81,22 @@ export interface BuildingState {
   raidedUntil: number;
 }
 
+/** Eine Stadt mit eigenem Lager, eigener Bevölkerung und eigener Stimmung. Gold und Forschung gehören dem Reich. */
 export interface SettlementState {
   id: number;
+  realmId: number;
   name: string;
   nation: NationId;
   center: TilePos;
   /** Radius des Hoheitsgebiets in Kacheln. */
+  /** Radius in Kacheln, wächst mit der Einwohnerzahl. */
   territory: number;
   buildings: BuildingState[];
+  readonly storage: StorageState;
+  readonly population: PopulationState;
+  readonly morale: MoraleState;
+  /** Steuern und Unterhalt dieser Stadt je Finanzzyklus beim jetzigen Stand. */
+  readonly budget: { taxIncome: number; upkeep: number };
 }
 
 /** Bewegliches Objekt. Darstellung interpoliert torusrichtig von prev nach pos. */
@@ -111,6 +121,8 @@ export interface AnimalState extends MovingEntity {
 }
 
 export interface CitizenState extends MovingEntity {
+  /** Stadt, in der er wohnt, isst und arbeitet. */
+  cityId: number;
   name: string;
   nation: NationId;
   profession: ProfessionId;
@@ -127,7 +139,16 @@ export interface CitizenState extends MovingEntity {
 /** Was der Bürger gerade vorhat, für Menü, Tooltip und Animation. */
 export type CitizenTask =
   | 'free' | 'order' | 'deliver' | 'haul' | 'build' | 'chop' | 'mine' | 'hunt' | 'plant' | 'harvest'
-  | 'pick' | 'clearRubble' | 'scout' | 'operate' | 'toSchool' | 'learn';
+  | 'pick' | 'clearRubble' | 'scout' | 'operate' | 'toSchool' | 'learn' | 'patrol' | 'chase' | 'found' | 'move';
+
+/** Krimineller. Er gehört nicht zur Bevölkerung, isst nichts und nimmt keine Befehle an. */
+export interface CriminalState extends MovingEntity {
+  cityId: number;
+  nation: NationId;
+  activity: 'sneak' | 'steal' | 'vandalize' | 'flee';
+  /** Sichtbare Beute, `gold` als Geldsack. */
+  loot: GoodId | 'gold' | null;
+}
 
 export const Fog = { Hidden: 0, Explored: 1, Visible: 2 } as const;
 export type FogCode = (typeof Fog)[keyof typeof Fog];

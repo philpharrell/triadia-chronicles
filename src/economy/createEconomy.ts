@@ -1,18 +1,15 @@
-/** Verbindet Lager, Rohstoffe, Wildtiere, Schule, Bevölkerung und Bürger. */
-import type { CityService, EconomyService, ProfessionId, SimContext, TilePos } from '../core/contracts';
+/** Verbindet die Wirtschaft aller Städte mit Karte, Wildtieren, Kriminellen und Bürgern. */
+import type { CityService, CommandResult, EconomyService, ProfessionId, Refusal, SettlementState, SimContext } from '../core/contracts';
 import { ClaimKind, Claims } from '../citizens/claims';
 import { CitizenSystem } from '../citizens/CitizenSystem';
+import type { Home } from '../citizens/home';
 import { Navigator } from '../citizens/navigation';
 import { Places } from '../citizens/places';
-import type { Services } from '../citizens/services';
-import { isOpen, Town } from '../citizens/town';
-import { Announcer } from './Announcer';
+import type { SharedServices } from '../citizens/services';
+import { CityEconomy } from './CityEconomy';
+import { CrimeSystem } from './crime/CrimeSystem';
+import { sendExpedition } from './expedition';
 import { NodeSystem } from './NodeSystem';
-import { PlantationSystem } from './plantations';
-import { PopulationSystem } from './PopulationSystem';
-import { School } from './School';
-import { Staffing } from './Staffing';
-import { Storage } from './Storage';
 import { WildlifeSystem } from './wildlife/WildlifeSystem';
 
 export const START_CITIZENS: readonly ProfessionId[] = [
@@ -24,78 +21,88 @@ export interface Economy extends EconomyService {
   readonly claims: Claims;
   readonly citizens: CitizenSystem;
   readonly wildlife: WildlifeSystem;
+  readonly crime: CrimeSystem;
+  readonly cities: readonly CityEconomy[];
 }
+
+const refuse = (reason: Refusal): CommandResult => ({ ok: false, reason });
 
 export function createEconomy(context: SimContext, city: CityService): Economy {
   const { state } = context;
   const claims = new Claims();
-  const announcer = new Announcer(context);
   const nav = new Navigator(state);
-  const town = new Town(state);
-  const storage = new Storage(context, claims, announcer);
-  const isReachable = (pos: TilePos): boolean => {
-    const door = town.hall?.door;
-    return door !== undefined && nav.regions.connected(nav.tileOf(pos), nav.tileOf(door));
+  const nodes = new NodeSystem(context, (tile) => claims.holder(ClaimKind.Tile, tile) !== null);
+  const cities: CityEconomy[] = [];
+  const homes: Home[] = [];
+  const wildlife = new WildlifeSystem(context, nav, (plantation) => (
+    cities.find((entry) => entry.has(plantation))?.plantations.bite(plantation)
+  ));
+  const crime = new CrimeSystem(context, nav, city, homes);
+  const shared: SharedServices = {
+    context, state, city, claims, nav, places: new Places(nav, claims), nodes, wildlife, crime,
   };
-  const nodes = new NodeSystem(context, (tile) => claims.holder(ClaimKind.Tile, tile) !== null, isReachable);
-  // Tiere beißen in Beete, Plantagen rufen Tiere: der Biss wird erst im Spiel aufgelöst.
-  const wildlife = new WildlifeSystem(context, nav, (plantation) => plantations.bite(plantation));
-  const plantations = new PlantationSystem(context, announcer, (plantation, count) => wildlife.raid(plantation, count));
-  const services: Services = {
-    context, state, city, claims, nav, town, places: new Places(nav, claims), storage, nodes, wildlife, announcer,
-  };
-  const citizens = new CitizenSystem(services);
-  const school = new School(context, town, nav, citizens, citizens.posts);
-  const staffing = new Staffing(services, citizens, school);
+  const citizens = new CitizenSystem(shared, homes);
 
-  /** Neue Bürger treten aus einem offenen Wohnhaus, sonst aus dem Rathaus. */
-  const birthTile = (): number => {
-    const homes = town.buildings.filter((building) => (
-      (building.type === 'smallHouse' || building.type === 'largeHouse') && isOpen(building)
-    ));
-    const home = homes[Math.floor(context.rng() * homes.length)] ?? town.hall;
-    return home ? nav.tileOf(home.door) : nav.paths.nearestWalkable(state.settlement.center);
+  const join = (settlement: SettlementState): CityEconomy => {
+    const known = cities.find((entry) => entry.settlement === settlement);
+    if (known) return known;
+    nav.refresh();
+    nav.regions.rebuild();
+    const entry = new CityEconomy(shared, settlement, citizens, cities.map(({ berries }) => berries));
+    cities.push(entry);
+    homes.push(entry.home);
+    return entry;
   };
-  const population = new PopulationSystem(context, announcer, () => {
-    const tile = birthTile();
-    if (tile === -1) return;
-    const { name, x, y } = citizens.spawn('carrier', tile);
-    context.emit({ kind: 'citizenBorn', name, at: { x, y } });
-  });
+  const refresh = (): void => {
+    for (const settlement of state.cities) join(settlement);
+    for (const entry of cities) entry.refresh();
+    nav.refresh();
+  };
+  const cityOf = (id: number): CityEconomy | null => cities.find(({ settlement }) => settlement.id === id) ?? null;
 
-  const doors = town.buildings.map((building) => nav.tileOf(building.door));
-  START_CITIZENS.forEach((profession, i) => {
-    citizens.spawn(profession, doors[i % Math.max(1, doors.length)] ?? nav.paths.nearestWalkable(state.settlement.center));
-  });
+  for (const settlement of state.cities) {
+    const { home } = join(settlement);
+    const doors = settlement.buildings.map((building) => nav.tileOf(building.door));
+    START_CITIZENS.forEach((profession, i) => {
+      citizens.spawn(home, profession, doors[i % Math.max(1, doors.length)] ?? nav.paths.nearestWalkable(settlement.center));
+    });
+  }
 
   return {
-    claims,
-    citizens,
-    wildlife,
+    claims, citizens, wildlife, crime, cities,
     tick(dt) {
-      town.refresh();
+      for (const settlement of state.cities) join(settlement);
+      for (const entry of cities) entry.refresh();
       nav.beginTick();
-      population.tick(dt);
-      school.tick(dt);
-      plantations.tick(dt);
+      for (const entry of cities) entry.tick(dt);
       nodes.tick(dt);
       wildlife.tick(dt);
+      crime.tick(dt);
       citizens.tick(dt);
     },
-    command: (ids, target) => citizens.command(ids, target),
-    train(who, target) {
-      town.refresh();
-      nav.refresh();
-      return school.train(who, target);
+    command(ids, target) {
+      refresh();
+      return citizens.command(ids, target);
     },
+    train(cityId, who, target) {
+      refresh();
+      return cityOf(cityId)?.home.school.train(who, target) ?? refuse('notFound');
+    },
+    cancelTraining: (citizenId) => citizens.workerOf(citizenId)?.home.school.cancel(citizenId) ?? refuse('notFound'),
     assignOperator(buildingId, who) {
-      town.refresh();
-      nav.refresh();
-      return staffing.assign(buildingId, who);
+      refresh();
+      const owner = cities.find(({ settlement }) => settlement.buildings.some(({ id }) => id === buildingId));
+      return owner?.staffing.assign(buildingId, who) ?? refuse('notFound');
     },
-    setAutoOperators: (enabled) => citizens.posts.setAuto(enabled),
-    cancelTraining: (citizenId) => school.cancel(citizenId),
-    setConversion: (percent) => storage.setConversion(percent),
-    convertNow: () => storage.convertNow(),
+    setAutoOperators(enabled) {
+      if (enabled && !state.options.autoOperators) for (const { posts } of homes) posts.forgetDismissals();
+      state.options.autoOperators = enabled;
+    },
+    sendFounder(founderId, x, y) {
+      refresh();
+      return sendExpedition(shared, citizens, founderId, { x, y }, (settlement) => join(settlement).home);
+    },
+    setConversion: (cityId, percent) => cityOf(cityId)?.storage.setConversion(percent),
+    convertNow: (cityId) => cityOf(cityId)?.storage.convertNow() ?? refuse('notFound'),
   };
 }

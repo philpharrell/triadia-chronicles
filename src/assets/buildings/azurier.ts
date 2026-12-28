@@ -5,6 +5,8 @@ import { onSurface, paintSurface, project } from '../kit/iso3d';
 import { barrel, box, contactShadow, crate, doorOn, flagPole, hanging, logPile, sack, shrub, torch, windowOn } from '../kit/props';
 import { cylinder, facing, leftWall, revolve } from '../kit/shapes';
 import { dab, line, poly } from '../kit/surface';
+import { azurierCity } from './azurierCity';
+import { azurierCulture } from './azurierCulture';
 import { AZ, azurierKit as kit, gear, lampString, softRoof } from './azurierKit';
 import { plotBrushes } from './plots';
 
@@ -166,5 +168,5 @@ function watchtower(b: Brush): void {
 }
 
 export const azurierBuildings: Partial<Record<BuildingId, (b: Brush) => void>> = {
-  townHall, smallHouse, school, warehouse, plantation, watchtower,
+  townHall, smallHouse, school, warehouse, plantation, watchtower, ...azurierCity, ...azurierCulture,
 };

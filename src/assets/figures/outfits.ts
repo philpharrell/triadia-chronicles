@@ -1,12 +1,12 @@
 import type { ProfessionId } from '../../core/contracts';
 import type { Motion } from './poses';
 
-export type Tool = 'none' | 'axe' | 'pick' | 'hammer' | 'spear' | 'hoe' | 'staff' | 'book' | 'club' | 'mug' | 'paper' | 'flag' | 'spyglass';
+export type Tool = 'none' | 'axe' | 'pick' | 'hammer' | 'spear' | 'hoe' | 'staff' | 'book' | 'club' | 'mug' | 'paper' | 'flag' | 'spyglass' | 'purse' | 'crowbar';
 export type Hat = 'cap' | 'pointed' | 'straw' | 'hood' | 'helmet' | 'top' | 'band' | 'mitre';
 /** Was zusätzlich am Körper getragen wird. */
-export type Gear = 'none' | 'frame' | 'apron' | 'quiver' | 'basket' | 'cloak';
+export type Gear = 'none' | 'frame' | 'apron' | 'quiver' | 'basket' | 'cloak' | 'pack' | 'satchel';
 
-export interface Outfit { cloth: string; trim: string; hat: Hat; hatColor: string; tool: Tool; gear: Gear; motion: Motion }
+export interface Outfit { cloth: string; trim: string; hat: Hat; hatColor: string; tool: Tool; gear: Gear; motion: Motion; mask?: string }
 
 /** Kleidung, Werkzeug und Arbeitsbewegung machen den Beruf auf einen Blick erkennbar. */
 export const OUTFITS: Record<ProfessionId, Outfit> = {
@@ -22,9 +22,12 @@ export const OUTFITS: Record<ProfessionId, Outfit> = {
   diplomat: { cloth: '#f0e6d2', trim: '#c9a13b', hat: 'mitre', hatColor: '#c9a13b', tool: 'paper', gear: 'cloak', motion: 'tend' },
   policeman: { cloth: '#38588f', trim: '#f0c452', hat: 'helmet', hatColor: '#2b4675', tool: 'club', gear: 'none', motion: 'hammer' },
   innkeeper: { cloth: '#f3e4c8', trim: '#a85a34', hat: 'band', hatColor: '#c9503c', tool: 'mug', gear: 'apron', motion: 'tend' },
-  newsboy: { cloth: '#8a6a4c', trim: '#e8dcc0', hat: 'cap', hatColor: '#6d5a4c', tool: 'paper', gear: 'none', motion: 'tend' },
-  banker: { cloth: '#3b3f52', trim: '#f0c452', hat: 'top', hatColor: '#262a3c', tool: 'none', gear: 'none', motion: 'gather' },
+  newsboy: { cloth: '#8a6a4c', trim: '#e8dcc0', hat: 'cap', hatColor: '#6d5a4c', tool: 'paper', gear: 'satchel', motion: 'raise' },
+  banker: { cloth: '#3b3f52', trim: '#f0c452', hat: 'top', hatColor: '#262a3c', tool: 'purse', gear: 'none', motion: 'tend' },
   priest: { cloth: '#fff3dc', trim: '#e2b93b', hat: 'mitre', hatColor: '#fff0cc', tool: 'staff', gear: 'cloak', motion: 'tend' },
   weaponsmith: { cloth: '#6b4a3a', trim: '#2f2a34', hat: 'band', hatColor: '#a8402f', tool: 'hammer', gear: 'apron', motion: 'hammer' },
-  cityFounder: { cloth: '#d86f35', trim: '#fff0cc', hat: 'top', hatColor: '#a84a28', tool: 'flag', gear: 'none', motion: 'tend' },
+  cityFounder: { cloth: '#d86f35', trim: '#fff0cc', hat: 'top', hatColor: '#a84a28', tool: 'flag', gear: 'pack', motion: 'raise' },
 };
+
+/** Kriminelle tragen Kapuze, Augenbinde und Brecheisen. */
+export const CRIMINAL: Outfit = { cloth: '#4d4a5e', trim: '#8a3b34', hat: 'hood', hatColor: '#34313f', tool: 'crowbar', gear: 'none', motion: 'pry', mask: '#221c2a' };

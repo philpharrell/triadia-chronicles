@@ -1,5 +1,6 @@
 /** Plant Laufbefehle des Spielers: Erreichbarkeit, Verteilung der Gruppe und Wege. */
 import type { CitizenState, PointTarget, SimState, TilePos } from '../core/contracts';
+import { buildingById } from '../core/realm';
 import { targetPosition } from '../core/selection';
 import { tileIndex, torusDistance } from '../core/torus';
 import { SNAP_RADIUS } from '../data/rules';
@@ -79,7 +80,7 @@ export class OrderPlanner {
 
   private facePoint(target: PointTarget, position: TilePos): TilePos | null {
     if (target.kind === 'building') {
-      const building = this.state.settlement.buildings.find((entry) => entry.id === target.id);
+      const building = buildingById(this.state, target.id);
       return building ? buildingCenter(building) : null;
     }
     return target.kind === 'node' || target.kind === 'rubble' ? { x: position.x, y: position.y } : null;

@@ -1,10 +1,10 @@
 # STATE.md – Projektstatus
 
 - **Projekt:** Triadia: Chronicles of Three Tribes
-- **Aktuelle Phase:** Phase 0, 1 und 2 umgesetzt, Phase 2 nach Phils Test nachgebessert. Phase 3 beginnt erst nach Phils „Weiter“.
-- **Letzter Build-Check:** `npx tsc --noEmit` und `npm run build` fehlerfrei, `npm test` 636 von 636 Tests bestanden (26.12.2026)
-- **QA-Berichte:** `docs/qa/phase-2-nachbesserung.md`, `docs/qa/phase-2.md`, `docs/qa/phase-1.md`
-- **Spielregeln der Simulation:** `SPEC.md`, Abschnitt „Phase 2“
+- **Aktuelle Phase:** Phase 0 bis 3 umgesetzt. Als Nächstes Phils Vorgaben für die drei Völker, dann Phase 4 nach Phils „Weiter“.
+- **Letzter Build-Check:** `npx tsc --noEmit` und `npm run build` fehlerfrei, `npm test` alle 766 Tests bestanden, verteilt auf zwei Läufe, weil der schlafende Mac Zeitlimits auslöste (28.12.2026)
+- **QA-Berichte:** `docs/qa/phase-3.md`, `docs/qa/phase-2-nachbesserung.md`, `docs/qa/phase-2.md`, `docs/qa/phase-1.md`
+- **Spielregeln der Simulation:** `SPEC.md`, Abschnitte „Phase 2“ und „Phase 3“
 
 ## Fertig
 
@@ -29,6 +29,16 @@
 - **Nach Phils Test:** Baumaterial liegt räumlich hinter der vorderen Leine; Betreiber lassen sich im Gebäudemenü zuweisen, ersetzen und abziehen; Einstellungen (Zahnrad oder E) mit Schalter für die automatische Zuweisung; ein Klick auf eine Ware oben erklärt Herkunft, Zweck und Menge; Beeren sind knapper, ein wachsendes Dorf braucht Jäger oder Plantage
 - **Figuren:** Bürger etwa 15 % größer, mit Berufskleidung, Werkzeug und sichtbar getragener Ware
 
+### Phase 3
+- **Reiche und Städte:** Kasse und Forschung je Volk, Lager, Bürger und Stimmung je Stadt. Stadtgründer gründen neue Städte, Bürger können umziehen. Das Stadtgebiet wächst mit den Einwohnern.
+- **Forschung:** Labor mit Gelehrtem, Budget-Regler, Baum mit 30 Technologien und Warteschlange. Gebäude und Berufe müssen erforscht sein.
+- **Zehn neue Gebäude je Volk:** Großes Wohnhaus, Labor, Wirtshaus, Zeitungsstand, Polizei, Luxus-Fabrik, Tempel, Bank, Theater, Bibliothek
+- **Stimmung:** Motivation mit benannten Ursachen, Wünsche der Bevölkerung, Luxusgüter
+- **Kriminalität:** Kriminelle stehlen und beschädigen, Polizisten gehen Streife und fangen sie
+- **Verfall:** sichtbar in Stufen, Restaurieren einzeln oder für die ganze Stadt
+- **HUD:** Übersicht mit „Das hilft jetzt“ (U), Forschung (T), Stadtwechsel (N), gruppiertes Baumenü
+- **Nahrung:** Beeren allein reichen für ein kleines Dorf, wachsende Dörfer brauchen Jäger und Plantagen
+
 ## Module
 | Ordner | Inhalt | Zuständig |
 |---|---|---|
@@ -36,37 +46,28 @@
 | `src/sim/` | Kopflose Simulation, führt die Fachmodule zusammen | ORCHESTRATOR |
 | `src/world/`, `src/engine/`, `src/assets/`, `vite/` | Karte, Pfade, Nebel, Renderer, Kamera, Eingabe, Grafiken | ISO_ENGINE |
 | `src/citizens/` | Bürger, Arbeitsaufträge in `jobs/`, Wegsuche, Laufbefehle | ECONOMY_CITIZENS |
-| `src/economy/` | Lager, Schule, Plantagen, Bevölkerung, Rohstoffe, Wildtiere | ECONOMY_CITIZENS |
-| `src/city/` | Spielstart, Bauplätze, Baustellen, Abriss, Betrieb, Finanzen | CITY_FINANCE_TECH |
+| `src/economy/` | Lager, Schule, Plantagen, Bevölkerung, Rohstoffe, Wildtiere, Kriminalität, Luxusgüter | ECONOMY_CITIZENS |
+| `src/city/` | Spielstart, Städte, Gründung, Bauplätze, Baustellen, Abriss, Betrieb, Finanzen, Stimmung, Verfall | CITY_FINANCE_TECH |
+| `src/tech/` | Forschung und Warteschlange | CITY_FINANCE_TECH |
 | `src/data/` | Kataloge für Völker, Gebäude, Berufe, Technologien, Einheiten, gemeinsame Regelwerte | CITY_FINANCE_TECH |
 | `src/ui/`, `src/qa/`, `docs/qa/` | HUD, automatische Tests, Berichte | UI_AUDIO_CAMPAIGN_QA |
 
 `DIPLOMACY_MILITARY_AI` hat bis Phase 4 keine Aufgaben.
 
 ## Bewusst noch nicht enthalten
-Forschung, Motivation, Bank und weitere Städte (Phase 3), Handel und Militär (Phase 4), Gegner-KI (Phase 5), Ton und Kampagne (Phase 6). `requiresTech` im Katalog wird bis Phase 3 nicht geprüft.
+Handel und Militär (Phase 4), Gegner-KI (Phase 5), Ton und Kampagne (Phase 6).
 
 ## Offene Punkte
 - **Auf echten Geräten prüfen:** Safari auf dem Mac, Trackpad und Maus, danach iPhone.
 - **Spielbalance:** Kosten, Bauzeiten, Hunger, Überfälle und Nachwachsen sind erste Werte. Die Nahrung ist nach Messungen in 24 Welten eingestellt, siehe QA-Bericht zur Nachbesserung. Sie stehen in `src/data/` und als Konstanten am Anfang der Fachmodule.
 - **Mehrere Baustellen:** Material geht zuerst an die älteste Baustelle, neuere können warten.
-- **Phase 3:** `foraging` und `restoration` beschreiben Boni ohne eigenes Feld in `TechDef`; Vertrag vor der Umsetzung ergänzen.
+- **Forschungszeiten:** Der ganze Baum dauert in der Simulation etwa zwei Stunden Spielzeit. Ob sich das gut anfühlt, zeigt erst das Spielen.
 - **Phase 4:** `UNIT_REQUIRED_TECH` in `src/data/units.ts` trennt Basis- und Eliteeinheiten; dieses Feld in `UnitDef` übernehmen. Die Sylvaris haben vor `eliteTraining` keine Nahkämpferin.
 
+- **Fremde Reiche:** `CityService.place` prüft nicht, wem die Stadt gehört. Vor der Gegner-KI ergänzen.
+
 ## Nächster Schritt
-Phils Test anhand der Checkliste unten, danach „Weiter“ für Phase 3.
+Phils Vorgaben vom 27.12.2026 als eigener Pull Request: neue Figuren je Volk, Goldhonig und Honigmet für die Khitari, drei Volksboni, sechs Bilder in `public/assets/art/`.
 
-## Test-Checkliste Phase 2
-Für die Nachbesserung gibt es eine eigene Liste mit sechs Schritten in `docs/qa/phase-2-nachbesserung.md`.
-
-Zuerst in Safari, dann in Chrome:
-1. **Bauen:** B drücken, Lagerhaus wählen. Über dem Rathaus ist die Vorschau rot, auf freier Wiese grün. Ein Klick beginnt den Bau.
-2. **Baustelle:** zusehen, wie Träger Holz und Stein bringen und der Baumeister das Haus hochzieht. Danach steht im Lager 50 statt 25.
-3. **Schule:** anklicken und nacheinander Steinmetz, Jäger und Plantagenbauer ausbilden. Die Warteschlange zeigt den Fortschritt in Prozent.
-4. **Umschulung:** in der Schule oben „Holzfäller“ wählen und einen anderen Beruf anklicken.
-5. **Betreiber:** Plantage bauen, bevor es einen Plantagenbauer gibt. Erst kommt „Dem Gebäude fehlt ein Betreiber“, nach der Ausbildung „Ein Gebäude hat seinen Betrieb aufgenommen“.
-6. **Wildtiere:** ohne Jäger warten, bis Tiere die Plantage leer fressen, dann einen Jäger ausbilden.
-7. **Konverter:** Rathaus oder Lagerhaus anklicken, Regler verschieben, „Sofort umwandeln“ drücken. Aus 1 Pilz werden 2 Nahrung.
-8. **Abriss:** Lagerhaus pausieren, fortsetzen und abreißen. Der Bauschutt wird eingesammelt.
-9. **Ticker:** eine Meldung anklicken, die Karte springt zum Ort.
-10. **Völker:** mit V durch Azurier, Sylvaris und Khitari wechseln und Berufe, Waren und Baustellen vergleichen.
+## Test-Checkliste
+Die Testliste für Phase 3 steht am Ende von `docs/qa/phase-3.md`, ältere Listen in den Berichten daneben.

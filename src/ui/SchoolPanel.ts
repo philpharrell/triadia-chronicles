@@ -1,8 +1,10 @@
 import type { BuildingState, GameController, ProfessionId } from '../core/contracts';
 import { PROFESSIONS } from '../data/professions';
+import { activeView } from './cityView';
 import { createBar, el, iconButton, part, setAttr, setHidden, setPressed, setText, setTip } from './dom';
 import type { Feedback } from './Feedback';
 import { createJobGrid } from './JobGrid';
+import type { Navigate } from './leads';
 import { availableByProfession, describeQueue, TRAINABLE, type QueueEntry } from './trainingContent';
 
 export interface SchoolPanel {
@@ -12,12 +14,12 @@ export interface SchoolPanel {
 }
 
 /** Links die Warteschlange, rechts: wer lernt und welchen Beruf. */
-export function createSchoolPanel(game: GameController, feedback: Feedback): SchoolPanel {
+export function createSchoolPanel(game: GameController, feedback: Feedback, navigate: Navigate): SchoolPanel {
   let current: BuildingState | null = null;
   let source: ProfessionId = 'carrier';
 
   const refresh = (): void => { if (current) show(current); };
-  const jobs = createJobGrid(game, feedback, refresh);
+  const jobs = createJobGrid(game, feedback, navigate, refresh);
 
   const sources = el('div', 'hud-sources');
   sources.setAttribute('role', 'group');
@@ -66,7 +68,7 @@ export function createSchoolPanel(game: GameController, feedback: Feedback): Sch
   const show = (school: BuildingState): void => {
     if (current?.id !== school.id) source = 'carrier';
     current = school;
-    const available = availableByProfession(game.state);
+    const available = availableByProfession(activeView(game));
     if (source !== 'carrier' && !available.get(source)) source = 'carrier';
     for (const { id, chip, count } of chips) {
       const amount = available.get(id) ?? 0;

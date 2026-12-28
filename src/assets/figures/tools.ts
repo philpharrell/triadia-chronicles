@@ -9,7 +9,7 @@ const DARK_STEEL = '#4d5464';
 /** Stiellänge vor und hinter der Hand. */
 const SHAFT: Partial<Record<Tool, readonly [number, number, string, number]>> = {
   axe: [11, 5, '#a06a40', 1.6], pick: [11, 5, '#a06a40', 1.6], hammer: [7.6, 3, '#a06a40', 1.7], spear: [14, 8, '#a8754a', 1.5],
-  hoe: [10.4, 5.4, '#a06a40', 1.5], staff: [13, 8, '#b98a4e', 1.6], club: [6.4, 2, '#5c3b2c', 2.2], flag: [15, 5, '#8a5a38', 1.4],
+  hoe: [10.4, 5.4, '#a06a40', 1.5], staff: [13, 8, '#b98a4e', 1.6], club: [6.4, 2, '#5c3b2c', 2.2], flag: [15, 5, '#8a5a38', 1.4], crowbar: [8, 3, '#6d7688', 1.5],
 };
 
 /**
@@ -132,7 +132,26 @@ export function drawTool(figure: Figure, ctx: Ctx, { tool, trim }: Outfit, hand:
       }, 1.4);
       break;
     }
+    case 'purse':
+      figure.mark(hand, (x, y) => {
+        dab(ctx, x, y + 2, 3.6, 3.7, 0, '#5a3820');
+        dab(ctx, x, y + 2, 3, 3.1, 0, '#c9944a');
+        dab(ctx, x - 0.9, y + 1, 1.1, 1.2, 0, '#e8c07a');
+        line(ctx, [[x - 1.5, y - 1], [x + 1.5, y - 1]], '#7a3a24', 1.2);
+        dab(ctx, x + 0.4, y + 2.6, 1.4, 1.4, 0, '#ffd75e');
+      }, 0.6);
+      break;
+    case 'crowbar':
+      head(() => line(ctx, shape([[-0.4, 0], [1.2, 1], [1, 3], [-0.8, 3.6]]), '#c3cad6', 1.7));
+      break;
     case 'club':
+      figure.mark(along(fore), () => {
+        const path = [figure.screen(along(2)), figure.screen(along(fore + 0.8))];
+        line(ctx, path, '#2c1b20', 3.6);
+        line(ctx, path, '#8a5638', 2.4);
+        dab(ctx, ...figure.screen(along(1.8)), 1.3, 1.3, 0, trim);
+      }, 0.6);
+      break;
     case 'none':
       break;
   }
@@ -178,6 +197,22 @@ export function drawGear(figure: Figure, ctx: Ctx, gear: Gear, outfit: Outfit, b
         dab(ctx, x, y - 1.2, 3.5, 1.8, 0, '#e8bb74');
         for (const [dx, dy, color] of [[-1.6, -1.8, '#6fae4c'], [0.4, -2.4, '#8cc85c'], [1.8, -1.6, '#5a9a44']] as const) dab(ctx, x + dx, y + dy, 1.5, 1.2, 0, color);
       }, -0.5);
+      break;
+    case 'pack': {
+      // Hoher Reiserucksack mit Schlafrolle und Kochtopf.
+      const back = -width - 2.2 + lean * 0.5;
+      figure.limb([back, 0, hip + 1.6], [back - 0.3, 0, chest + 1.4], 3.7, 3.4, '#9a6a3c', -0.8);
+      figure.limb([back - 0.4, -3.8, chest + 5], [back - 0.4, 3.8, chest + 5], 1.9, 1.9, '#5f8a86', -0.6);
+      figure.limb([back - 2.6, 0, hip + 1], [back - 2.6, 0, hip + 3], 2, 2, '#c08a55', -1.4);
+      figure.ball([back - 0.6, 3.9, hip + 2], 1.7, '#7b8496', -0.6);
+      for (const side of [-1, 1]) figure.limb([width * 0.5 + lean * 0.6, side * width * 0.72, chest - 0.4], [width * 0.42 + lean * 0.4, side * width * 0.8, hip + 3.4], 0.62, 0.62, '#5d3a28', 1.1);
+      break;
+    }
+    case 'satchel':
+      // Umhängetasche voller Zeitungen an der linken Hüfte.
+      figure.limb([width * 0.7 + lean * 0.5, width * 0.7, chest - 0.6], [0.6, -belly * 0.9, hip + 1.8], 0.6, 0.6, '#5d3a28', 1.2);
+      figure.limb([-0.8, -belly - 1, hip - 0.4], [1.4, -belly - 1, hip - 0.4], 2.4, 2.4, '#a8743a', 0.5);
+      figure.limb([-0.8, -belly - 1, hip + 2], [1.4, -belly - 1, hip + 2.2], 1.5, 1.5, '#fffaf0', 0.4);
       break;
     case 'cloak':
       figure.limb([-3.4 - Math.abs(swing) * 1.1, 0, hip - 2.6], [-2.4 + lean * 0.5, 0, chest], 4.5, 2.9, outfit.hatColor, -0.2);

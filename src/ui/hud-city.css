@@ -1,0 +1,120 @@
+/* Aussehen von Forschung, Stadtübersicht, Stadtreitern und Namensfeld, unabhängig von der Anordnung. */
+.hud { --good: #5d8a3a; --fair: #b07a1e; }
+.hud [data-mood="good"] { --mood: var(--good); }
+.hud [data-mood="fair"] { --mood: var(--fair); }
+.hud [data-mood="bad"] { --mood: var(--warn); }
+.hud-facts [data-mood="bad"] { color: var(--warn); }
+.hud-meter-bar[data-mood] .hud-meter-fill { background: var(--mood); }
+.hud-tier-title { font: 700 13px/18px system-ui, sans-serif; color: var(--ink-soft); }
+
+/* Stadtreiter */
+.hud-cities { display: flex; flex-wrap: wrap; gap: 3px; padding: 4px; }
+.hud-city {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 32px; max-width: 190px; padding: 2px 11px; font-weight: 600;
+  background: transparent; border: 0; border-radius: 10px;
+}
+.hud-city > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hud-city[aria-pressed="true"] { background: #fffdf6; box-shadow: inset 0 0 0 2px var(--nation); }
+.hud-city-mood { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--mood); }
+
+/* Name der Stadt ändern */
+.hud-rename { display: flex; align-items: center; gap: 4px; }
+.hud-text {
+  width: 210px; min-width: 0; height: 32px; padding: 0 9px; font: 700 16px/1 var(--serif); color: var(--ink);
+  background: #fffdf6; border: 1.5px solid rgba(94, 64, 36, 0.5); border-radius: 9px; user-select: text; -webkit-user-select: text;
+}
+.hud-text:focus { outline: 2px solid var(--nation); outline-offset: 0; }
+.hud-moves { display: contents; }
+.hud-placing-price { font-size: 13px; color: var(--ink-soft); }
+
+/* Forschung */
+.hud-research-report { flex: 1 1 0; min-width: 0; font-size: 14px; line-height: 1.3; }
+.hud-research-report .hud-icon { display: none; }
+.hud-research-report.is-warn strong { color: var(--warn); }
+.hud-research-report.is-warn .hud-icon { display: inline-block; width: 16px; height: 16px; margin-right: 5px; vertical-align: -3px; color: var(--warn); }
+.hud .hud-research-action { height: 34px; }
+.hud .hud-research-action + .hud-btn { margin-left: 0; }
+.hud-dial { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px; margin-inline: -6px; }
+.hud .hud-dial .hud-btn { min-width: 28px; height: 28px; }
+.hud-dial .hud-btn .hud-icon { width: 16px; height: 16px; }
+.hud-research-side { display: grid; gap: 12px; align-content: start; }
+.hud-part-budget .hud-hint { min-height: 4.05em; }
+.hud-research-queue { display: grid; gap: 7px; align-content: start; margin: 0; padding: 0; list-style: none; }
+.hud-research-queue li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0 1px; line-height: 1.25; }
+.hud-research-name { grid-row: 1; font-size: 13.5px; letter-spacing: -0.015em; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hud-research-queue small { grid-column: 1; font-size: 12.5px; color: var(--ink-soft); }
+.hud .hud-research-queue .hud-btn { grid-row: 1 / 3; min-width: 28px; height: 28px; }
+.hud-research-queue .hud-btn .hud-icon { width: 16px; height: 16px; }
+.hud-research-queue .hud-meter-bar { grid-column: 1 / -1; height: 4px; margin: 2px 0 0; }
+.hud-tech {
+  position: relative; display: grid; grid-template-columns: 16px minmax(0, 1fr); align-content: center; align-items: center; gap: 0 5px;
+  padding: 1px 3px 2px 5px; overflow: hidden; text-align: left; line-height: 1.35;
+  background: #fffdf6; border: 1px solid rgba(94, 64, 36, 0.5); border-radius: 9px; transition: background-color 0.15s;
+}
+.hud .hud-tech { touch-action: pan-y; }
+.hud-tech strong { grid-column: 1 / -1; grid-row: 1; font-size: 12.5px; letter-spacing: -0.015em; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hud-tech small { grid-column: 2; font-size: 12px; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hud-tech .hud-meter-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; margin: 0; border-radius: 0; }
+.hud-tech-badge {
+  display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; font: 700 11px/16px system-ui, sans-serif;
+  box-shadow: inset 0 0 0 1.5px rgba(94, 64, 36, 0.45);
+}
+.hud-tech-badge .hud-icon { width: 12px; height: 12px; stroke-width: 2.4; }
+.hud-tech > .hud-tech-badge { grid-row: 2; }
+[data-status="known"] > .hud-tech-badge { color: #fffaf0; background: var(--good); box-shadow: none; }
+:is([data-status="running"], [data-status="queued"]) > .hud-tech-badge { color: var(--nation-ink); background: var(--nation); box-shadow: none; }
+[data-status="locked"] > .hud-tech-badge { color: var(--ink-soft); box-shadow: none; }
+.hud-tech[data-status="known"] { background: rgba(93, 138, 58, 0.17); border-color: rgba(93, 138, 58, 0.5); }
+.hud-tech[data-status="running"], .hud-tech[data-status="queued"] { border-color: var(--nation); box-shadow: inset 0 0 0 1px var(--nation); }
+.hud-tech[data-status="locked"] { background: transparent; border-style: dashed; border-color: rgba(94, 64, 36, 0.4); }
+.hud-tech[data-status="locked"] strong { color: var(--ink-soft); }
+.hud-tech[data-later="true"] small { font-style: italic; }
+.hud-tech.is-needed { background: #ffedbe; border-style: solid; border-color: var(--fair); }
+.hud .hud-tech.is-called { outline: 3px solid var(--fair); outline-offset: 1px; }
+.hud-legend { display: flex; flex-wrap: wrap; gap: 3px 14px; font-size: 12.5px; color: var(--ink-soft); }
+.hud-legend > span { display: inline-flex; align-items: center; gap: 5px; }
+
+/* Baumenü: gesperrte Gebäude führen zur Forschung */
+.hud-plan-lock { display: flex; align-items: center; gap: 3px; min-width: 0; font-size: 12px; font-weight: 600; line-height: 18px; color: var(--ink-soft); }
+.hud-plan-lock > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hud-plan-lock .hud-icon { width: 14px; height: 14px; }
+.hud-plan[data-state="locked"] { background: transparent; border-style: dashed; }
+.hud-plan[data-state="locked"] .hud-plan-name { color: var(--ink-soft); }
+.hud-plan[data-state="locked"] .hud-crest { background: rgba(94, 64, 36, 0.22); color: var(--ink-soft); }
+.hud-job > .hud-icon { display: none; }
+.hud-job[data-locked="true"] { grid-template-columns: auto minmax(0, 1fr); column-gap: 4px; }
+.hud-job[data-locked="true"] .hud-count { display: none; }
+.hud-job[data-locked="true"] > .hud-icon { display: block; width: 14px; height: 14px; color: var(--ink-soft); }
+.hud-job[data-locked="true"] small { grid-column: 2; letter-spacing: -0.02em; overflow: hidden; text-overflow: ellipsis; }
+
+/* Stadtübersicht */
+.hud-overview :is(.hud-next, .hud-causes, .hud-wishes) { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.hud-next-step {
+  display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 7px 10px 8px 8px; text-align: left; line-height: 1.3;
+  background: #fffdf6; border: 1px solid rgba(94, 64, 36, 0.32); border-radius: 10px;
+}
+.hud .hud-next-step { font-size: 14px; touch-action: pan-y; }
+.hud-next-step .hud-icon { width: 18px; height: 18px; color: var(--ink-soft); }
+.hud-next-step.is-urgent { border-color: var(--warn); box-shadow: inset 4px 0 0 var(--warn); padding-left: 12px; }
+.hud-next-step.is-urgent .hud-icon { color: var(--warn); }
+.hud-part-mood .hud-hint { margin: 4px 0 6px; }
+.hud-overview .hud-causes { gap: 2px; font-size: 14px; }
+.hud-causes li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; padding: 3px 0; border-top: 1px solid var(--line); line-height: 1.3; }
+.hud-causes b { font-variant-numeric: tabular-nums; color: var(--good); }
+.hud-causes [data-sign="minus"] b { color: var(--warn); }
+.hud .hud-causes .hud-link { grid-column: 1 / -1; font-size: 13px; font-weight: 500; color: var(--ink-soft); }
+.hud-wishes li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 8px; line-height: 1.3; }
+.hud-wishes small { grid-column: 1 / -1; font-size: 13px; color: var(--ink-soft); }
+.hud-part-wishes .hud-share { margin-top: 10px; padding-top: 7px; border-top: 1px solid var(--line); }
+.hud-btn[data-alert="true"] { position: relative; }
+.hud-btn[data-alert="true"]::after {
+  content: ""; position: absolute; top: 5px; right: 5px; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--warn); box-shadow: 0 0 0 2px var(--paper);
+}
+.hud [aria-controls="hud-panel-overview"] { text-align: left; color: inherit; }
+
+@media (hover: hover) {
+  .hud-next-step:hover, .hud-tech:is([data-status="available"], [data-status="locked"]):hover { background: #fff6dd; }
+  .hud-city:hover:not([aria-pressed="true"]) { background: rgba(94, 64, 36, 0.12); }
+  .hud-village:hover { filter: brightness(1.03); }
+}

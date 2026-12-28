@@ -1,5 +1,5 @@
 /** Spielregeln, die Simulation und HUD gemeinsam brauchen. */
-import type { AnimalKind } from '../core/contracts';
+import type { AnimalKind, TechId } from '../core/contracts';
 
 /** Ist das Ziel eines Laufbefehls nicht erreichbar, gilt die nächste erreichbare Kachel in diesem Umkreis. */
 export const SNAP_RADIUS = 3;
@@ -11,3 +11,21 @@ export const MEAL_SECONDS = 90;
 export const FOOD_PER_SPECIAL = 2;
 /** Abstand der Abrechnungen von Steuern und Unterhalt. */
 export const FINANCE_CYCLE_SECONDS = 60;
+/** Obergrenze des Reglers für das Forschungsbudget, Gold je Finanzzyklus. */
+export const MAX_RESEARCH_BUDGET = 200;
+/** Damit beginnt jedes Reich, sonst säße es ohne Holz oder Stein fest. */
+export const START_TECHS: readonly TechId[] = ['woodcutting', 'stonework'];
+/** Was ein Stadtgründer aus dem Lager der Heimatstadt mitnimmt. Es ist zugleich der Startvorrat der neuen Stadt. */
+export const FOUNDING_SUPPLIES = { wood: 20, stone: 15, food: 10, gold: 150 } as const;
+/** So viele freie Träger begleiten ihn höchstens. */
+export const FOUNDING_COMPANIONS = 2;
+/** Unter dieser Motivation verfallen Gebäude. */
+export const DECAY_MOTIVATION = 30;
+/** Unter dieser Motivation kommen keine neuen Bürger dazu. */
+export const GROWTH_MOTIVATION = 35;
+/** Ab so vielen Einwohnern entsteht Kriminalität. */
+export const CRIME_POPULATION = 18;
+/** Ein völlig verfallenes Gebäude zu restaurieren kostet diesen Anteil seines Goldpreises. */
+export const RESTORE_SHARE = 0.5;
+/** Längere Städtenamen werden gekürzt. */
+export const CITY_NAME_LENGTH = 24;

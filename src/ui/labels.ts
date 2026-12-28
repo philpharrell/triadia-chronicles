@@ -1,9 +1,10 @@
 import {
   Terrain,
-  type AnimalKind, type AnimalState, type BuildingCategory, type BuildingId, type BuildingState, type CitizenTask,
-  type NationId, type NodeKind, type TerrainCode,
+  type AnimalKind, type AnimalState, type BuildingCategory, type BuildingId, type BuildingState, type CitizenTask, type CriminalState,
+  type NationId, type NodeKind, type ProfessionId, type TerrainCode,
 } from '../core/contracts';
 import { BUILDINGS } from '../data/buildings';
+import { PROFESSIONS } from '../data/professions';
 
 export const TERRAIN_LABELS: Record<TerrainCode, string> = {
   [Terrain.Water]: 'Wasser',
@@ -31,6 +32,14 @@ export const ANIMAL_ACTIVITY: Record<AnimalState['activity'], string> = {
   raid: 'frisst deine Beete leer',
 };
 
+/** Was ein Krimineller gerade tut. */
+export const CRIMINAL_ACTIVITY: Record<CriminalState['activity'], string> = {
+  sneak: 'schleicht durch die Stadt',
+  steal: 'stiehlt gerade',
+  vandalize: 'beschädigt ein Gebäude',
+  flee: 'flieht',
+};
+
 /** Was ein Bürger gerade tut, als Satzteil ohne Namen. */
 export const TASK_LABELS: Record<CitizenTask, string> = {
   free: 'hat nichts zu tun',
@@ -49,6 +58,10 @@ export const TASK_LABELS: Record<CitizenTask, string> = {
   operate: 'ist im Dienst',
   toSchool: 'geht zur Schule',
   learn: 'lernt in der Schule',
+  patrol: 'geht Streife',
+  chase: 'verfolgt einen Kriminellen',
+  found: 'zieht los, um eine Stadt zu gründen',
+  move: 'zieht in eine andere Stadt',
 };
 
 export const CATEGORY_LABELS: Record<BuildingCategory, string> = {
@@ -61,17 +74,29 @@ export const CATEGORY_LABELS: Record<BuildingCategory, string> = {
   military: 'Militär',
 };
 
-/** Artikel im vierten Fall für Gebäude mit Betreiber. Er passt für die Namen aller Völker. */
-const POST_ARTICLE: Partial<Record<BuildingId, string>> = { plantation: 'die', watchtower: 'den' };
+type Gender = 'm' | 'f' | 'n';
+/** Das Grundwort am Ende des Namens bestimmt den Artikel. Alles Übrige ist weiblich: Wabe, Halle, Farm, Schule. */
+function genderOf(name: string): Gender {
+  if (/(haus|labor|theater)$/i.test(name)) return 'n';
+  return /(turm|ausguck|stand|tempel|zirkus|platz|stollen|posten|bau)$/i.test(name) ? 'm' : 'f';
+}
+const A: Readonly<Record<Gender, string>> = { m: 'einen', f: 'eine', n: 'ein' };
+const THE: Readonly<Record<Gender, string>> = { m: 'den', f: 'die', n: 'das' };
+
+/** „einen Spähturm“, „eine Pilzfarm“, „ein Lagerhaus“, im vierten Fall. */
+export const aBuilding = (type: BuildingId, nation: NationId): string => {
+  const name = BUILDINGS[type].names[nation];
+  return `${A[genderOf(name)]} ${name}`;
+};
 
 /** „für die Pilzfarm“, „für den Spähturm“. */
 export function forBuilding({ type, nation }: Pick<BuildingState, 'type' | 'nation'>): string {
   const name = BUILDINGS[type].names[nation];
-  const article = POST_ARTICLE[type];
-  return article ? `für ${article} ${name}` : `für: ${name}`;
+  return `für ${THE[genderOf(name)]} ${name}`;
 }
 
-/** Was bei Hunger hilft, mit dem Namen der Plantage dieses Volkes. */
-export function foodAdvice(nation: NationId, hasPlantation = false): string {
-  return `Bilde in der Schule einen Jäger aus oder baue ${hasPlantation ? 'noch eine' : 'eine'} ${BUILDINGS.plantation.names[nation]}.`;
-}
+const WEAK_NAMES: Readonly<Partial<Record<ProfessionId, string>>> = {
+  stonemason: 'Steinmetzen', scholar: 'Gelehrten', policeman: 'Polizisten', newsboy: 'Zeitungsjungen',
+};
+/** Beruf im vierten Fall: „einen Späher“, „einen Gelehrten“. */
+export const asObject = (profession: ProfessionId): string => WEAK_NAMES[profession] ?? PROFESSIONS[profession].name;

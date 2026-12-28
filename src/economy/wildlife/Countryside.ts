@@ -21,8 +21,8 @@ export class Countryside {
   }
 
   isWild(pos: TilePos): boolean {
-    const { map, settlement } = this.context.state;
-    return torusDistance(map, pos, settlement.center) > settlement.territory + SETTLEMENT_MARGIN;
+    const { map, cities } = this.context.state;
+    return cities.every(({ center, territory }) => torusDistance(map, pos, center) > territory + SETTLEMENT_MARGIN);
   }
 
   /** Auch mit etwas Abstand nicht im Blick der Siedlung, damit niemand ein Tier auftauchen sieht. */

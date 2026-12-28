@@ -1,6 +1,7 @@
 import { NATION_IDS, type NationId, type Selection, type SimState, type TilePos } from '../core/contracts';
 import { selectedCitizens } from '../core/selection';
 import { wrap, wrapDelta } from '../core/torus';
+import type { CityView } from './cityView';
 import { describeSelection } from './inspectorContent';
 
 /** Mitte einer Gruppe, auch wenn sie über die Kartennaht verteilt steht. */
@@ -26,8 +27,7 @@ export function selectionPlace(state: SimState, selection: Selection | null): Ti
 }
 
 /** Id des nächsten (step 1) oder vorigen (step -1) Bürgers in fester Reihenfolge. */
-export function neighbourCitizen(state: SimState, selection: Selection | null, step: 1 | -1): number | null {
-  const { citizens } = state;
+export function neighbourCitizen({ citizens }: Pick<CityView, 'citizens'>, selection: Selection | null, step: 1 | -1): number | null {
   const [current] = selectedCitizens(selection);
   const index = citizens.findIndex(({ id }) => id === current);
   const next = index === -1 ? (step === 1 ? 0 : citizens.length - 1) : (index + step + citizens.length) % citizens.length;

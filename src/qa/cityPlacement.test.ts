@@ -3,13 +3,13 @@ import { Fog, type BuildingId, type PlacementProblem } from '../core/contracts';
 import { torusDistance } from '../core/torus';
 import { BUILDINGS } from '../data/buildings';
 import type { CityWorld } from './cityHelpers';
-import { addCitizen, at, findSpot, flatMap, walkFrom, worldFor, worldOn } from './cityHelpers';
+import { addCitizen, at, findSpot, flatMap, learnAll, walkFrom, worldFor, worldOn } from './cityHelpers';
 
 const TYPES: readonly BuildingId[] = ['smallHouse', 'school', 'warehouse', 'plantation', 'watchtower'];
 
 /** Dieselben Regeln aus SPEC.md, Kachel für Kachel und ohne Abkürzungen nachgerechnet. */
-function expectedProblems({ state }: CityWorld, type: BuildingId, x0: number, y0: number): Set<PlacementProblem> {
-  const { map, settlement, rubble, finance, fog } = state;
+function expectedProblems({ state, home: settlement, realm: { finance } }: CityWorld, type: BuildingId, x0: number, y0: number): Set<PlacementProblem> {
+  const { map, rubble, fog } = state;
   const found = new Set<PlacementProblem>();
   const { size, cost } = BUILDINGS[type];
   for (let y = y0; y < y0 + size; y += 1) {
@@ -35,8 +35,8 @@ function expectedProblems({ state }: CityWorld, type: BuildingId, x0: number, y0
 }
 
 /** Baut zur Probe und prüft, ob alle Türen und Bürger verbunden bleiben. */
-function staysConnected({ state }: CityWorld, type: BuildingId, x0: number, y0: number): boolean {
-  const { map, settlement, citizens } = state;
+function staysConnected({ state, home: settlement }: CityWorld, type: BuildingId, x0: number, y0: number): boolean {
+  const { map, citizens } = state;
   const { size } = BUILDINGS[type];
   const hall = settlement.buildings[0];
   if (!hall) return false;
@@ -56,9 +56,9 @@ function staysConnected({ state }: CityWorld, type: BuildingId, x0: number, y0: 
 describe('Bauplatzprüfung', () => {
   it.each(Array.from({ length: 24 }, (_, i) => i + 1))('Seed %i: stimmt mit einer unabhängigen Nachrechnung überein', (seed) => {
     const world = worldFor(seed);
-    const { state, city, rng } = world;
-    const { map, settlement } = state;
-    state.finance.gold = 100_000;
+    const { state, home: settlement, city, rng } = world;
+    const { map } = state;
+    world.realm.finance.gold = 100_000;
     for (let i = 0; i < 8; i += 1) {
       const angle = rng() * 7;
       const spot = { x: settlement.center.x + Math.cos(angle) * 11, y: settlement.center.y + Math.sin(angle) * 11 };
@@ -100,7 +100,7 @@ describe('Bauplatzprüfung', () => {
       for (const b of settlement.buildings) expect(reach.has(at(map, b.door.x, b.door.y))).toBe(true);
     }
     expect(placed).toBeGreaterThan(2);
-  });
+  }, 30_000);
 
   it('baut nicht im unerforschten Nebel und verrät nicht, was dort liegt', () => {
     const world = worldOn(flatMap(60, 60));
@@ -120,9 +120,9 @@ describe('Bauplatzprüfung', () => {
     // Festland ab x = 30, davor eine zwei Kacheln breite Landzunge nach links.
     const map = flatMap(60, 60, (x, y) => x < 30 && !(x >= 20 && (y === 20 || y === 21)));
     const world = worldOn(map);
-    const { state, city } = world;
-    state.settlement.center = { x: 30, y: 21 };
-    state.settlement.territory = 14;
+    const { city } = world;
+    world.home.center = { x: 30, y: 21 };
+    world.home.territory = 14;
     // Die Zunge ist zwei breit: Ein Turm lässt eine Kachel frei, ein Haus nicht.
     expect(city.checkPlacement('watchtower', 24, 20).problems).toEqual([]);
     expect(city.checkPlacement('smallHouse', 24, 20).problems).toEqual([]);
@@ -138,30 +138,41 @@ describe('Bauplatzprüfung', () => {
     expect(city.place('smallHouse', 24, 20)).toEqual({ ok: true });
     // Die Spitze der Zunge ist jetzt vom Rathaus aus nicht mehr zu erreichen.
     expect(city.checkPlacement('watchtower', 21, 20).problems).toEqual(['unreachable']);
-    const tongue = state.settlement.buildings.at(-1);
+    const tongue = world.home.buildings.at(-1);
     expect(city.demolish(tongue?.id ?? -1)).toEqual({ ok: true });
     expect(city.checkPlacement('watchtower', 21, 20).problems).toEqual([]);
   });
 
   it('meldet Gold und Stadtlimit und zieht den Preis genau einmal ab', () => {
     const world = worldOn(flatMap(60, 60));
-    const { state, city } = world;
+    const { city } = world;
     const { x, y } = findSpot(world, 'smallHouse');
     expect(city.place('smallHouse', x, y)).toEqual({ ok: true });
-    expect(state.finance.gold).toBe(280);
+    expect(world.realm.finance.gold).toBe(280);
     expect(city.place('smallHouse', x, y)).toEqual({ ok: false, reason: 'building' });
-    expect(state.finance.gold).toBe(280);
-    expect(city.checkPlacement('townHall', 0, 0).problems).toContain('cityLimit');
+    expect(world.realm.finance.gold).toBe(280);
+    expect(city.checkPlacement('townHall', world.home.center.x, world.home.center.y).problems).toContain('cityLimit');
     const next = findSpot(world, 'school');
-    state.finance.gold = 59;
+    world.realm.finance.gold = 59;
     expect(city.place('school', next.x, next.y)).toEqual({ ok: false, reason: 'gold' });
-    expect(state.finance.gold).toBe(59);
+    expect(world.realm.finance.gold).toBe(59);
+  });
+
+  it('verlangt Technologie und Entwicklungsphase', () => {
+    const world = worldOn(flatMap(60, 60));
+    const { city, realm } = world;
+    const { x, y } = findSpot(world, 'plantation');
+    realm.research.known = ['woodcutting'];
+    expect(city.place('plantation', x, y)).toEqual({ ok: false, reason: 'unknownTech' });
+    expect(city.place('smallHouse', x, y)).toEqual({ ok: true });
+    learnAll(realm);
+    expect(city.place('market', 0, 0)).toEqual({ ok: false, reason: 'notAllowed' });
   });
 
   it('ist schnell genug für jede Zeigerbewegung', () => {
     const world = worldFor(11);
-    const { state, city, rng } = world;
-    const { center } = state.settlement;
+    const { city, rng } = world;
+    const { center } = world.home;
     for (let i = 0; i < 60; i += 1) addCitizen(world, 'carrier');
     const times: number[] = [];
     for (let i = 0; i < 4000; i += 1) {

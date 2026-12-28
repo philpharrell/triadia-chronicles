@@ -1,7 +1,7 @@
-/** Rohstoffe der Karte: Abbau, nachwachsende Bäume und Beeren, die sich wieder füllen. */
-import type { MapData, NodeKind, ResourceNode, SimContext, SimSystem, TilePos } from '../core/contracts';
+/** Rohstoffe der Karte: Abbau und nachwachsende Bäume. Beeren reifen je Stadt, siehe BerryPatch. */
+import type { MapData, NodeKind, ResourceNode, SimContext, SimSystem } from '../core/contracts';
 import { Terrain } from '../core/contracts';
-import { tileIndex, torusDistance } from '../core/torus';
+import { tileIndex } from '../core/torus';
 
 /** Bis ein junger Baum ausgewachsen ist. */
 export const TREE_GROW_SECONDS = 240;
@@ -10,24 +10,10 @@ export const TREE_STAGES = 6;
 export const SAPLING_SCALE = 0.3;
 /** Höchstens so oft sprießt ein neuer Baum, solange Bäume fehlen. */
 export const SAPLING_SECONDS = 40;
-/**
- * So oft trägt einer der Sträucher rund ums Dorf neue Beeren. Das Tempo gilt für alle zusammen, damit jede Karte
- * gleich viel hergibt, egal wie viele Sträucher dort stehen.
- */
-export const BERRY_SECONDS = 20;
-/** Beeren je Mal, genau eine Traglast. */
-export const BERRY_BATCH = 2;
-/** So weit vom Rathaus pflücken Träger, mindestens aber an den nächsten Sträuchern. */
-export const FORAGE_RADIUS = 30;
-export const FORAGE_MIN_BUSHES = 8;
-/** So viele Sträucher am Dorf tragen zum Start schon. */
-export const RIPE_BUSHES_AT_START = 2;
 /** Nachwachsen wird gesammelt gerechnet, damit sich das Bild selten ändert. */
 export const REGROW_INTERVAL = 5;
 
 const SAPLING_ATTEMPTS = 16;
-/** Unter so vielen zufälligen Sträuchern trägt der nächste, deshalb liegen die meisten Beeren nah am Dorf. */
-const BUSH_CHOICES = 3;
 const MAX_TRAIL = 0.1;
 const TREE_KINDS: readonly NodeKind[] = ['broadleaf', 'conifer', 'birch'];
 
@@ -46,31 +32,27 @@ export function treeAtStage(fullScale: number, maxAmount: number, stage: number)
 
 export class NodeSystem implements SimSystem {
   private readonly saplings = new Map<number, Sapling>();
-  /** Sträucher rund ums Dorf, der nächste zuerst. Weiter entfernte rührt niemand an. */
-  readonly foraged: readonly ResourceNode[];
   private readonly treeGoal: number;
   private treeCount: number;
   private nextNodeId: number;
   private sinceRegrow = 0;
   private sinceSapling = 0;
-  private sinceBerries = 0;
 
   constructor(
     private readonly context: SimContext,
     private readonly isTileTaken: (tile: number) => boolean,
-    isReachable: (pos: TilePos) => boolean,
   ) {
     let trees = 0;
     let highest = 0;
     for (const node of this.map.nodes.values()) {
       if (isTree(node)) trees += 1;
+      // Beeren tragen nur Sträucher, um die sich eine Stadt kümmert.
+      if (node.kind === 'berries') node.amount = 0;
       highest = Math.max(highest, node.id);
     }
     this.treeGoal = trees;
     this.treeCount = trees;
     this.nextNodeId = highest + 1;
-    this.foraged = this.bushesAround(isReachable);
-    this.foraged.forEach((bush, i) => { bush.amount = i < RIPE_BUSHES_AT_START ? BERRY_BATCH : 0; });
   }
 
   has(node: ResourceNode): boolean { return this.map.nodes.get(node.id) === node; }
@@ -95,10 +77,9 @@ export class NodeSystem implements SimSystem {
     if (this.sinceRegrow < REGROW_INTERVAL) return;
     const elapsed = this.sinceRegrow;
     this.sinceRegrow = 0;
-    const bushesChanged = this.ripenBerries(elapsed);
     const treesChanged = this.growTrees(elapsed);
     const sprouted = this.sprout(elapsed);
-    if (bushesChanged || treesChanged || sprouted) this.map.nodesRevision += 1;
+    if (treesChanged || sprouted) this.map.nodesRevision += 1;
   }
 
   private get map(): MapData { return this.context.state.map; }
@@ -110,32 +91,6 @@ export class NodeSystem implements SimSystem {
     this.map.nodesRevision += 1;
     this.saplings.delete(node.id);
     if (isTree(node)) this.treeCount -= 1;
-  }
-
-  private bushesAround(isReachable: (pos: TilePos) => boolean): ResourceNode[] {
-    const { map, settlement: { center } } = this.context.state;
-    const bushes = [...map.nodes.values()]
-      .filter((node) => node.kind === 'berries' && isReachable(node))
-      .map((node) => ({ node, distance: torusDistance(map, node, center) }))
-      .sort((a, b) => a.distance - b.distance);
-    return bushes.filter(({ distance }, i) => distance <= FORAGE_RADIUS || i < FORAGE_MIN_BUSHES).map(({ node }) => node);
-  }
-
-  /** Liefert true, wenn ein leerer Strauch wieder trägt. */
-  private ripenBerries(elapsed: number): boolean {
-    this.sinceBerries += elapsed;
-    let visible = false;
-    while (this.sinceBerries >= BERRY_SECONDS) {
-      this.sinceBerries -= BERRY_SECONDS;
-      const open = this.foraged.filter(({ amount, maxAmount }) => amount + BERRY_BATCH <= maxAmount);
-      let index = open.length;
-      for (let i = 0; i < BUSH_CHOICES; i += 1) index = Math.min(index, Math.floor(this.context.rng() * open.length));
-      const bush = open[index];
-      if (!bush) continue;
-      if (bush.amount < 1) visible = true;
-      bush.amount += BERRY_BATCH;
-    }
-    return visible;
   }
 
   private growTrees(elapsed: number): boolean {

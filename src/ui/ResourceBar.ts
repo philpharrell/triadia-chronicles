@@ -1,6 +1,7 @@
 import type { GameController } from '../core/contracts';
+import { activeView } from './cityView';
 import { createBar, createThrottle, el, setAttr, setHidden, setText, setTip, setTipFacts, type HudPart } from './dom';
-import { describeResources, LEVEL_WORDS, type ResourceEntry, type ResourceId } from './economyContent';
+import { describeResources, LEVEL_WORDS, showsLuxury, type ResourceEntry, type ResourceId } from './economyContent';
 import { icon } from './icons';
 
 export interface ResourceBar extends HudPart {
@@ -9,6 +10,9 @@ export interface ResourceBar extends HudPart {
 }
 
 /** Vorräte, freie Träger und Gold. Ein Klick öffnet die Karte, die den Eintrag erklärt. */
+/** Ab hier sind die Zahlen dreistellig, dann entfällt die Kapazität neben „voll“. */
+const LARGE_CAPACITY = 100;
+
 export function createResourceBar(game: GameController, onPick: (id: ResourceId, entry: HTMLElement) => void): ResourceBar {
   const element = el('section', 'hud-card hud-resources');
   element.setAttribute('aria-label', 'Vorräte und Gold');
@@ -54,11 +58,16 @@ export function createResourceBar(game: GameController, onPick: (id: ResourceId,
     };
   };
 
-  const items = describeResources(game.state).map(createItem);
-  const refresh = (): void => describeResources(game.state).forEach((entry, index) => items[index]?.(entry));
+  const items = describeResources(activeView(game)).map(createItem);
+  const refresh = (): void => {
+    element.classList.toggle('is-large', game.city.storage.capacityPerGood >= LARGE_CAPACITY);
+    const luxury = buttons.get('luxury');
+    if (luxury) setHidden(luxury, !showsLuxury(activeView(game)));
+    describeResources(activeView(game)).forEach((entry, index) => items[index]?.(entry));
+  };
   refresh();
   const due = createThrottle(0.2);
-  const offs = [game.on('nationChanged', refresh), game.on('stateReplaced', refresh)];
+  const offs = [game.on('nationChanged', refresh), game.on('stateReplaced', refresh), game.on('cityChanged', refresh)];
   return {
     element,
     mark(open) {

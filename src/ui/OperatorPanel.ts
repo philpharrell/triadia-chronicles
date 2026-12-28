@@ -3,6 +3,7 @@ import { PROFESSIONS } from '../data/professions';
 import {
   createBar, el, iconButton, part, setAttr, setHidden, setPressed, setText, setTip, setTipFacts, textButton,
 } from './dom';
+import { asObject } from './labels';
 import type { Feedback } from './Feedback';
 import {
   describeCandidates, describePost, describeTrainingOffer, type Candidate, type PostPerson, type TrainingOffer,
@@ -157,10 +158,13 @@ export function createOperatorPanel(game: GameController, feedback: Feedback, on
     const candidates = describeCandidates(game.state, building);
     const offer = describeTrainingOffer(game.state, building);
     const { name } = PROFESSIONS[profession];
+    // Wer nur Leute mit eigenem Posten hat, bildet besser jemand Neuen aus.
+    const first = candidates.length > 0 && candidates.every(({ isPosted }) => isPosted) ? training : ready;
+    if (choice.firstElementChild !== first) choice.prepend(first);
     setText(readyTitle, `${name} im Dorf`);
     matching.show(candidates);
     setHidden(nobody, candidates.length > 0);
-    setText(nobody, building.operatorId === null ? `Noch gibt es keinen ${name}.` : `Es gibt keinen weiteren ${name}.`);
+    setText(nobody, building.operatorId === null ? `Noch gibt es keinen ${asObject(profession)}.` : `Es gibt keinen weiteren ${asObject(profession)}.`);
     setText(terms, offer?.terms ?? '');
     terms.classList.toggle('is-short', offer?.short ?? false);
     sources.show(offer?.sources ?? []);

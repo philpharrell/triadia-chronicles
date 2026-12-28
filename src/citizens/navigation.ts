@@ -4,7 +4,7 @@ import { tileIndex } from '../core/torus';
 import { travel } from './movement';
 import { Pathfinder } from './pathfinding';
 import { Regions } from './regions';
-import type { Worker } from './worker';
+import type { Traveller } from './worker';
 
 /** Höchstzahl an Wegsuchen je Simulationsschritt. Spielerbefehle zählen nicht mit. */
 export const MAX_SEARCHES_PER_TICK = 4;
@@ -38,48 +38,48 @@ export class Navigator {
 
   tileOf(pos: TilePos): number { return tileIndex(this.state.map, pos.x, pos.y); }
 
-  canReach(worker: Worker, tile: number): boolean {
-    return this.regions.connected(this.tileOf(worker.citizen), tile);
+  canReach(traveller: Traveller, tile: number): boolean {
+    return this.regions.connected(this.tileOf(traveller.figure), tile);
   }
 
   /** Wie canReach, aber wer gerade aus einer Baustelle hinausläuft, gilt auch: Er kommt gleich an. */
-  isWithinReach(worker: Worker, tile: number): boolean {
-    return !this.paths.isWalkable(this.tileOf(worker.citizen)) || this.canReach(worker, tile);
+  isWithinReach(traveller: Traveller, tile: number): boolean {
+    return !this.paths.isWalkable(this.tileOf(traveller.figure)) || this.canReach(traveller, tile);
   }
 
   /** Geht weiter zur Kachel. Jeden Schritt mit demselben Ziel aufrufen, bis `arrived` kommt. */
-  walkTo(worker: Worker, tile: number, dt: number): WalkResult {
-    if (worker.destination !== tile) {
-      if (!this.canReach(worker, tile)) return 'unreachable';
-      if (this.tileOf(worker.citizen) !== tile && !this.takeSearch()) return 'walking';
-      if (!this.route(worker, tile)) return 'unreachable';
+  walkTo(traveller: Traveller, tile: number, dt: number): WalkResult {
+    if (traveller.destination !== tile) {
+      if (!this.canReach(traveller, tile)) return 'unreachable';
+      if (this.tileOf(traveller.figure) !== tile && !this.takeSearch()) return 'walking';
+      if (!this.route(traveller, tile)) return 'unreachable';
     }
-    const result = travel(this.state, this.paths, worker, dt);
-    if (result === 'blocked') this.halt(worker);
+    const result = travel(this.state, this.paths, traveller, dt);
+    if (result === 'blocked') this.halt(traveller);
     if (result !== 'arrived') return 'walking';
-    worker.citizen.moving = false;
+    traveller.figure.moving = false;
     return 'arrived';
   }
 
   /** Sucht den Weg sofort, ohne Budget. */
-  route(worker: Worker, tile: number): boolean {
-    const path = this.tileOf(worker.citizen) === tile ? [tile] : this.paths.find(worker.citizen, tile);
+  route(traveller: Traveller, tile: number): boolean {
+    const path = this.tileOf(traveller.figure) === tile ? [tile] : this.paths.find(traveller.figure, tile);
     if (!path) {
       this.regions.rebuild();
-      this.halt(worker);
+      this.halt(traveller);
       return false;
     }
-    this.follow(worker, path, tile);
+    this.follow(traveller, path, tile);
     return true;
   }
 
-  follow(worker: Worker, path: readonly number[], destination: number): void {
-    worker.path = path;
-    worker.step = 0;
-    worker.destination = destination;
+  follow(traveller: Traveller, path: readonly number[], destination: number): void {
+    traveller.path = path;
+    traveller.step = 0;
+    traveller.destination = destination;
   }
 
-  halt(worker: Worker): void { this.follow(worker, [], -1); }
+  halt(traveller: Traveller): void { this.follow(traveller, [], -1); }
 
   private takeSearch(): boolean {
     if (this.budget <= 0) {

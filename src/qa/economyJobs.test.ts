@@ -5,7 +5,7 @@ import { BUILDINGS } from '../data/buildings';
 import { torusDistance } from '../core/torus';
 import { Simulation } from '../sim/Simulation';
 import {
-  appoint, asTile, brokenRule, buildingOf, byProfession, economyOf, eventsOf, goodsTotal, indexOf, must, onlyWorking,
+  capital, appoint, asTile, brokenRule, buildingOf, byProfession, economyOf, eventsOf, goodsTotal, indexOf, must, onlyWorking,
   placeFinished, placeSite, reachableFrom, run, runUntil, STEP, workerOf,
 } from './economyHelpers';
 
@@ -13,11 +13,11 @@ const start = (seed: number): Simulation => new Simulation(seed, 'azurier');
 
 /** Läuft und prüft nach jedem Schritt alle Regeln. */
 function runChecked(sim: Simulation, seconds: number, done: () => boolean = () => false): void {
-  let stock = { ...sim.state.storage.stock };
+  let stock = { ...capital(sim.state).storage.stock };
   run(sim, seconds, () => {
     const broken = brokenRule(sim, stock);
     if (broken) throw new Error(`${sim.state.clock.seconds.toFixed(1)} s: ${broken}`);
-    stock = { ...sim.state.storage.stock };
+    stock = { ...capital(sim.state).storage.stock };
     return done();
   });
 }
@@ -29,13 +29,16 @@ describe('Baustellen', () => {
     runChecked(sim, 150, () => site.construction >= 1);
     expect(site.construction).toBe(1);
     expect(site.delivered).toEqual({ wood: BUILDINGS.smallHouse.cost.wood, stone: BUILDINGS.smallHouse.cost.stone });
-    expect(sim.state.population.limit).toBe(9);
+    expect(capital(sim.state).population.limit).toBe(9);
   });
 
   it('liefert nie mehr an, als fehlt, auch mit vielen Trägern und zwei Baustellen', () => {
     const sim = start(7);
-    sim.state.storage.capacityPerGood = 25;
-    for (let i = 0; i < 10; i += 1) economyOf(sim).citizens.spawn('carrier', economyOf(sim).citizens.workers[0]?.stampedTile ?? 0);
+    capital(sim.state).storage.capacityPerGood = 25;
+    for (let i = 0; i < 10; i += 1) {
+      const { home, stampedTile } = must(economyOf(sim).citizens.workers[0], 'Bürger');
+      economyOf(sim).citizens.spawn(home, 'carrier', stampedTile);
+    }
     const sites = [placeSite(sim, 'smallHouse'), placeSite(sim, 'smallHouse')];
     const { workers } = economyOf(sim).citizens;
     runChecked(sim, 200, () => {
@@ -52,7 +55,7 @@ describe('Baustellen', () => {
 
   it('verklemmt nicht, wenn das Material mitten im Bau ausgeht und später nachkommt', () => {
     const sim = start(3);
-    const { stock } = sim.state.storage;
+    const { stock } = capital(sim.state).storage;
     const [builder] = byProfession(sim, 'builder');
     onlyWorking(sim, [must(builder, 'Baumeister'), ...byProfession(sim, 'carrier')]);
     stock.wood = 4;
@@ -98,7 +101,7 @@ describe('Baustellen', () => {
 describe('Warenfluss', () => {
   it.each([11, 12, 13])('Seed %i: Holz und Stein entstehen nur aus Bäumen, Felsen und Schutt', (seed) => {
     const sim = start(seed);
-    const { state } = sim;
+    const state = capital(sim.state);
     const { workers } = economyOf(sim).citizens;
     appoint(sim, must(byProfession(sim, 'carrier')[0], 'Träger'), 'stonemason');
     const inNodes = (good: 'wood' | 'stone'): number => [...state.map.nodes.values()]
@@ -123,7 +126,7 @@ describe('Warenfluss', () => {
 
   it('nimmt Ware beim Abholen aus dem Lager und bucht sie erst bei der Ankunft ein', () => {
     const sim = start(2);
-    const { stock } = sim.state.storage;
+    const { stock } = capital(sim.state).storage;
     onlyWorking(sim, byProfession(sim, 'carrier').slice(0, 1));
     const carrier = must(byProfession(sim, 'carrier')[0], 'Träger');
     const site = placeSite(sim, 'smallHouse');
@@ -137,7 +140,7 @@ describe('Warenfluss', () => {
 
   it('baut nichts ab, was nicht mehr ins Lager passt, und meldet es höchstens alle 45 Sekunden', () => {
     const sim = start(6);
-    const { storage } = sim.state;
+    const { storage } = capital(sim.state);
     onlyWorking(sim, byProfession(sim, 'woodcutter'));
     storage.stock.wood = storage.capacityPerGood - 1;
     let last = -Infinity;
@@ -157,7 +160,7 @@ describe('Warenfluss', () => {
 
   it('behält getragene Ware, wenn die Baustelle verschwindet, und bringt sie zurück', () => {
     const sim = start(8);
-    const { stock } = sim.state.storage;
+    const { stock } = capital(sim.state).storage;
     onlyWorking(sim, byProfession(sim, 'carrier').slice(0, 1));
     const carrier = must(byProfession(sim, 'carrier')[0], 'Träger');
     const site = placeSite(sim, 'smallHouse', 8);
@@ -174,7 +177,7 @@ describe('Warenfluss', () => {
 
   it('lässt die Ware erst fallen, wenn das Lager lange voll bleibt', () => {
     const sim = start(8);
-    const { storage } = sim.state;
+    const { storage } = capital(sim.state);
     onlyWorking(sim, byProfession(sim, 'woodcutter'));
     const woodcutter = must(byProfession(sim, 'woodcutter')[0], 'Holzfäller');
     storage.stock.wood = 0;
@@ -189,7 +192,7 @@ describe('Warenfluss', () => {
 
   it('räumt Bauschutt ab, ein Bürger je Haufen', () => {
     const sim = start(9);
-    const { state } = sim;
+    const state = capital(sim.state);
     const house = placeFinished(sim, 'warehouse');
     const mason = appoint(sim, must(byProfession(sim, 'carrier')[0], 'Träger'), 'stonemason');
     onlyWorking(sim, [mason, ...byProfession(sim, 'carrier')]);
@@ -208,7 +211,7 @@ describe('Warenfluss', () => {
 
   it('nutzt ein Lagerhaus als nähere Ablage und verliert nichts, wenn es pausiert', () => {
     const sim = start(10);
-    const { state } = sim;
+    const state = capital(sim.state);
     const warehouse = placeFinished(sim, 'warehouse', 7);
     const woodcutter = must(byProfession(sim, 'woodcutter')[0], 'Holzfäller');
     onlyWorking(sim, [woodcutter]);
@@ -230,7 +233,7 @@ describe('Befehl mit Ware in der Hand', () => {
   it.each(cases)('%s (%s): die Zielmarke bleibt über den Umweg zum Lager bis zur Ankunft', (kind, profession) => {
     for (const seed of [1, 4, 5, 6]) {
       const sim = start(seed);
-      const { map, settlement, storage } = sim.state;
+      const { map, settlement, storage } = capital(sim.state);
       const citizen = must(byProfession(sim, 'woodcutter')[0], 'Holzfäller');
       const door = buildingOf(sim, 'townHall').door;
       const reachable = [...reachableFrom(map, door)];
@@ -264,7 +267,7 @@ describe('Befehl mit Ware in der Hand', () => {
 describe('Warten und Türen', () => {
   it('Beschäftigungslose stehen sichtbar beim Rathaus, jeder auf eigener Kachel, nie vor einer Tür', () => {
     const sim = start(12);
-    const { storage, map, citizens, settlement } = sim.state;
+    const { storage, map, citizens, settlement } = capital(sim.state);
     for (const good of ['wood', 'stone', 'food'] as const) storage.stock[good] = storage.capacityPerGood;
     run(sim, 40);
     const hall = buildingOf(sim, 'townHall');
@@ -281,7 +284,7 @@ describe('Warten und Türen', () => {
 
   it('holt Bürger zurück, die vom Rathaus abgeschnitten sind', () => {
     const sim = start(15);
-    const { map, citizens, settlement } = sim.state;
+    const { map, citizens, settlement } = capital(sim.state);
     const castaway = must(citizens[1], 'Bürger');
     const door = buildingOf(sim, 'townHall').door;
     const spot = must([...reachableFrom(map, door)].map((tile) => asTile(map, tile))

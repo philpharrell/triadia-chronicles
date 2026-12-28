@@ -39,7 +39,7 @@ Kein laufender Server (`npm run dev`, `vite preview`). Geprüft wird mit `npx ts
 ## Phase 2: Regeln der Simulation
 **Start:** Rathaus, ein kleines Wohnhaus und eine Schule stehen fertig. Bürger: 1 Baumeister, 1 Holzfäller, 4 Träger. Lager: 18 Holz, 18 Stein, 15 Nahrung, 300 Gold.
 
-**Gebäude im Baumenü:** kleines Wohnhaus, Schule, Lagerhaus, Spezial-Plantage, Spähturm. Forschung gibt es erst in Phase 3, deshalb wird `requiresTech` bis dahin nicht geprüft.
+**Gebäude im Baumenü:** kleines Wohnhaus, Schule, Lagerhaus, Spezial-Plantage, Spähturm. Weitere Gebäude ab Phase 3, siehe unten.
 
 **Bauplatz:** Alle Kacheln liegen im Hoheitsgebiet, sind erkundet, kein Wasser und frei von Gebäuden, Rohstoffen und Bauschutt. Zu anderen Gebäuden bleibt eine Kachel frei, Türen bleiben zugänglich, die neue Tür ist vom Rathaus aus zu Fuß erreichbar. Gold wird sofort fällig.
 
@@ -53,7 +53,7 @@ Kein laufender Server (`npm run dev`, `vite preview`). Geprüft wird mit `npx ts
 
 **Bevölkerung:** Limit = Rathaus 3 + 3 je kleinem Wohnhaus. Bei genug Nahrung und freiem Platz entsteht etwa alle 40 Sekunden ein Träger, gegen 2 Nahrung. Über dem Limit wächst nichts, niemand verschwindet.
 
-**Nahrung:** Jeder Bürger isst 1 Nahrung in 90 Sekunden. Unter 5 Nahrung gilt sie als „knapp“, dann wächst die Bevölkerung nicht mehr. Bei 0 herrscht „Hungersnot“, dann sinkt zusätzlich das Arbeitstempo auf die Hälfte. Beeren allein ernähren das Startdorf und einige Bürger mehr. Mit etwa 12 Bürgern wird Nahrung ohne Jäger oder Plantage nach rund 5 Minuten knapp, mit etwa 18 braucht es eine weitere Quelle. Ein hungerndes Dorf erholt sich, sobald ein Jäger oder eine Plantage dazukommt. Weitere Folgen kommen mit der Motivation in Phase 3.
+**Nahrung:** Jeder Bürger isst 1 Nahrung in 90 Sekunden. Unter 5 Nahrung gilt sie als „knapp“, dann wächst die Bevölkerung nicht mehr. Bei 0 herrscht „Hungersnot“, dann sinkt zusätzlich das Arbeitstempo auf die Hälfte. Beeren allein ernähren das Startdorf und einige Bürger mehr. Mit etwa 12 Bürgern wird Nahrung ohne Jäger oder Plantage nach rund 5 Minuten knapp, mit etwa 18 braucht es eine weitere Quelle. Ein hungerndes Dorf erholt sich, sobald ein Jäger oder eine Plantage dazukommt.
 
 **Ausbildung:** Ein Schüler lernt zur Zeit, die übrigen warten. Jede Schule hat eine eigene Warteschlange. Kosten und Dauer stehen in `src/data/professions.ts`. Nach Abbruch einer begonnenen Ausbildung bleibt der alte Beruf, das Gold ist verloren.
 
@@ -67,4 +67,33 @@ Kein laufender Server (`npm run dev`, `vite preview`). Geprüft wird mit `npx ts
 
 **Konverter:** Eingehender Spezialrohstoff wird im eingestellten Verhältnis (0 bis 100 %) zu Nahrung, 1 zu 2, soweit Platz ist. Ist das Lager für den Spezialrohstoff voll, wird der Überschuss ganz zu Nahrung, außer der Konverter steht auf 0 %. „Sofort umwandeln“ nimmt den ganzen Bestand.
 
-**Finanzen:** Alle 60 Sekunden 3 Gold Steuer je Bürger minus Unterhalt aus dem Katalog. Das Gold fällt nicht unter 0. Motivation, Bank und Regler folgen in Phase 3.
+**Finanzen:** Alle 60 Sekunden 3 Gold Steuer je Bürger minus Unterhalt aus dem Katalog. Das Gold fällt nicht unter 0. Motivation, Bank und Forschung ändern das ab Phase 3.
+
+## Phase 3: Regeln der Simulation
+Zahlen stehen in `src/data/` und in den Fachmodulen. Das Spiel ist für Einsteiger gedacht: Probleme kündigen sich an, und jedes Dorf kann sich aus eigener Kraft erholen.
+
+**Reich und Städte:** `SimState.realms` enthält Kasse und Forschung je Volk, das erste Reich gehört dem Spieler. `SimState.cities` enthält alle Städte. Jede Stadt hat ein eigenes Lager, eigene Bürger, eigenen Konverter, eigene Bevölkerung und Stimmung. Bürger arbeiten, essen und lernen nur in ihrer Stadt.
+
+**Freischaltung:** Am Anfang bekannt sind Holzfällerei und Steinmetzkunst (`START_TECHS`). Gebäude und Berufe brauchen ihre Technologie, was schon steht oder gelernt ist, bleibt. Technologien für Phase 4 sind erforschbar, weil andere auf ihnen aufbauen. Ihre Gebäude und Berufe kommen mit Phase 4.
+
+**Forschung:** Ein Labor mit Gelehrtem erforscht die Warteschlange. Der Regler legt das Budget je Abrechnung fest, 1 Gold = 1 Punkt. Gold wird laufend und nur verbraucht, wenn wirklich geforscht wird. Mehrere Labore und eine Bibliothek mit Gelehrtem geben Bonuspunkte. Wer ein Ziel wählt, reiht fehlende Voraussetzungen mit ein. Bei Budget 0 warnt das Spiel „Du investierst nichts in Forschung“.
+
+**Motivation:** 0 bis 100 je Stadt. Sie nähert sich langsam der Summe benannter Ursachen (`MoraleState.causes`): Grundwert, Nahrung, Vergnügungsgebäude, Luxusgüter, Kriminalität, unerfüllte Wünsche, Verfall. Hohe Motivation bringt mehr Steuern und schnellere Arbeit, niedrige weniger Steuern, langsame Arbeit, keinen Nachwuchs und Verfall. Niemand wandert ab.
+
+**Wünsche:** Mit der Einwohnerzahl wünscht sich die Stadt nacheinander Wirtshaus, Zeitungsstand, Polizei, Tempel, Luxusgüter, Theater und Bibliothek. Gewünscht wird nur, was erforscht oder mit dem jetzigen Wissen erforschbar ist. Ein Wunsch drückt die Motivation erst nach einer Schonfrist.
+
+**Luxusgüter:** Die Luxus-Fabrik mit Wirt macht aus 1 Spezialrohstoff 1 Luxusgut. Die Bürger verbrauchen es langsam. Der Konverter und die Fabrik teilen sich den Rohstoff: Die Fabrik nimmt nur, was im Lager liegt.
+
+**Kriminalität:** Ab einer gewissen Stadtgröße steigt sie langsam, bei schlechter Motivation schneller. Kriminelle stehlen Waren oder Gold oder beschädigen Gebäude und fliehen. Eine Polizeiwache mit Polizist senkt sie, Polizisten gehen Streife und fangen Kriminelle. Weitere Polizisten ohne Wache fangen ebenfalls.
+
+**Verfall:** Unter einer Motivationsschwelle sinkt der Zustand der Gebäude langsam. Bei 0 stürzt ein Gebäude ein und hinterlässt Bauschutt. Restaurieren kostet Gold, einzeln oder für die ganze Stadt. Das Rathaus und die letzte Schule verfallen nur bis 20 %, damit eine Stadt nie verloren ist.
+
+**Beeren:** Freie Träger sammeln Beeren nur, bis das Lager zu 60 % mit Nahrung gefüllt ist. Je Stadt hängen höchstens 30 reife Portionen. Mehr bringen Jäger, Plantage und Konverter.
+
+**Bank:** Mit Bankier steigen die Steuern der Stadt spürbar. Mehrere Banken in einer Stadt wirken nur einmal.
+
+**Stadt gründen:** Ein ausgebildeter Stadtgründer wählt einen erkundeten Platz außerhalb der eigenen Gebiete. Vorräte und Gold (`FOUNDING_SUPPLIES`) gehen sofort aus der Heimatstadt ab. Er zieht mit bis zu zwei freien Trägern los, mindestens zwei Träger bleiben zu Hause, vor Ort steht sofort ein Rathaus. Er wird dort Baumeister. Scheitert die Reise, kommen Vorräte und Gold zurück. Bürger ziehen um, wenn sie per Rechtsklick auf das Rathaus der anderen Stadt geschickt werden.
+
+**Stadtgebiet:** Der Radius beträgt anfangs 14 Kacheln und wächst ab 24 Einwohnern um eine Kachel je 8 weitere, höchstens auf 18. Er schrumpft nicht. Zwei Rathäuser brauchen 28 Kacheln Abstand. Was sich später überschneidet, gehört der näheren Stadt.
+
+**Reihenfolge je Schritt:** Stadt, Forschung, Wirtschaft und Bürger, Trampelpfade, Nebel. Die Stadt berechnet `morale.tempo`, Steuern, Unterhalt und Kriminalität. Die Wirtschaft bewegt Kriminelle und Polizisten.

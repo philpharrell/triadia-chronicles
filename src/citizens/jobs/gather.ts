@@ -1,7 +1,6 @@
 /** Abbauen und heimtragen: Bäume, Felsen, Beeren und Bauschutt. */
 import type { CitizenTask, GoodId, ResourceNode, RubbleState, TilePos } from '../../core/contracts';
 import { torusDistance } from '../../core/torus';
-import { goodIndex } from '../../economy/Storage';
 import { ClaimKind } from '../claims';
 import { lookAt } from '../movement';
 import { searchRings } from '../places';
@@ -76,7 +75,7 @@ class GatherJob implements Job {
     if (walk === 'walking') return 'busy';
     lookAt(services.state, worker.citizen, source.position);
     worker.working = true;
-    this.progress += dt * workRate(services.state);
+    this.progress += dt * workRate(services);
     if (this.progress < SECONDS_PER_UNIT[source.task]) return 'busy';
     this.progress = 0;
     const taken = source.take();
@@ -112,16 +111,23 @@ export function gatherNode(services: Services, worker: Worker, node: ResourceNod
   if (units < 1) return null;
   claims.add(owner, ClaimKind.Node, node.id, units);
   claims.add(owner, ClaimKind.Tile, tile);
-  claims.add(owner, ClaimKind.StockIn, goodIndex(node.good), units);
+  claims.add(owner, ClaimKind.StockIn, services.storage.claimId(node.good), units);
   return new GatherJob(services, worker, nodeSource(services, node), tile, units);
 }
 
+/**
+ * Bis zu diesem Anteil des Lagers pflücken Träger Beeren, danach bleiben sie als Reserve am Strauch.
+ * Ganz voll wird es nur mit Jagd und Plantage.
+ */
+export const FORAGE_SHARE = 0.6;
+
 /** Nächster Strauch mit Beeren. Es sind wenige, deshalb ohne Suche über die Karte. */
 function findBerries(services: Services, worker: Worker, from: TilePos): Job | null {
-  const { state: { map }, claims, nodes, places } = services;
+  const { state: { map }, claims, berries, places, storage } = services;
+  if (storage.expected('food') >= storage.capacity * FORAGE_SHARE) return null;
   let best: ResourceNode | null = null;
   let bestDistance = Infinity;
-  for (const bush of nodes.foraged) {
+  for (const bush of berries.bushes) {
     if (bush.amount < 1 || claims.total(ClaimKind.Node, bush.id) > 0) continue;
     const distance = torusDistance(map, from, bush);
     if (distance >= bestDistance || places.atNode(worker, bush) === -1) continue;
@@ -155,7 +161,7 @@ export function clearRubble(services: Services, worker: Worker, rubble: RubbleSt
   if (units < 1) return null;
   claims.add(owner, ClaimKind.Rubble, rubble.id);
   claims.add(owner, ClaimKind.Tile, tile);
-  claims.add(owner, ClaimKind.StockIn, goodIndex('stone'), units);
+  claims.add(owner, ClaimKind.StockIn, services.storage.claimId('stone'), units);
   return new GatherJob(services, worker, rubbleSource(services, rubble), tile, units);
 }
 

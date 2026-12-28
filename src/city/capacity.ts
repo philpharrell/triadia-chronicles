@@ -1,4 +1,4 @@
-import type { BuildingState, SimState } from '../core/contracts';
+import type { BuildingState, SettlementState } from '../core/contracts';
 import { BUILDINGS } from '../data/buildings';
 import { isRunning } from './buildingState';
 
@@ -10,7 +10,7 @@ export const storageCapacity = (buildings: readonly BuildingState[]): number => 
 export const totalUpkeep = (buildings: readonly BuildingState[]): number => sumOf(buildings, 'upkeep');
 
 /** Bestände über einer gesunkenen Kapazität bleiben liegen, es kommt nur nichts mehr dazu. */
-export function updateCapacity({ settlement, population, storage }: SimState): void {
-  population.limit = populationLimit(settlement.buildings);
-  storage.capacityPerGood = storageCapacity(settlement.buildings);
+export function updateCapacity({ buildings, population, storage }: SettlementState): void {
+  population.limit = populationLimit(buildings);
+  storage.capacityPerGood = storageCapacity(buildings);
 }

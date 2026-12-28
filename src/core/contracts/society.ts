@@ -20,30 +20,58 @@ export interface StorageState {
   specialToFoodPercent: number;
 }
 
+/** Kasse eines Reichs. Alle Beträge gelten je Finanzzyklus (FINANCE_CYCLE_SECONDS) beim jetzigen Stand. */
 export interface FinanceState {
   gold: number;
-  /** Beträge je Finanzzyklus (60 Spielsekunden) beim jetzigen Stand. */
   taxIncome: number;
   tradeIncome: number;
   upkeep: number;
+  /** Eingestelltes Forschungsbudget, 0 bis MAX_RESEARCH_BUDGET aus src/data/rules.ts. */
   researchBudget: number;
+  /** Davon wird beim jetzigen Stand wirklich ausgegeben: ohne arbeitendes Labor oder ohne Ziel nichts. */
+  researchSpending: number;
   /** 0..1 bis zur nächsten Abrechnung. */
   cycle: number;
 }
 
+/** Warum gerade nicht geforscht wird. */
+export type ResearchHalt = 'noLaboratory' | 'noScholar' | 'noBudget' | 'noGold' | 'noTarget' | 'complete';
+
 export interface ResearchState {
+  /** In der Reihenfolge der Erforschung. */
   known: TechId[];
-  current: TechId | null;
-  points: number;
+  /** Warteschlange, vorderste zuerst. Voraussetzungen stehen immer vor dem, was sie brauchen. */
+  queue: TechId[];
+  /** Angesammelte Punkte je begonnener Technologie, bleiben beim Umstellen erhalten. */
+  progress: Partial<Record<TechId, number>>;
+  /** Punkte je Finanzzyklus beim jetzigen Stand, 0 bei Stillstand. */
+  rate: number;
+  halt: ResearchHalt | null;
 }
 
+/** Ein Volk mit gemeinsamer Kasse und Forschung über alle seine Städte. */
+export interface RealmState {
+  id: number;
+  nation: NationId;
+  readonly finance: FinanceState;
+  readonly research: ResearchState;
+}
+
+export type Wish = BuildingId | 'luxury';
+/** Was die Motivation gerade hebt oder senkt. */
+export type MoraleCause = 'base' | 'food' | 'housing' | 'luxury' | 'crime' | 'wishes' | 'decay' | BuildingId;
+
 export interface MoraleState {
-  /** 0..100 */
+  /** 0..100, nähert sich langsam der Summe der Ursachen. */
   motivation: number;
+  /** Prozentpunkte je Ursache, größte Wirkung zuerst, ohne Nullen. */
+  causes: { cause: MoraleCause; points: number }[];
   /** 0..100 */
   crime: number;
-  wishes: (BuildingId | 'luxury')[];
-  hunger: 'none' | 'scarce' | 'famine';
+  /** Unerfüllte Wünsche, ältester zuerst. */
+  wishes: { wish: Wish; since: number }[];
+  /** Arbeitstempo aller Bürger aus Hunger und Motivation, 1 = normal. */
+  tempo: number;
 }
 
 export type DiplomaticStance = 'war' | 'truce' | 'peace';

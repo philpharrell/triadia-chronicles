@@ -3,7 +3,7 @@ import type { BuildingState, CitizenState, CommandResult, PointTarget, Professio
 import { PROFESSIONS } from '../data/professions';
 import { Simulation } from '../sim/Simulation';
 import {
-  appoint, brokenRule, buildingOf, byProfession, economyOf, must, placeFinished, placeSite, run, runUntil, STEP, workerOf,
+  capital, unlockProfessions, appoint, brokenRule, buildingOf, byProfession, economyOf, must, placeFinished, placeSite, run, runUntil, STEP, workerOf,
 } from './economyHelpers';
 
 const HOLD_SECONDS = 20;
@@ -21,20 +21,21 @@ const assign = (who: Parameters<Simulation['economy']['assignOperator']>[1], bui
 const assignId = (who: CitizenState, building = farm): CommandResult => assign({ ids: [who.id] }, building);
 const onDuty = (who: CitizenState, building = farm) => (): boolean => building.operatorId === who.id && building.operatorPresent;
 const inQueue = (who: CitizenState): BuildingState['queue'][number] => (
-  must(sim.state.settlement.buildings.flatMap((b) => b.queue).find((o) => o.citizenId === who.id), 'Ausbildung')
+  must(capital(sim.state).settlement.buildings.flatMap((b) => b.queue).find((o) => o.citizenId === who.id), 'Ausbildung')
 );
 
 /** Läuft und prüft jede Sekunde alle Regeln. */
 function pass(seconds: number): void {
   for (let i = 0; i < seconds; i += 1) {
     run(sim, 1);
-    expect(brokenRule(sim, sim.state.storage.stock)).toBeNull();
+    expect(brokenRule(sim, capital(sim.state).storage.stock)).toBeNull();
   }
 }
 
 beforeEach(() => {
   sim = new Simulation(3, 'azurier');
-  sim.state.finance.gold = 1000;
+  capital(sim.state).finance.gold = 1000;
+  unlockProfessions(sim, 'hunter', 'planter', 'scout');
   farm = placeFinished(sim, 'plantation');
 });
 
@@ -73,13 +74,13 @@ describe('Betreiber von Hand zuweisen', () => {
 
   it('bringt getragene Ware zuerst ins Lager', () => {
     const woodcutter = must(byProfession(sim, 'woodcutter')[0], 'Holzfäller');
-    sim.state.storage.stock.wood = 0;
+    capital(sim.state).storage.stock.wood = 0;
     runUntil(sim, 120, 'Holz in der Hand', () => woodcutter.carrying === 'wood');
     woodcutter.profession = 'planter';
     expect(assignId(woodcutter)).toEqual(OK);
     expect(woodcutter.carrying).toBe('wood');
     runUntil(sim, 60, 'Dienst', onDuty(woodcutter));
-    expect(sim.state.storage.stock.wood).toBeGreaterThan(0);
+    expect(capital(sim.state).storage.stock.wood).toBeGreaterThan(0);
   });
 
   it('nimmt mit { from } zuerst Freie, andere Betreiber nur, wenn sonst niemand da ist', () => {
@@ -117,11 +118,11 @@ describe('Betreiber von Hand zuweisen', () => {
     expect(assignId(worker)).toEqual(refusal('alreadyOperator'));
     expect(assign({ from: 'planter' })).toEqual(refusal('noCandidate'));
     const pupil = citizen(3);
-    sim.economy.train({ ids: [pupil.id] }, 'hunter');
+    sim.economy.train(capital(sim.state).settlement.id, { ids: [pupil.id] }, 'hunter');
     expect(assignId(pupil)).toEqual(refusal('alreadyTraining'));
-    sim.state.finance.gold = 0;
+    capital(sim.state).finance.gold = 0;
     expect(assignId(citizen(4))).toEqual(refusal('gold'));
-    sim.state.finance.gold = 1000;
+    capital(sim.state).finance.gold = 1000;
     sim.city.setPaused(buildingOf(sim, 'school').id, true);
     expect(assignId(citizen(4))).toEqual(refusal('noSchool'));
     expect(farm.operatorId).toBe(worker.id);
@@ -134,9 +135,9 @@ describe('Nachfolger aus der Schule', () => {
     assignId(old);
     sim.economy.setAutoOperators(auto);
     runUntil(sim, 60, 'Dienst', onDuty(old));
-    const { gold } = sim.state.finance;
+    const { gold } = capital(sim.state).finance;
     expect(assign({ from: 'carrier' })).toEqual(OK);
-    expect(sim.state.finance.gold).toBe(gold - PROFESSIONS.planter.cost);
+    expect(capital(sim.state).finance.gold).toBe(gold - PROFESSIONS.planter.cost);
     const order = must(buildingOf(sim, 'school').queue[0], 'Schüler');
     expect(order.postId).toBe(farm.id);
     const pupil = must(sim.state.citizens.find(({ id }) => id === order.citizenId), 'Schüler');
@@ -152,12 +153,12 @@ describe('Nachfolger aus der Schule', () => {
 
   it('merkt vor, wer den Beruf schon lernt, und vergisst es beim Abbruch', () => {
     const pupil = citizen(3);
-    sim.economy.train({ ids: [pupil.id] }, 'planter');
-    const { gold } = sim.state.finance;
+    sim.economy.train(capital(sim.state).settlement.id, { ids: [pupil.id] }, 'planter');
+    const { gold } = capital(sim.state).finance;
     expect(inQueue(pupil).postId).toBeNull();
     expect(assignId(pupil)).toEqual(OK);
     expect(inQueue(pupil).postId).toBe(farm.id);
-    expect(sim.state.finance.gold).toBe(gold);
+    expect(capital(sim.state).finance.gold).toBe(gold);
     expect(sim.economy.cancelTraining(pupil.id)).toEqual(OK);
     pass(5);
     expect(farm.operatorId).toBeNull();
@@ -224,7 +225,7 @@ describe('Abziehen und Automatik', () => {
     if (way === 'von Hand') {
       assignId(removed);
       // Wieder frei ohne den Spieler: Die Automatik darf ihn jetzt zurückholen.
-      sim.economy.train({ ids: [removed.id] }, 'hunter');
+      sim.economy.train(capital(sim.state).settlement.id, { ids: [removed.id] }, 'hunter');
       sim.economy.cancelTraining(removed.id);
     } else {
       sim.economy.setAutoOperators(false);
@@ -275,7 +276,7 @@ describe('Der Posten bleibt', () => {
     const [holder, next] = [planter(2), planter(3)];
     assignId(holder);
     runUntil(sim, 60, 'Dienst', onDuty(holder));
-    expect(sim.economy.train({ ids: [holder.id] }, 'hunter')).toEqual(OK);
+    expect(sim.economy.train(capital(sim.state).settlement.id, { ids: [holder.id] }, 'hunter')).toEqual(OK);
     expect(farm.operatorId).toBeNull();
     runUntil(sim, 60, 'Ersatz', onDuty(next));
   });
@@ -319,6 +320,6 @@ describe('Rechtsklick auf ein besetztes Gebäude', () => {
     expect(farm.operatorId).toBe(old.id);
     runUntil(sim, 60, 'Dienst', onDuty(old));
     expect(workerOf(sim, other).postId).toBeNull();
-    expect(economyOf(sim).citizens.posts.holderOf(farm)?.citizen).toBe(old);
+    expect(economyOf(sim).cities[0]?.home.posts.holderOf(farm)?.citizen).toBe(old);
   });
 });

@@ -31,7 +31,9 @@ export class Regions {
   /** Beschriftet nur neu, wenn Gebäude hinzukamen oder verschwanden. */
   refresh(): void {
     let signature = 17;
-    for (const { id } of this.state.settlement.buildings) signature = (Math.imul(signature, 31) + id) | 0;
+    for (const { buildings } of this.state.cities) {
+      for (const { id } of buildings) signature = (Math.imul(signature, 31) + id) | 0;
+    }
     if (signature === this.signature) return;
     this.signature = signature;
     this.rebuild();

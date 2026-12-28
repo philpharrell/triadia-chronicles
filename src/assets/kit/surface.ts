@@ -4,11 +4,13 @@ export type Ctx = CanvasRenderingContext2D;
 
 /** Ein Lichtpunkt, Rauch oder Stoffbanner, das die Engine über der fertigen Grafik animiert. */
 export interface Emitter {
-  kind: 'smoke' | 'torch' | 'window' | 'banner' | 'glow';
+  kind: 'smoke' | 'torch' | 'window' | 'banner' | 'glow' | 'bubble' | 'gear' | 'glint' | 'motes' | 'notes' | 'papers';
   /** Weltpixel relativ zum Ankerpunkt, y nach unten. */
   x: number;
   y: number;
   size: number;
+  /** Nur Blasen und Lichtpunkte: Farbe als #rrggbb. */
+  color?: string;
 }
 
 export interface Surface {

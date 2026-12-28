@@ -1,7 +1,10 @@
-import type { GameController } from '../core/contracts';
+import type { GameController, SettlementState, TilePos } from '../core/contracts';
+import { citiesOf } from '../core/realm';
+import { torusDistance } from '../core/torus';
 import { createThrottle, el, iconButton, setHidden, setText, setTip, type HudPart } from './dom';
 import { formatClock } from './format';
 import { icon } from './icons';
+import type { Navigate } from './leads';
 import { describeEvent } from './messages';
 import { TickerLog, type TickerEntry } from './tickerLog';
 
@@ -10,8 +13,14 @@ export interface EventTicker extends HudPart {
   readonly history: HTMLElement;
 }
 
+/** Eigene Stadt, zu der ein Ort gehört. */
+const nearestCity = ({ state, realm }: GameController, at: TilePos): SettlementState | undefined => (
+  citiesOf(state, realm.id)
+    .sort((a, b) => torusDistance(state.map, a.center, at) - torusDistance(state.map, b.center, at))[0]
+);
+
 /** Hält die Knöpfe einer Liste passend zu den Einträgen, ohne unveränderte neu zu bauen. */
-function createEntryList(host: HTMLElement, game: GameController, className: string, onUse: (entry: TickerEntry) => void): {
+function createEntryList(host: HTMLElement, game: GameController, navigate: Navigate, className: string, onUse: (entry: TickerEntry) => void): {
   show(entries: readonly TickerEntry[]): void;
 } {
   const nodes = new Map<number, { button: HTMLButtonElement; show(): void }>();
@@ -30,11 +39,15 @@ function createEntryList(host: HTMLElement, game: GameController, className: str
     button.addEventListener('click', () => {
       if (entry.at) game.camera.focus(entry.at);
       onUse(entry);
-      const { opens, at } = entry;
-      const building = game.state.settlement.buildings.find(({ type, door }) => (
+      const { opens, at, leads } = entry;
+      const building = game.state.cities.flatMap(({ buildings }) => buildings).find(({ type, door }) => (
         type === opens && door.x === at?.x && door.y === at.y
       ));
       if (building) game.select({ kind: 'building', id: building.id });
+      if (!leads) return;
+      const city = at && nearestCity(game, at);
+      if (city && city.id !== game.city.id) game.setCity(city.id);
+      navigate(leads);
     });
     return {
       button,
@@ -44,7 +57,7 @@ function createEntryList(host: HTMLElement, game: GameController, className: str
         setText(count, `${entry.count}×`);
         setHidden(count, entry.count < 2);
         setText(time, formatClock(entry.clock));
-        setTip(button, entry.opens ? 'Hinspringen und Gebäudemenü öffnen' : entry.at ? 'Zum Ort springen' : className === 'hud-notice' ? 'Meldung schließen' : 'Ohne festen Ort');
+        setTip(button, entry.opens ? 'Hinspringen und Gebäudemenü öffnen' : entry.leads ? 'Öffnen, was hier hilft' : entry.at ? 'Zum Ort springen' : className === 'hud-notice' ? 'Meldung schließen' : 'Ohne festen Ort');
       },
     };
   };
@@ -66,7 +79,7 @@ function createEntryList(host: HTMLElement, game: GameController, className: str
 }
 
 /** Meldungen am Rand: ein Klick springt zum Ort, Wiederholungen werden gezählt statt gestapelt. */
-export function createEventTicker(root: HTMLElement, game: GameController, onClose: () => void): EventTicker {
+export function createEventTicker(root: HTMLElement, game: GameController, navigate: Navigate, onClose: () => void): EventTicker {
   const element = el('div', 'hud-notices');
   element.setAttribute('role', 'log');
   element.setAttribute('aria-label', 'Meldungen');
@@ -80,11 +93,11 @@ export function createEventTicker(root: HTMLElement, game: GameController, onClo
   history.append(header, empty, list);
 
   const log = new TickerLog();
-  const notices = createEntryList(element, game, 'hud-notice', ({ id }) => {
+  const notices = createEntryList(element, game, navigate, 'hud-notice', ({ id }) => {
     log.dismiss(id);
     render();
   });
-  const past = createEntryList(list, game, 'hud-log-entry', () => undefined);
+  const past = createEntryList(list, game, navigate, 'hud-log-entry', () => undefined);
   let shown = -1;
   const render = (): void => {
     if (shown === log.revision) return;
@@ -100,7 +113,7 @@ export function createEventTicker(root: HTMLElement, game: GameController, onClo
   };
   const now = (): number => game.state.clock.seconds;
   const offs = [
-    game.on('simEvent', ({ event }) => log.push(describeEvent(event, game.state.settlement.nation), event.at, now())),
+    game.on('simEvent', ({ event }) => log.push(describeEvent(event, game.realm), event.at, now())),
     game.on('notice', ({ text, at, tone }) => log.push({ text, detail: '', tone }, at, now())),
     game.on('stateReplaced', () => log.clear()),
   ];

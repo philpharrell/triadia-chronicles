@@ -27,9 +27,9 @@ export function bindInput(root: HTMLElement, actions: Readonly<Record<HudAction,
   // Mausklicks sollen Knöpfe nicht fokussieren, sonst löst die Leertaste sie erneut aus.
   window.addEventListener('mousedown', (event) => {
     const focused = document.activeElement;
-    if (focused instanceof HTMLElement && root.contains(focused)) focused.blur();
-    // Schieberegler brauchen das Standardverhalten zum Ziehen und geben den Fokus beim Loslassen zurück.
-    if (event.target instanceof Element && root.contains(event.target) && !isSlider(event.target)) event.preventDefault();
+    if (focused instanceof HTMLElement && focused !== event.target && root.contains(focused)) focused.blur();
+    // Textfelder und Schieberegler brauchen das Standardverhalten. Schieberegler geben den Fokus beim Loslassen zurück.
+    if (event.target instanceof Element && root.contains(event.target) && !isSlider(event.target) && !isTextField(event.target)) event.preventDefault();
   }, { signal, capture: true });
   window.addEventListener('mouseup', () => {
     if (isSlider(document.activeElement) && root.contains(document.activeElement)) document.activeElement.blur();

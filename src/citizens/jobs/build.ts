@@ -38,7 +38,7 @@ class BuildJob implements Job {
     const walk = services.nav.walkTo(worker, this.goal, dt);
     if (walk !== 'arrived') return walk === 'walking' ? 'busy' : 'failed';
     lookAt(services.state, worker.citizen, buildingCenter(site));
-    worker.working = services.city.construct(site, dt * workRate(services.state));
+    worker.working = services.city.construct(site, dt * workRate(services));
     if (worker.working) {
       this.waited = 0;
       return 'busy';

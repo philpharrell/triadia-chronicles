@@ -2,6 +2,7 @@ import {
   Fog, Terrain,
   type BuildingState, type CitizenState, type GoodId, type PointTarget, type Selection, type SimState, type TerrainCode,
 } from '../core/contracts';
+import { buildingById, cityById, cityOfBuilding } from '../core/realm';
 import { selectedCitizens } from '../core/selection';
 import { tileIndex } from '../core/torus';
 import { BUILDINGS } from '../data/buildings';
@@ -9,10 +10,11 @@ import { NATIONS } from '../data/nations';
 import { PROFESSIONS } from '../data/professions';
 import { MEAT, SNAP_RADIUS } from '../data/rules';
 import { buildingRows, describeStatus } from './buildingContent';
+import { playerNation } from './cityView';
 import { trainingOrders } from './economyContent';
 import { formatPercent } from './format';
-import { fogAt } from './inspectorContent';
-import { ANIMAL_ACTIVITY, ANIMAL_LABELS, NODE_LABELS, TASK_LABELS, TERRAIN_LABELS } from './labels';
+import { fogAt, lootOf } from './inspectorContent';
+import { ANIMAL_ACTIVITY, ANIMAL_LABELS, CRIMINAL_ACTIVITY, NODE_LABELS, TASK_LABELS, TERRAIN_LABELS } from './labels';
 import { postOf } from './operatorContent';
 
 export interface HoverText {
@@ -39,17 +41,19 @@ function describe(state: SimState, target: PointTarget): Omit<HoverText, 'action
       const node = state.map.nodes.get(target.id);
       if (!node) return null;
       if (fogAt(state, node) === Fog.Hidden) return UNKNOWN;
-      const good = NATIONS[state.settlement.nation].goods[node.good];
+      const good = NATIONS[playerNation(state)].goods[node.good];
       return { title: NODE_LABELS[node.kind], facts: [`${good}: ${Math.ceil(node.amount)} von ${Math.ceil(node.maxAmount)}`] };
     }
     case 'building': {
-      const building = state.settlement.buildings.find(({ id }) => id === target.id);
+      const building = buildingById(state, target.id);
       if (!building) return null;
       const facts = [describeStatus(building)];
       if (building.status === 'site') facts.push(...buildingRows(building).map(({ label, value }) => `${label}: ${value}`));
       if (postOf(building) && building.operatorId === null) facts.push('Anklicken und jemanden zuweisen.');
       if (building.queue.length > 0) facts.push(`In Ausbildung: ${building.queue.length}`);
-      return { title: BUILDINGS[building.type].names[building.nation], facts };
+      const city = building.type === 'townHall' ? cityOfBuilding(state, building.id) : null;
+      const name = BUILDINGS[building.type].names[building.nation];
+      return { title: city ? `${name} von ${city.name}` : name, facts };
     }
     case 'rubble': {
       const rubble = state.rubble.find(({ id }) => id === target.id);
@@ -59,6 +63,14 @@ function describe(state: SimState, target: PointTarget): Omit<HoverText, 'action
       const animal = state.animals.find(({ id }) => id === target.id);
       if (!animal || fogAt(state, animal) !== Fog.Visible) return null;
       return { title: ANIMAL_LABELS[animal.kind], facts: [`Wildtier, ${ANIMAL_ACTIVITY[animal.activity]}`] };
+    }
+    case 'criminal': {
+      const criminal = state.criminals.find(({ id }) => id === target.id);
+      if (!criminal || fogAt(state, criminal) !== Fog.Visible) return null;
+      const loot = lootOf(criminal);
+      const facts = [`Er ${CRIMINAL_ACTIVITY[criminal.activity]}`];
+      if (loot) facts.push(`Beute: ${loot}`);
+      return { title: 'Krimineller', facts: [...facts, 'Ein Polizist kann ihn fangen.'] };
     }
     case 'citizen': {
       const citizen = state.citizens.find(({ id }) => id === target.id);
@@ -83,13 +95,13 @@ function shoreNearby(state: SimState, x: number, y: number): boolean {
 }
 
 /** Ohne Platz im Lager nimmt niemand die Arbeit auf, der Befehl führt dann nur hin. */
-function gathering(state: SimState, good: GoodId, units: number, work: string): string {
-  const { stock, capacityPerGood } = state.storage;
-  return Math.floor(capacityPerGood - stock[good]) >= units ? work : 'nur hingehen, das Lager ist voll';
+function gathering(state: SimState, { cityId }: Commanded, good: GoodId, units: number, work: string): string {
+  const storage = cityById(state, cityId)?.storage;
+  return storage && Math.floor(storage.capacityPerGood - storage.stock[good]) >= units ? work : 'nur hingehen, das Lager ist voll';
 }
 
 /** Ein Bürger, der einen Befehl bekommen soll. */
-export type Commanded = Pick<CitizenState, 'id' | 'profession'>;
+export type Commanded = Pick<CitizenState, 'id' | 'profession' | 'cityId'>;
 
 /** Wer mit passendem Beruf auf ein Gebäude geschickt wird, übernimmt es, auch von jemand anderem. */
 function takeOver(state: SimState, { operatorId, type }: BuildingState, { id, profession }: Commanded): string | null {
@@ -106,20 +118,26 @@ function workFor(state: SimState, citizen: Commanded, target: PointTarget): stri
     case 'node': {
       const node = state.map.nodes.get(target.id);
       if (!node) return null;
-      if (profession === 'woodcutter' && node.good === 'wood') return gathering(state, 'wood', 1, 'Holz schlagen');
-      return profession === 'stonemason' && node.good === 'stone' ? gathering(state, 'stone', 1, 'Stein brechen') : null;
+      if (profession === 'woodcutter' && node.good === 'wood') return gathering(state, citizen, 'wood', 1, 'Holz schlagen');
+      return profession === 'stonemason' && node.good === 'stone' ? gathering(state, citizen, 'stone', 1, 'Stein brechen') : null;
     }
-    case 'rubble': return profession === 'stonemason' ? gathering(state, 'stone', 1, 'Bauschutt verwerten') : null;
+    case 'rubble': return profession === 'stonemason' ? gathering(state, citizen, 'stone', 1, 'Bauschutt verwerten') : null;
     case 'animal': {
       const animal = state.animals.find(({ id }) => id === target.id);
-      return animal && profession === 'hunter' ? gathering(state, 'food', MEAT[animal.kind], 'jagen') : null;
+      return animal && profession === 'hunter' ? gathering(state, citizen, 'food', MEAT[animal.kind], 'jagen') : null;
     }
     case 'building': {
-      const building = state.settlement.buildings.find(({ id }) => id === target.id);
-      if (!building) return null;
+      const building = buildingById(state, target.id);
+      const city = cityOfBuilding(state, target.id);
+      if (!building || !city) return null;
+      if (city.id !== citizen.cityId) {
+        const isOwn = city.realmId === cityById(state, citizen.cityId)?.realmId;
+        return building.type === 'townHall' && isOwn ? `nach ${city.name} umziehen` : null;
+      }
       if (building.status === 'site') return profession === 'builder' ? 'hier bauen' : null;
       return takeOver(state, building, citizen);
     }
+    case 'criminal': return profession === 'policeman' ? 'fangen' : null;
     case 'tile': case 'citizen': return null;
   }
 }
@@ -132,7 +150,7 @@ export function describeCommand(state: SimState, target: PointTarget, citizens: 
   const node = target.kind === 'node' ? state.map.nodes.get(target.id) : undefined;
   if (node && fogAt(state, node) === Fog.Hidden) return 'hierher gehen';
   // Gehört der Betreiber zur Gruppe, bleibt er es.
-  const building = target.kind === 'building' ? state.settlement.buildings.find(({ id }) => id === target.id) : undefined;
+  const building = target.kind === 'building' ? buildingById(state, target.id) : null;
   const operator = citizens.find(({ id }) => id === building?.operatorId);
   for (const citizen of operator ? [operator] : citizens) {
     const work = workFor(state, citizen, target);
@@ -145,7 +163,7 @@ export function describeCommand(state: SimState, target: PointTarget, citizens: 
     case 'node': case 'rubble': return 'hierher gehen';
     case 'building': return 'zum Eingang gehen';
     case 'animal': return 'zum Tier gehen';
-    case 'citizen': return 'dorthin gehen';
+    case 'citizen': case 'criminal': return 'dorthin gehen';
   }
 }
 

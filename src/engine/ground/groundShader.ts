@@ -1,3 +1,6 @@
+/** So viele Hoheitsgebiete zeichnet der Boden zugleich, bei mehr Städten die nächsten. */
+export const MAX_TERRITORIES = 8;
+
 export const GROUND_VERTEX = `#version 300 es
 in vec2 aPosition;
 in vec2 aUV;
@@ -33,9 +36,11 @@ uniform vec2 uDetailRepeat;
 uniform vec2 uBroadRepeat;
 uniform vec2 uNoiseRepeat;
 uniform float uTime;
-uniform vec4 uTerritory;
-uniform vec3 uTerritoryColor;
+// Mitte, Radius und Deutlichkeit je Stadt, dazu Farbe und Vorrang beim Bauen.
+uniform vec4 uCities[${MAX_TERRITORIES}];
+uniform vec4 uCityColors[${MAX_TERRITORIES}];
 uniform float uFocus;
+uniform float uFounding;
 
 const vec3 SHADE = vec3(0.10, 0.09, 0.22);
 
@@ -97,19 +102,34 @@ void main() {
   vec4 fine = texture(uNoise, uv * uNoiseRepeat * 4.0);
   vec3 color;
 
-  // Grenze des Gebiets: gestrichelt, beim Bauen breiter und auch im Nebel zu sehen.
+  // Grenze der Gebiete: gestrichelt, die gewählte Stadt am deutlichsten, beim Bauen breiter und auch im Nebel zu sehen.
   float range = 1000.0;
   float border = 0.0;
-  vec3 borderColor = mix(uTerritoryColor, vec3(1.0, 0.95, 0.78), 0.62);
-  if (uTerritory.w > 0.0) {
-    vec2 gap = tile - uTerritory.xy;
-    gap -= uMap * floor(gap / uMap + 0.5);
-    range = length(gap) - uTerritory.z;
+  float focusRange = 1000.0;
+  vec4 city = vec4(0.0);
+  vec4 cityColor = vec4(0.0);
+  vec2 gap = vec2(1.0);
+  for (int i = 0; i < ${MAX_TERRITORIES}; i++) {
+    if (uCities[i].w <= 0.0) break;
+    vec2 away = tile - uCities[i].xy;
+    away -= uMap * floor(away / uMap + 0.5);
+    float reach = length(away) - uCities[i].z;
+    if (uCityColors[i].w > 0.5) focusRange = reach;
+    if (reach < range) {
+      range = reach;
+      gap = away;
+      city = uCities[i];
+      cityColor = uCityColors[i];
+    }
+  }
+  vec3 borderColor = mix(cityColor.rgb, vec3(1.0, 0.95, 0.78), 0.62);
+  float wide = uFocus * max(cityColor.w, uFounding);
+  if (city.w > 0.0) {
     float pixel = max(footprint * 1.2, 0.0001);
-    float width = max(0.045, pixel * 1.1) * (1.0 + uFocus * 0.9);
-    float count = floor(uTerritory.z * 6.2832 * 1.5 + 0.5);
+    float width = max(0.045, pixel * 1.1) * (0.55 + 0.45 * city.w) * (1.0 + wide * 0.9);
+    float count = floor(city.z * 6.2832 * 1.5 + 0.5);
     float dash = smoothstep(0.16, 0.24, abs(fract(atan(gap.y, gap.x) / 6.2832 * count) - 0.5));
-    border = (1.0 - smoothstep(width, width + pixel * 1.4, abs(range))) * max(dash, uFocus * 0.45);
+    border = (1.0 - smoothstep(width, width + pixel * 1.4, abs(range))) * max(dash, wide * 0.45);
   }
 
   if (fog > 0.004) {
@@ -170,12 +190,12 @@ void main() {
     }
     color = mix(color * vec3(0.80, 0.84, 0.98), color, (shade - 0.84) / 0.16);
 
-    if (uTerritory.w > 0.0) {
+    if (city.w > 0.0) {
       float glow = (1.0 - smoothstep(-0.1, 0.0, range)) * smoothstep(-1.5, 0.0, range);
-      color = mix(color, uTerritoryColor, glow * (0.16 + uFocus * 0.22));
-      color = mix(color, borderColor, border * (0.8 + uFocus * 0.2));
-      // Beim Bauen tritt alles außerhalb des Gebiets zurück.
-      float outer = smoothstep(-0.05, 0.25, range) * uFocus;
+      color = mix(color, cityColor.rgb, glow * (0.16 * city.w + wide * 0.22));
+      color = mix(color, borderColor, border * (0.8 * city.w + wide * 0.2));
+      // Beim Bauen tritt alles außerhalb des Gebiets zurück, beim Gründen alles schon Vergebene.
+      float outer = mix(smoothstep(-0.05, 0.25, focusRange), 1.0 - smoothstep(-0.25, 0.05, range), uFounding) * uFocus;
       color = mix(color, vec3(dot(color, vec3(0.30, 0.55, 0.15))) * vec3(0.62, 0.64, 0.76), outer * 0.55);
       color *= 1.0 + (1.0 - outer) * uFocus * 0.06;
     }
@@ -192,9 +212,9 @@ void main() {
   float curl = texture(uNoise, uv * uNoiseRepeat * 2.0 + vec2(-uTime * 0.007, uTime * 0.003) + drift * 0.06).a;
   vec3 mist = mix(vec3(0.075, 0.135, 0.185), vec3(0.20, 0.30, 0.37), smoothstep(0.32, 0.80, drift * 0.6 + curl * 0.4));
   color = mix(mist, color, smoothstep(0.06, 0.46, level));
-  if (uFocus > 0.0) {
-    float hidden = (1.0 - smoothstep(0.3, 0.9, level)) * uFocus;
-    color = mix(color, uTerritoryColor, (1.0 - smoothstep(-0.1, 0.0, range)) * hidden * 0.12);
+  if (wide > 0.0) {
+    float hidden = (1.0 - smoothstep(0.3, 0.9, level)) * wide;
+    color = mix(color, cityColor.rgb, (1.0 - smoothstep(-0.1, 0.0, range)) * hidden * 0.12);
     color = mix(color, borderColor, border * hidden * 0.72);
   }
   finalColor = vec4(color, 1.0);

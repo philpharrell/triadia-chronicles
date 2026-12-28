@@ -1,13 +1,14 @@
-/** Steuert alle Bürger: Aufgabe wählen, einen Schritt ausführen, Unterbrechungen sauber aufräumen. */
+/** Steuert die Bürger aller Städte: Aufgabe wählen, einen Schritt ausführen, Unterbrechungen sauber aufräumen. */
 import type { CitizenState, PointTarget, ProfessionId, SimSystem } from '../core/contracts';
 import { ClaimKind } from './claims';
-import { JobBoard } from './jobs/board';
+import type { Census, Home } from './home';
+import { MoveInJob } from './jobs/travel';
 import { tileCenter, travel } from './movement';
 import { citizenName } from './names';
 import { OrderPlanner } from './orders';
-import { Posts } from './Posts';
-import type { Services } from './services';
+import type { SharedServices } from './services';
 import type { Job, JobResult, Worker } from './worker';
+import { cityOfBuilding } from '../core/realm';
 
 /** So oft suchen Wartende nach Arbeit. */
 export const SEEK_SECONDS = 1;
@@ -20,23 +21,19 @@ export const LANE_OFFSET = 0.2;
 
 const EXIT_RADIUS = 12;
 
-export class CitizenSystem implements SimSystem {
+export class CitizenSystem implements SimSystem, Census {
   readonly workers: Worker[] = [];
   private readonly byId = new Map<number, Worker>();
-  private readonly board: JobBoard;
   private readonly planner: OrderPlanner;
-  readonly posts: Posts;
   private cursor = 0;
 
-  constructor(private readonly services: Services) {
-    this.board = new JobBoard(services);
+  constructor(private readonly services: SharedServices, private readonly homes: readonly Home[]) {
     this.planner = new OrderPlanner(services.nav);
-    this.posts = new Posts(services, this);
   }
 
   tick(dt: number): void {
     const { nav } = this.services;
-    this.posts.tick(dt);
+    for (const { posts } of this.homes) posts.tick(dt);
     const count = this.workers.length;
     let starvedAt = -1;
     for (let i = 0; i < count; i += 1) {
@@ -52,11 +49,12 @@ export class CitizenSystem implements SimSystem {
 
   workerOf(citizenId: number): Worker | null { return this.byId.get(citizenId) ?? null; }
 
-  /** Neuer Bürger auf der Kachel. */
-  spawn(profession: ProfessionId, tile: number): CitizenState {
+  /** Neuer Bürger der Stadt auf der Kachel. */
+  spawn(home: Home, profession: ProfessionId, tile: number): CitizenState {
     const { context: { rng, nextId }, state } = this.services;
-    const { nation } = state.settlement;
-    const index = this.workers.length;
+    const { id: cityId, nation, realmId } = home.services.settlement;
+    // Je Volk durchgezählt, damit in keinem zwei denselben Namen tragen.
+    const index = this.workers.filter((worker) => worker.home.services.settlement.realmId === realmId).length;
     const laneX = (rng() * 2 - 1) * LANE_OFFSET;
     const laneY = (rng() * 2 - 1) * LANE_OFFSET;
     const angle = rng() * Math.PI * 2;
@@ -64,29 +62,29 @@ export class CitizenSystem implements SimSystem {
     const x = center.x + laneX;
     const y = center.y + laneY;
     const citizen: CitizenState = {
-      id: nextId(), name: citizenName(nation, index), nation, profession,
+      id: nextId(), cityId, name: citizenName(nation, index), nation, profession,
       x, y, prevX: x, prevY: y, dirX: Math.cos(angle), dirY: Math.sin(angle),
       moving: false, carrying: null, order: null, activity: 'idle', task: 'free', inside: null,
     };
     const worker: Worker = {
-      citizen, index, laneX, laneY, destination: -1, path: [], step: 0, stampedTile: tile, job: null, load: 0,
+      citizen, figure: citizen, home, pace: 1, index,
+      laneX, laneY, destination: -1, path: [], step: 0, stampedTile: tile, job: null, load: 0,
       seekAt: 0, working: false, orderTile: -1, exit: -1, cutOffSince: null, training: null, postId: null, avoid: null,
       unloadWait: 0, restUntil: 0,
     };
     state.citizens.push(citizen);
     this.workers.push(worker);
+    home.workers.push(worker);
     this.byId.set(citizen.id, worker);
     return citizen;
   }
 
   command(ids: readonly number[], target: PointTarget): number {
-    const { nav, town, claims } = this.services;
+    const { nav, claims, state } = this.services;
     const wanted = new Set(ids);
     // Wer schon in der Schule sitzt, lernt weiter.
     const chosen = this.workers.filter(({ citizen, training }) => wanted.has(citizen.id) && !training?.order.arrived);
     if (chosen.length === 0) return 0;
-    town.refresh();
-    nav.refresh();
     nav.regions.rebuild();
     const isTaken = (tile: number): boolean => {
       const holder = claims.holder(ClaimKind.Tile, tile);
@@ -94,21 +92,57 @@ export class CitizenSystem implements SimSystem {
     };
     const orders = this.planner.plan(chosen.map((worker) => worker.citizen), target, isTaken);
     const accepted = chosen.filter((worker) => orders.has(worker.citizen.id));
-    const building = target.kind === 'building' ? town.find(target.id) : null;
-    const heir = building && this.posts.heir(accepted, building);
+    const host = target.kind === 'building' ? this.hostOf(target.id) : null;
+    const building = host && target.kind === 'building' ? host.services.town.find(target.id) : null;
+    const heir = host && building && host.posts.heir(accepted.filter(({ home }) => home === host), building);
     // Erst alle Reservierungen der Gruppe lösen, dann neu vergeben.
     for (const worker of accepted) this.interrupt(worker);
-    if (building && heir && heir.postId !== building.id) this.posts.appoint(heir, building);
+    if (host && building && heir && heir.postId !== building.id) host.posts.appoint(heir, building);
     for (const worker of accepted) {
       const order = orders.get(worker.citizen.id);
       if (!order) continue;
-      const job = this.board.ordered(worker, target, order);
+      const newHome = host && building?.type === 'townHall' && this.canMoveTo(worker, host) ? host : null;
+      if (newHome) {
+        worker.home.school.dismiss(worker);
+        worker.home.posts.vacate(worker);
+      }
+      const job = newHome
+        ? new MoveInJob(worker, newHome, order.tile, (mover, home) => this.resettle(mover, home))
+        : worker.home.board.ordered(worker, target, order);
       this.start(worker, job);
       nav.follow(worker, order.path, order.tile);
       worker.orderTile = job.goal ?? order.tile;
-      worker.citizen.order = tileCenter(this.services.state, worker.orderTile);
+      worker.citizen.order = tileCenter(state, worker.orderTile);
     }
     return accepted.length;
+  }
+
+  /** Beginnt eine Reise mit bekanntem Ziel und zeigt die Zielmarke. */
+  dispatch(worker: Worker, job: Job): void {
+    this.start(worker, job);
+    worker.orderTile = job.goal ?? -1;
+    worker.citizen.order = worker.orderTile === -1 ? null : tileCenter(this.services.state, worker.orderTile);
+  }
+
+  /** Umzug: Ab jetzt isst, lernt und arbeitet der Bürger in der anderen Stadt. */
+  resettle(worker: Worker, home: Home): void {
+    const { workers, posts, school } = worker.home;
+    school.dismiss(worker);
+    posts.vacate(worker);
+    workers.splice(workers.indexOf(worker), 1);
+    home.workers.push(worker);
+    worker.home = home;
+    worker.citizen.cityId = home.services.settlement.id;
+    worker.cutOffSince = null;
+  }
+
+  private hostOf(buildingId: number): Home | null {
+    const settlement = cityOfBuilding(this.services.state, buildingId);
+    return this.homes.find((home) => home.services.settlement === settlement) ?? null;
+  }
+
+  private canMoveTo({ home }: Worker, host: Home): boolean {
+    return home !== host && home.services.settlement.realmId === host.services.settlement.realmId;
   }
 
   start(worker: Worker, job: Job): void {
@@ -137,7 +171,7 @@ export class CitizenSystem implements SimSystem {
     citizen.prevY = citizen.y;
     citizen.moving = false;
     worker.working = false;
-    this.syncNation(worker);
+    this.syncName(worker);
     if (!this.leaveBlockedTile(worker, dt)) {
       this.think(worker);
       const { job } = worker;
@@ -150,10 +184,8 @@ export class CitizenSystem implements SimSystem {
   }
 
   /** Das HUD kann das Volk wechseln, dann passen sich die Namen an. */
-  private syncNation({ citizen, index }: Worker): void {
-    const { nation } = this.services.state.settlement;
-    const name = citizenName(nation, index);
-    citizen.nation = nation;
+  private syncName({ citizen, index }: Worker): void {
+    const name = citizenName(citizen.nation, index);
     if (citizen.name !== name) citizen.name = name;
   }
 
@@ -167,7 +199,7 @@ export class CitizenSystem implements SimSystem {
       return false;
     }
     if (worker.exit === -1 || !nav.paths.isWalkable(worker.exit)) {
-      const near = nav.regions.nearest(nav.tileOf(citizen), this.hallRegion(), EXIT_RADIUS);
+      const near = nav.regions.nearest(nav.tileOf(citizen), this.hallRegion(worker), EXIT_RADIUS);
       worker.exit = near === -1 ? nav.paths.nearestWalkable(citizen) : near;
       nav.halt(worker);
       if (worker.exit === -1) return true;
@@ -184,13 +216,13 @@ export class CitizenSystem implements SimSystem {
     worker.seekAt = now + SEEK_SECONDS;
     if (this.rescue(worker, now)) return;
     if (!worker.job) {
-      this.start(worker, this.board.next(worker));
+      this.start(worker, worker.home.board.next(worker));
       return;
     }
     // Der Warteplatz bleibt reserviert, bis feststeht, dass es Arbeit gibt.
     const { claims } = this.services;
     const old = claims.setAside(worker.citizen.id);
-    const work = this.board.work(worker);
+    const work = worker.home.board.work(worker);
     if (!work) {
       claims.restore(old);
       return;
@@ -217,14 +249,14 @@ export class CitizenSystem implements SimSystem {
     citizen.order = null;
   }
 
-  private hallRegion(): number {
-    const { nav, town } = this.services;
+  private hallRegion({ home }: Worker): number {
+    const { nav, town } = home.services;
     return town.hall ? nav.regions.label(nav.tileOf(town.hall.door)) : -1;
   }
 
   /** Letzter Ausweg, wenn ein Bauwerk den einzigen Weg zurück versperrt hat. */
   private rescue(worker: Worker, now: number): boolean {
-    const { nav, town, state } = this.services;
+    const { nav, town, state } = worker.home.services;
     const { citizen } = worker;
     if (!town.hall || nav.canReach(worker, nav.tileOf(town.hall.door))) {
       worker.cutOffSince = null;

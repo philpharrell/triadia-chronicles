@@ -66,10 +66,18 @@ export function drawHat(body: Figure, ctx: Ctx, r: number, at: readonly [number,
 }
 
 /** Augen und Schnauze am Kopfmittelpunkt (f, 0, z). */
-export function drawFace(body: Figure, ctx: Ctx, nation: NationId, r: number, at: readonly [number, number], skin: string): void {
+export function drawFace(body: Figure, ctx: Ctx, nation: NationId, r: number, at: readonly [number, number], skin: string, mask?: string): void {
   const z = at[1];
   const figure = body.shifted(at[0]);
   const eye = nation === 'khitari' ? 0.62 : 0.4;
+  // Augenbinde rundum, die Augen liegen darüber.
+  if (mask) figure.mark([0, 0, z + r * 0.12], (x, y) => {
+    ctx.strokeStyle = mask;
+    ctx.lineWidth = r * 0.62;
+    ctx.beginPath();
+    if (figure.toward(1, 0) > -0.1) ctx.ellipse(x, y, r * 0.84, r * 0.3, 0, 0.12, Math.PI - 0.12);
+    ctx.stroke();
+  }, 2);
   for (const side of [-1, 1]) {
     if (figure.toward(r * 0.86, side * r * eye) < 0.05) continue;
     figure.mark([r * 0.84, side * r * eye, z + r * 0.12], (x, y) => {
