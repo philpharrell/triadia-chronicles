@@ -11,9 +11,10 @@ import type { Services } from '../services';
 import { workRate } from '../services';
 import { buildingCenter, isOpen } from '../town';
 import type { Job, JobResult, Worker } from '../worker';
+import { findFoe, THROW_RANGE } from './defend';
 import { Haul } from './haul';
 
-export const THROW_RANGE = 3;
+export { THROW_RANGE };
 /** Der letzte Schlag eines verletzten Tiers gelingt nur aus der Nähe. */
 export const CLOSE_RANGE = 1.4;
 export const AIM_SECONDS = 1;
@@ -63,6 +64,8 @@ class HuntJob implements Job {
     if (this.hauling) return this.haul.tick(dt);
     const { services, worker, animal } = this;
     if (!services.wildlife.has(animal)) return 'failed';
+    // Feinde im Stadtgebiet gehen vor. Wer schon Fleisch trägt, bringt es erst weg.
+    if (findFoe(services, worker)) return 'done';
     this.age += dt;
     if (this.age > HUNT_TIMEOUT_SECONDS) return this.giveUp();
     const range = strikeRange(animal.hits, this.ranged) + (this.aim > 0 ? AIM_TOLERANCE : 0);

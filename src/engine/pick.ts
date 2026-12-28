@@ -1,15 +1,18 @@
 import type { AnimalKind, NationId, PointTarget, SimState, TilePos } from '../core/contracts';
 import { STATURE } from '../assets/figures/bodies';
+import { unitSize } from '../assets/figures/unitSizes';
 import { tileToWorld, worldToTile } from '../core/iso';
 import { wrap, wrapDelta } from '../core/torus';
+import { foreignRealm } from '../core/orders';
+import { outpostSlots } from '../military/stats';
+import { buildingById } from '../core/realm';
 import type { FogField } from './ground/FogField';
 import { outlineKey } from './layers/buildingArt';
 import { nodeKey } from './layers/NatureLayer';
 import { rubbleKey } from './layers/RubbleLayer';
 import { entityAt } from './layers/scene';
 import type { TextureStore } from './TextureStore';
-import type { View } from './view';
-import { forEachImage } from './view';
+import { newPlace, placeOf } from './unitPlace';
 
 /** Halbe Breite und Höhe der Trefferfläche in Weltpixeln. */
 const ANIMAL_BOX: Record<AnimalKind, readonly [number, number]> = { deer: [13, 28], boar: [13, 17], rabbit: [7, 11] };
@@ -26,12 +29,22 @@ export interface Scene {
 interface Hit { target: PointTarget; depth: number }
 interface Creature extends Hit { outside: number; aside: number }
 
+const NOBODY: ReadonlySet<number> = new Set();
+
+/** Was ein Befehl an Truppen hier meint: Weder sie selbst noch Bürger verdecken Feinde oder einen Außenposten. */
+export function pickCommand(scene: Scene, world: { x: number; y: number }, pad: number, chosen: ReadonlySet<number>): PointTarget {
+  const front = pick(scene, world, pad);
+  if (chosen.size === 0 || (front.kind !== 'citizen' && !(front.kind === 'unit' && chosen.has(front.id)))) return front;
+  const behind = pick(scene, world, pad, new Set([...chosen, ...scene.state.citizens.map(({ id }) => id)]));
+  const fort = behind.kind === 'building' ? buildingById(scene.state, behind.id) : null;
+  return foreignRealm(scene.state, behind) !== null || (fort && outpostSlots(fort) > 0) ? behind : front;
+}
+
 /** Oberstes Ziel am Weltpunkt, sonst die Kachel selbst. `pad` ist der zusätzliche Trefferrand in Weltpixeln. */
-export function pick({ state, store, fog, alpha }: Scene, world: { x: number; y: number }, pad: number): PointTarget {
-  const { map, animals, citizens, criminals, cities, rubble } = state;
+export function pick({ state, store, fog, alpha }: Scene, world: { x: number; y: number }, pad: number, ignored = NOBODY): PointTarget {
+  const { map, animals, citizens, criminals, units, cities, rubble } = state;
   const at = worldToTile(world.x, world.y);
   const tile = { kind: 'tile', x: Math.floor(wrap(at.x, map.width)), y: Math.floor(wrap(at.y, map.height)) } as const;
-  if (fog.isHidden(tile.x, tile.y)) return tile;
 
   let best: Hit = { target: tile, depth: -Infinity };
   const offer = (target: PointTarget, depth: number): void => {
@@ -43,10 +56,11 @@ export function pick({ state, store, fog, alpha }: Scene, world: { x: number; y:
 
   // Unter Lebewesen gewinnt das am genauesten getroffene, sonst verdeckt der Trefferrand des vorderen den Nachbarn.
   let creature: Creature | null = null;
-  const consider = (target: PointTarget, pos: TilePos, halfWidth: number, height: number): void => {
+  const consider = (target: PointTarget, pos: TilePos, halfWidth: number, height: number, dx = 0, dy = 0): void => {
     const foot = footOf(pos);
-    const aside = Math.abs(foot.x);
-    const outside = Math.hypot(Math.max(0, aside - halfWidth), Math.max(0, -4 - foot.y, foot.y - height));
+    const aside = Math.abs(foot.x + dx);
+    const footY = foot.y + dy;
+    const outside = Math.hypot(Math.max(0, aside - halfWidth), Math.max(0, -4 - footY, footY - height));
     if (outside > pad) return;
     if (creature && (outside > creature.outside || (outside === creature.outside && aside >= creature.aside))) return;
     creature = { target, depth: foot.y + CREATURE_BONUS, outside, aside };
@@ -54,10 +68,17 @@ export function pick({ state, store, fog, alpha }: Scene, world: { x: number; y:
   const bodyOf = ({ nation }: { nation: NationId }): readonly [number, number] => [STATURE[nation].half - 1, STATURE[nation].top - 2];
   const spot = { x: 0, y: 0 };
   for (const citizen of citizens) {
-    if (citizen.inside === null && fog.isVisible(citizen.x, citizen.y)) consider({ kind: 'citizen', id: citizen.id }, entityAt(state, citizen, alpha, spot), ...bodyOf(citizen));
+    if (citizen.inside === null && !ignored.has(citizen.id) && fog.isVisible(citizen.x, citizen.y)) consider({ kind: 'citizen', id: citizen.id }, entityAt(state, citizen, alpha, spot), ...bodyOf(citizen));
   }
   for (const criminal of criminals) {
     if (fog.isVisible(criminal.x, criminal.y)) consider({ kind: 'criminal', id: criminal.id }, entityAt(state, criminal, alpha, spot), ...bodyOf(criminal));
+  }
+  const place = newPlace();
+  for (const unit of units) {
+    if (ignored.has(unit.id) || !fog.isVisible(unit.x, unit.y)) continue;
+    const { half, top } = unitSize(unit.unitId, unit.nation);
+    placeOf(state, unit, alpha, place);
+    consider({ kind: 'unit', id: unit.id }, place, half - 1, top - 2, place.dx, place.dy);
   }
   for (const animal of animals) {
     if (fog.isVisible(animal.x, animal.y)) consider({ kind: 'animal', id: animal.id }, entityAt(state, animal, alpha, spot), ...ANIMAL_BOX[animal.kind]);
@@ -66,17 +87,20 @@ export function pick({ state, store, fog, alpha }: Scene, world: { x: number; y:
   const nearest = creature as Creature | null;
   if (nearest) offer(nearest.target, nearest.depth);
 
+  // Dächer ragen über Boden, den noch niemand kennt. Es zählt deshalb, ob das Gebäude selbst zu sehen ist.
   for (const building of cities.flatMap(({ buildings }) => buildings)) {
     const half = building.size / 2;
+    if (fog.isHidden(building.x + half, building.y + half) && fog.isHidden(building.door.x, building.door.y)) continue;
     const foot = footOf({ x: building.x + half, y: building.y + half });
     const inside = map.buildingAt[tile.y * map.width + tile.x] === building.id;
     if (inside || store.get(outlineKey(building))?.hit(-foot.x, -foot.y)) offer({ kind: 'building', id: building.id }, foot.y);
   }
 
   for (const heap of rubble) {
+    if (fog.isHidden(heap.x, heap.y)) continue;
     const foot = footOf({ x: heap.x + 0.5, y: heap.y + 0.5 });
     const own = heap.x === tile.x && heap.y === tile.y;
-    if (own || (!fog.isHidden(heap.x, heap.y) && store.get(rubbleKey(heap))?.hit(-foot.x, -foot.y))) offer({ kind: 'rubble', id: heap.id }, foot.y);
+    if (own || store.get(rubbleKey(heap))?.hit(-foot.x, -foot.y)) offer({ kind: 'rubble', id: heap.id }, foot.y);
   }
 
   // Kriminelle sind selten und eilig: Ein Baum davor hält den Klick nicht ab.
@@ -100,23 +124,4 @@ export function pick({ state, store, fog, alpha }: Scene, world: { x: number; y:
     }
   }
   return best.target;
-}
-
-/** Sichtbare Bürger, deren gezeichneter Körper das Rechteck in Weltpixeln berührt, jeder höchstens einmal. */
-export function citizensIn({ state, fog, alpha }: Scene, area: View, accept?: (id: number) => boolean): number[] {
-  const spot = { x: 0, y: 0 };
-  const ids: number[] = [];
-  for (const citizen of state.citizens) {
-    if (citizen.inside !== null || !fog.isVisible(citizen.x, citizen.y) || accept?.(citizen.id) === false) continue;
-    const position = entityAt(state, citizen, alpha, spot);
-    // Der Rahmen muss den Körper berühren, Hut und Flügel zählen nicht.
-    const halfWidth = STATURE[citizen.nation].half - 3;
-    const height = STATURE[citizen.nation].top - 7;
-    let inside = false;
-    forEachImage(state.map, position.x, position.y, area, height, (x, y) => {
-      inside ||= x + halfWidth >= area.left && x - halfWidth <= area.right && y >= area.top && y - height <= area.bottom;
-    });
-    if (inside) ids.push(citizen.id);
-  }
-  return ids;
 }

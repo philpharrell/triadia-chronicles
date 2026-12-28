@@ -5,8 +5,8 @@ import { HISTORY_SIZE, LIFETIME, MERGE_SECONDS, QUIET_SECONDS, STATE_QUIET_SECON
 
 const at = { x: 4, y: 5 };
 const realmOf = (nation: NationId, known: TechId[] = []): RealmState => ({
-  id: 1, nation,
-  finance: { gold: 0, taxIncome: 0, tradeIncome: 0, upkeep: 0, researchBudget: 0, researchSpending: 0, cycle: 0 },
+  id: 1, nation, controller: 'player', defeated: false,
+  finance: { gold: 0, taxIncome: 0, tradeIncome: 0, tradeRunning: 0, upkeep: 0, unitUpkeep: 0, researchBudget: 0, researchSpending: 0, cycle: 0 },
   research: { known, queue: [], progress: {}, rate: 0, halt: 'noBudget' },
 });
 const EVENTS: readonly SimEvent[] = [
@@ -35,6 +35,18 @@ const EVENTS: readonly SimEvent[] = [
   { kind: 'noResearchBudget', at: null },
   { kind: 'noResearchTarget', at: null },
   { kind: 'cityFounded', name: 'Neu-Funkental', at },
+  { kind: 'unitTrained', unitId: 'azurierArcher', at },
+  { kind: 'unitLost', unitId: 'azurierArcher', at },
+  { kind: 'unitPromoted', unitId: 'azurierArcher', star: 'bronze', at },
+  { kind: 'underAttack', city: 'Funkental', at },
+  { kind: 'stanceChanged', realmId: 2, stance: 'war', at: null },
+  { kind: 'stanceChanged', realmId: 2, stance: 'peace', at: null },
+  { kind: 'offerReceived', realmId: 2, stance: 'truce', at: null },
+  { kind: 'offerDeclined', realmId: 2, stance: 'truce', at: null },
+  { kind: 'cityLost', name: 'Funkental', own: true, at },
+  { kind: 'cityLost', name: 'Blattheim', own: false, at },
+  { kind: 'realmDefeated', realmId: 2, at: null },
+  { kind: 'tradeDone', good: 'wood', amount: 5, gold: 15, at },
 ];
 
 describe('Meldungstexte', () => {

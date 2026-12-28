@@ -1,5 +1,7 @@
 /** Innerer Zustand eines Bürgers. Nach außen gilt nur CitizenState. */
-import type { BuildingState, CitizenState, CitizenTask, GoodId, MovingEntity, NationId, ProfessionId, TrainingOrder } from '../core/contracts';
+import type {
+  BuildingState, CitizenState, CitizenTask, GoodId, MovingEntity, NationId, ProfessionId, SimState, TrainingOrder,
+} from '../core/contracts';
 import type { Home } from './home';
 
 /** Nach `failed` macht der Bürger eine kurze Pause, nach `done` geht es sofort weiter. */
@@ -71,9 +73,13 @@ export interface Worker extends Traveller {
   unloadWait: number;
   /** Vorher bricht ein Jäger nicht zur nächsten Jagd auf. */
   restUntil: number;
+  /** Spielzeit, bis zu der er verwundet ist, 0 ohne Wunde. */
+  woundedUntil: number;
   /** Tier, das diesem Jäger entkommen ist, und bis wann er es meidet. */
   avoid: { animalId: number; until: number } | null;
 }
+
+export const isWounded = ({ woundedUntil }: Worker, { clock }: SimState): boolean => clock.seconds < woundedUntil;
 
 export function clearLoad(worker: Worker): void {
   worker.unloadWait = 0;

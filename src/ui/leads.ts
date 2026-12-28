@@ -8,7 +8,7 @@ export type Lead =
   | { to: 'research'; tech?: TechId }
   | { to: 'build'; type?: BuildingId }
   | { to: 'building' | 'citizen'; id: number }
-  | { to: 'school' | 'hall' | 'overview' }
+  | { to: 'school' | 'hall' | 'overview' | 'neighbours' }
   /** Erst beim Klick entscheidet sich, ob Forschen, Bauen oder Einteilen hilft. */
   | { to: 'wish'; wish: Wish };
 

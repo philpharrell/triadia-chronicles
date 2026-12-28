@@ -3,6 +3,9 @@ import { icon } from './kit/signs';
 import type { Ctx, Surface } from './kit/surface';
 import { createSurface, dab, line, poly } from './kit/surface';
 
+export { HUD_SYMBOLS } from './hudSymbols';
+export type { HudSymbol } from './hudSymbols';
+
 export const STATUS_KINDS = ['operator', 'paused', 'materials', 'builder', 'storageFull', 'raided', 'gold', 'decay', 'theft'] as const;
 export type StatusKind = (typeof STATUS_KINDS)[number];
 export type MarkerKind = 'tile' | 'door';

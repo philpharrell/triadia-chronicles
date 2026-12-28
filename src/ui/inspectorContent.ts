@@ -3,7 +3,7 @@ import {
   type AnimalState, type BuildingState, type CitizenState, type CriminalState, type PointTarget, type ResourceNode, type RubbleState,
   type SimState, type TerrainCode, type TilePos,
 } from '../core/contracts';
-import { buildingById, cityById } from '../core/realm';
+import { buildingById, citiesOf, cityById, cityOfBuilding } from '../core/realm';
 import { tileIndex } from '../core/torus';
 import { BUILDINGS } from '../data/buildings';
 import { NATIONS } from '../data/nations';
@@ -11,8 +11,11 @@ import { PROFESSIONS } from '../data/professions';
 import { buildingRows, describeStatus, type Row } from './buildingContent';
 import { playerNation } from './cityView';
 import { trainingOrders } from './economyContent';
+import { fogAt } from './fogView';
+import { describeForeignBuilding, describeForeignCitizen, foreignCity } from './foreignContent';
 import { formatPercent, formatTile } from './format';
 import { ANIMAL_ACTIVITY, ANIMAL_LABELS, CRIMINAL_ACTIVITY, NODE_LABELS, TASK_LABELS, TERRAIN_LABELS } from './labels';
+import { describeUnit } from './unitContent';
 
 export interface InspectorModel {
   title: string;
@@ -23,10 +26,6 @@ export interface InspectorModel {
   meter: { label: string; value: number } | null;
   /** Ziel für „Kamera zentrieren“, null wenn der Ort gerade nicht bekannt ist. */
   place: TilePos | null;
-}
-
-export function fogAt({ fog, map }: SimState, pos: TilePos): number {
-  return fog.enabled ? fog.values[tileIndex(map, pos.x, pos.y)] ?? Fog.Hidden : Fog.Visible;
 }
 
 function coordinates({ x, y }: TilePos): Row {
@@ -135,7 +134,7 @@ function describeCitizen(state: SimState, citizen: CitizenState): InspectorModel
     { label: 'Trägt', value: citizen.carrying ? nation.goods[citizen.carrying] : 'nichts' },
   ];
   const home = cityById(state, citizen.cityId);
-  if (home && state.cities.length > 1) rows.push({ label: 'Wohnt in', value: home.name });
+  if (home && citiesOf(state, home.realmId).length > 1) rows.push({ label: 'Wohnt in', value: home.name });
   const workplace = home?.buildings.find(({ operatorId }) => operatorId === citizen.id);
   if (workplace) {
     rows.push({ label: 'Betreibt', value: BUILDINGS[workplace.type].names[workplace.nation], target: { kind: 'building', id: workplace.id } });
@@ -185,7 +184,8 @@ export function describeSelection(state: SimState, selection: PointTarget): Insp
     }
     case 'building': {
       const building = buildingById(state, selection.id);
-      return building ? describeBuilding(building) : null;
+      const city = foreignCity(state, cityOfBuilding(state, selection.id)?.id ?? null);
+      return building ? city ? describeForeignBuilding(state, building, city) : describeBuilding(building) : null;
     }
     case 'animal': {
       const animal = state.animals.find((a) => a.id === selection.id);
@@ -193,7 +193,12 @@ export function describeSelection(state: SimState, selection: PointTarget): Insp
     }
     case 'citizen': {
       const citizen = state.citizens.find((c) => c.id === selection.id);
-      return citizen ? describeCitizen(state, citizen) : null;
+      const city = foreignCity(state, citizen?.cityId ?? null);
+      return citizen ? city ? describeForeignCitizen(state, citizen, city) : describeCitizen(state, citizen) : null;
+    }
+    case 'unit': {
+      const unit = state.units.find((u) => u.id === selection.id);
+      return unit ? describeUnit(state, unit) : null;
     }
     case 'criminal': {
       const criminal = state.criminals.find((c) => c.id === selection.id);

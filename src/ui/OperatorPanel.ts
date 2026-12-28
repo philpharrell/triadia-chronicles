@@ -1,10 +1,12 @@
-import type { BuildingState, GameController, ProfessionId, Trainee } from '../core/contracts';
+import type { BuildingState, GameController, ProfessionId, TechId, Trainee } from '../core/contracts';
 import { PROFESSIONS } from '../data/professions';
+import { TECHNOLOGIES } from '../data/technologies';
 import {
   createBar, el, iconButton, part, setAttr, setHidden, setPressed, setText, setTip, setTipFacts, textButton,
 } from './dom';
-import { asObject } from './labels';
 import type { Feedback } from './Feedback';
+import { asObject } from './labels';
+import type { Navigate } from './leads';
 import {
   describeCandidates, describePost, describeTrainingOffer, type Candidate, type PostPerson, type TrainingOffer,
 } from './operatorContent';
@@ -53,7 +55,9 @@ function createButtons<T>(className: string, keyOf: (item: T) => number | string
 }
 
 /** Betreiber ansehen, ersetzen, zuweisen und abziehen. */
-export function createOperatorPanel(game: GameController, feedback: Feedback, onChange: () => void): OperatorPanel {
+export function createOperatorPanel(
+  game: GameController, feedback: Feedback, navigate: Navigate, onChange: () => void,
+): OperatorPanel {
   let current: BuildingState | null = null;
   let choosing = false;
 
@@ -108,8 +112,10 @@ export function createOperatorPanel(game: GameController, feedback: Feedback, on
   const withdraw = textButton('close', 'Abziehen', 'hud-quiet', () => {
     if (current && feedback.accept(game.assignOperator(current.id, null), withdraw)) setChoosing(false);
   });
+  let locked: TechId | null = null;
+  const learn = textButton('lock', 'Zur Forschung', 'hud-wide', () => { if (locked) navigate({ to: 'research', tech: locked }); });
   const buttons = el('div', 'hud-post-actions');
-  buttons.append(change, withdraw);
+  buttons.append(learn, change, withdraw);
 
   const matching = createButtons<Candidate>('hud-jobs', ({ id }) => id, ({ id }) => {
     const button = el('button', 'hud-job hud-candidate');
@@ -195,10 +201,13 @@ export function createOperatorPanel(game: GameController, feedback: Feedback, on
         successor.show(model.successor);
         bar.set(model.successor.progress);
       }
+      ({ locked } = model);
+      setHidden(learn, locked === null || person !== null || choosing);
+      if (locked) setTip(learn, `${TECHNOLOGIES[locked].name} erforschen`);
       setText(changeText, choosing ? 'Zurück' : person ? 'Ersetzen' : 'Zuweisen');
       setPressed(change, choosing);
       setTip(change, choosing ? 'Auswahl schließen' : person ? 'Jemand anderen einteilen' : `Einen ${name} einteilen`);
-      change.classList.toggle('hud-wide', !person && !choosing);
+      change.classList.toggle('hud-wide', !person && !choosing && locked === null);
       setHidden(withdraw, !person || choosing);
       setTip(withdraw, person ? `${person.name} vom Posten nehmen` : '');
       setTipFacts(withdraw, ['Ohne Betreiber ruht die Arbeit hier.']);

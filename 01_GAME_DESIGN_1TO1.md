@@ -64,12 +64,16 @@ Wirtschaft und Bauablauf sind für alle Völker gleich, auch die Umwandlung 1:2 
 - **Botschaft (max. 1 pro Stadt, mit Diplomat):**
   - Verwaltet Beziehungen zu jedem anderen Volk: **Krieg**, **Waffenstillstand**, **Frieden**.
   - Spieler und KI können Angebote senden, annehmen oder ablehnen; Standard zu Missionsbeginn oft Krieg oder neutral.
+  - **Stand Phase 4:** Zwei Nachbarvölker leben auf derselben Karte, das Spiel beginnt im Waffenstillstand. Sie erklären nie von sich aus Krieg. Erklärt ihn der Spieler, folgen kleine Überfälle, frühestens nach vier Minuten.
 - **Marktplatz (mit Händler):**
   - Ermöglicht Handel zwischen eigenen Städten und befreundeten Völkern.
   - Pro Ware einstellbar: Einkauf an/aus, Verkauf an/aus, **Minimalbestand** (nicht unter X verkaufen), **Maximalbestand** und Preis.
   - Händler laufen physisch zwischen den Marktplätzen und transportieren bis zu **5 Waren** pro Tour. Fremde Luxusgüter (z. B. Schokotörtchen für Azurier) geben enormen Motivationsbonus!
+  - Gehandelt wird im Waffenstillstand und im Frieden, im Frieden zu besseren Preisen.
 
 ## G. Alle 25 Gebäudetypen (kompletter Katalog)
+
+- **Drehen:** Jedes Gebäude hat seinen Eingang vorn links oder vorn rechts. Beim Bauen wechselt Taste R die Seite.
 1. **Rathaus** (Zentrum, Lager 25, 3 Bürger, Umbenennen, Überlebensbedingung)
 2. **Kleines Wohnhaus** (3 Bürger)
 3. **Großes Wohnhaus** (7 Bürger, geringere Kosten pro Kopf)
@@ -104,6 +108,8 @@ Wirtschaft und Bauablauf sind für alle Völker gleich, auch die Umwandlung 1:2 
   - **Silber-Stern:** +50 % Kampfkraft
   - **Gold-Stern:** +100 % Kampfkraft
 - **Taktische Befehle:** Bewegen, Angreifen, Patrouillieren, Außenposten besetzen, Fokusfeuer auf Schlüsselgebäude.
+- **Rekruten:** Ein freier Träger geht zur Kaserne und wird dort zur Einheit. Er kostet Gold und Waffen, danach je Minute Sold. Bürger sterben nie, Verwundete ruhen sich zu Hause aus.
+- **Sieg und Niederlage:** Fällt ein Rathaus, ist die Stadt verloren. Wer keine Stadt mehr hat, scheidet aus. Der Spieler gewinnt, wenn kein Nachbar mehr eine Stadt hat.
 
 ## I. Benutzeroberfläche (Modernisiertes Original-Layout)
 - **Seiten-/Eck-HUD:** Interaktive **Minimap** (zeigt Hoheitsgebiete, Städte, Einheiten, Wildtiere), **Stadt-Übersicht** (Bewohner, freie Träger, Finanzen/Bilanz, Motivation, Kriminalität, unerfüllte Wünsche, Nahrungsbilanz), **Lager-Übersicht** (inkl. Prozent-Regler für Spezialrohstoff→Nahrung), **Bau-Menü**, **Forschungs- & Finanz-Panel**, **Diplomatie-Panel** sowie **kontextsensitives Auswahlmenü** bei Klick auf ein Gebäude oder eine Einheit.

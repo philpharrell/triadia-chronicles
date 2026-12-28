@@ -58,6 +58,12 @@ export class CrimeSystem implements SimSystem {
 
   has(criminal: CriminalState): boolean { return this.rogueOf(criminal) !== null; }
 
+  /** Mit der Stadt verschwinden auch ihre Kriminellen. */
+  forget(home: Home): void {
+    for (const rogue of this.rogues.filter((entry) => entry.home === home)) this.remove(rogue);
+    this.lure.delete(home.services.settlement.id);
+  }
+
   /** Erschrickt vor einem nahen Polizisten und lässt von seinem Vorhaben ab. */
   scare(criminal: CriminalState): void {
     const rogue = this.rogueOf(criminal);
@@ -181,7 +187,7 @@ export class CrimeSystem implements SimSystem {
     if (mischief.kind === 'vandalize') {
       const { building } = mischief;
       // Stürzt es dabei ein, meldet das schon die Stadt.
-      if (!this.city.damage(building, building.maxHp * VANDALISM_DAMAGE)) {
+      if (!this.city.damage(building, building.maxHp * VANDALISM_DAMAGE, 'crime')) {
         announcer.tell({ kind: 'vandalism', building: building.type, at: { ...target.door } });
       }
     } else if (mischief.kind === 'gold') {

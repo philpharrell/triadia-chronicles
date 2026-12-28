@@ -94,8 +94,8 @@ export class MoveInJob implements Job {
   ) {}
 
   tick(dt: number): JobResult {
-    const { nav, town } = this.to.services;
-    if (!town.hall) return 'failed';
+    const { nav, town, state, settlement } = this.to.services;
+    if (!town.hall || !state.cities.includes(settlement)) return 'failed';
     const walk = nav.walkTo(this.worker, this.goal, dt);
     if (walk !== 'arrived') return walk === 'walking' ? 'busy' : 'failed';
     this.resettle(this.worker, this.to);

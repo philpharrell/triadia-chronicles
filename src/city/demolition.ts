@@ -36,6 +36,14 @@ export function splitStones(stones: number, places: number): number[] {
   return Array.from({ length: piles }, (_, i) => Math.floor(stones / piles) + (i < stones % piles ? 1 : 0));
 }
 
+/** So viele Ruinen bleiben, wenn eine ganze Stadt fällt. */
+const MAX_RUINS = 4;
+
+/** Beim Fall einer Stadt hinterlassen nur die größten Gebäude Schutt, sonst wäre die halbe Karte voll davon. */
+export const ruinsOf = (buildings: readonly BuildingState[]): BuildingState[] => (
+  [...buildings].sort((a, b) => rubbleStones(b) - rubbleStones(a)).slice(0, MAX_RUINS)
+);
+
 /** Legt den Bauschutt auf die frei gewordene Grundfläche, ein Haufen je Kachel. */
 export function leaveRubble({ state, nextId }: SimContext, building: BuildingState): void {
   const { map, rubble } = state;

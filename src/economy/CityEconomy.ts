@@ -2,12 +2,14 @@
 import type { BuildingState, SettlementState } from '../core/contracts';
 import { realmOf } from '../core/realm';
 import type { CitizenSystem } from '../citizens/CitizenSystem';
+import { Alarm } from '../citizens/Alarm';
 import { Home } from '../citizens/home';
 import type { Services, SharedServices } from '../citizens/services';
 import { isOpen, Town } from '../citizens/town';
 import { Announcer } from './Announcer';
 import type { BerryPatch } from './BerryPatch';
 import { createBerryPatch } from './BerryPatch';
+import { Muster } from './Muster';
 import { PlantationSystem } from './plantations';
 import { PopulationSystem } from './PopulationSystem';
 import { Staffing } from './Staffing';
@@ -21,6 +23,7 @@ export class CityEconomy {
   readonly berries: BerryPatch;
   private readonly services: Services;
   private readonly population: PopulationSystem;
+  private readonly muster: Muster;
 
   constructor(
     shared: SharedServices,
@@ -38,8 +41,10 @@ export class CityEconomy {
     });
     this.services = {
       ...shared, settlement, realm: realmOf(state, settlement), town, storage: this.storage, berries: this.berries, announcer,
+      alarm: new Alarm(shared.military, settlement),
     };
     this.home = new Home(this.services, citizens);
+    this.muster = new Muster(this.home, citizens);
     this.staffing = new Staffing(this.home, this.home.school);
     this.plantations = new PlantationSystem(context, settlement, announcer, (building, count) => wildlife.raid(building, count));
     this.population = new PopulationSystem(settlement, () => this.home.workers.length, announcer, () => this.welcome());
@@ -48,8 +53,10 @@ export class CityEconomy {
   refresh(): void { this.services.town.refresh(); }
 
   tick(dt: number): void {
+    this.services.alarm.tick(dt);
     this.population.tick(dt);
     this.home.school.tick(dt);
+    this.muster.tick(dt);
     this.plantations.tick(dt);
     this.berries.tick(dt);
   }

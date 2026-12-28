@@ -5,6 +5,9 @@ import { wrap } from '../core/torus';
 import { createStartSettlement } from '../city/StartSettlement';
 import { generateMap } from '../world/generateMap';
 
+/** Das Reich des Spielers bekommt immer die erste Nummer. */
+export const PLAYER = 1;
+
 export const STEP = 1 / CONFIG.tickRate;
 
 /** Unabhängig von tileIndex gerechnet, damit Fehler dort nicht verdeckt werden. */

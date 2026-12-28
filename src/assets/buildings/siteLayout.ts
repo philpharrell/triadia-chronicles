@@ -35,6 +35,8 @@ const BODIES: Record<NationId, Partial<Record<BuildingId, SiteBody>>> = {
 const HEIGHTS: Partial<Record<BuildingId, readonly [number, number]>> = {
   largeHouse: [40, 32], laboratory: [38, 26], tavern: [28, 34], newsstand: [26, 18], police: [44, 20],
   luxuryFactory: [30, 30], bank: [36, 24], temple: [48, 40], theater: [30, 16], library: [44, 38],
+  market: [30, 22], embassy: [42, 28], mine: [28, 24], weaponsmith: [30, 26], barracks: [38, 28],
+  smallOutpost: [46, 8], largeOutpost: [50, 10], beastFarm: [34, 30], mageTower: [66, 28],
 };
 
 export function bodyOf(nation: NationId, type: BuildingId): SiteBody {

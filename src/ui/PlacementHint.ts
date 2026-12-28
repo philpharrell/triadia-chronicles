@@ -1,7 +1,8 @@
 import type { GameController, PlacementCheck } from '../core/contracts';
+import { citiesOf } from '../core/realm';
 import { BUILDINGS } from '../data/buildings';
-import { FOUNDING_PRICE, placementHint } from './buildContent';
-import { el, iconButton, setAttr, setHidden, setText, type HudPart } from './dom';
+import { ENTRANCE, FOUNDING_PRICE, placementHint } from './buildContent';
+import { el, iconButton, setAttr, setHidden, setText, setTip, setTipFacts, textButton, type HudPart } from './dom';
 import type { Feedback } from './Feedback';
 import { isMac } from './hotkeys';
 import { icon } from './icons';
@@ -29,9 +30,16 @@ export function createPlacementHint(root: HTMLElement, game: GameController, fee
   const cancel = iconButton('close', 'Bauen abbrechen', () => game.cancelPlacement(), 'cancel');
   const price = el('span', 'hud-placing-price');
   text.append(price);
-  element.append(crest, text, again, stop, cancel);
+  const turn = textButton('turn', 'Drehen', 'hud-quiet hud-turn', () => game.turnPlacement());
+  const entrance = el('small');
+  turn.append(createKeyCaps('turn'), entrance);
+  setTip(turn, 'Haus drehen');
+  setTipFacts(turn, ['Drehen: Eingang vorne links oder vorne rechts.', 'Das gilt auch für die nächsten Häuser.']);
+  element.append(crest, text, turn, again, stop, cancel);
   const touch = window.matchMedia('(pointer: coarse)');
-  const countBuildings = (): number => game.state.cities.reduce((sum, { buildings }) => sum + buildings.length, 0);
+  const countBuildings = (): number => (
+    citiesOf(game.state, game.realm.id).reduce((sum, { buildings }) => sum + buildings.length, 0)
+  );
 
   const show = (check: PlacementCheck | null): void => {
     setHidden(element, check === null);
@@ -41,6 +49,8 @@ export function createPlacementHint(root: HTMLElement, game: GameController, fee
     setText(hint, placementHint(check, touch.matches));
     setText(price, `Nimmt mit: ${FOUNDING_PRICE}`);
     setHidden(price, !isFounding);
+    setText(entrance, ENTRANCE[check.facing]);
+    setAttr(turn, 'aria-label', `Haus drehen. ${ENTRANCE[check.facing]}`);
     setHidden(again, isFounding);
     setAttr(element, 'data-ok', String(check.problems.length === 0));
   };

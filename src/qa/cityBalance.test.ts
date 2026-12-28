@@ -1,3 +1,4 @@
+import { PLAYER } from './helpers';
 import { describe, expect, it } from 'vitest';
 import type { BuildingId, BuildingState, NationId } from '../core/contracts';
 import { NATION_IDS } from '../core/contracts';
@@ -30,16 +31,25 @@ describe('Gleichgewicht mit einem gemütlichen Anfänger', () => {
       if (player.city.population.hunger === 'famine') famine += 1;
       lowest = Math.min(lowest, player.city.morale.motivation);
     });
-    const { firstTech = 999, tavern = 999, tier3 = 999, founding = 999, allTechs = 999 } = player.reached;
-    console.info([seed, nation, ...[firstTech, tavern, tier3, founding, allTechs].map((m) => m.toFixed(1))].join(' '));
-    expect(firstTech).toBeLessThan(4.5);
-    expect(tavern).toBeGreaterThan(9);
-    expect(tavern).toBeLessThan(17);
-    expect(tier3).toBeGreaterThan(50);
-    expect(tier3).toBeLessThan(80);
-    expect(founding).toBeLessThan(90);
-    expect(allTechs).toBeGreaterThan(105);
-    expect(allTechs).toBeLessThan(155);
+    const {
+      firstTech = 999, tavern = 999, market = 999, troops = 999, tier3 = 999, founding = 999, arcane = 999, allTechs = 999,
+    } = player.reached;
+    console.info([seed, nation, ...[firstTech, tavern, market, troops, tier3, founding, arcane, allTechs].map((m) => m.toFixed(1))].join(' '));
+    // Ziele seit Phase 4: Wirtshaus nach 8 bis 10 Minuten, Marktplatz nach 15 bis 18, erste Truppen nach 28 bis 35,
+    // Magie oder Belagerung nach 55 bis 65, alles nach 75 bis 90. Die Grenzen lassen etwas Spiel für schwierige Karten.
+    expect(firstTech).toBeLessThan(4);
+    expect(tavern).toBeGreaterThan(7);
+    expect(tavern).toBeLessThan(12);
+    expect(market).toBeGreaterThan(13);
+    expect(market).toBeLessThan(20);
+    expect(troops).toBeGreaterThan(26);
+    expect(troops).toBeLessThan(40);
+    expect(tier3).toBeLessThan(45);
+    expect(founding).toBeLessThan(50);
+    expect(arcane).toBeGreaterThan(52);
+    expect(arcane).toBeLessThan(68);
+    expect(allTechs).toBeGreaterThan(70);
+    expect(allTechs).toBeLessThan(92);
     expect(famine / looks).toBeLessThan(0.08);
     expect(lowest).toBeGreaterThan(30);
   }, 60_000);
@@ -55,7 +65,7 @@ describe('Gleichgewicht mit einem gemütlichen Anfänger', () => {
       for (const citizen of sim.state.citizens) if (kind === 'alles zugleich' || citizen.profession === 'builder') citizen.profession = 'carrier';
     }
     if (kind !== 'ohne Baumeister') {
-      for (const building of [...city.buildings]) sim.city.damage(building, building.maxHp * 0.5);
+      for (const building of [...city.buildings]) sim.city.damage(building, building.maxHp * 0.5, 'crime');
       city.morale.motivation = 0;
     }
     if (kind === 'alles zugleich') {
@@ -91,7 +101,7 @@ describe('Zweite Stadt', () => {
     let sent = false;
     for (let i = 0; i < 72 * 72 && !sent; i += 1) {
       const [x, y] = [i % 72, Math.floor(i / 72)];
-      if (sim.city.checkPlacement('townHall', x, y, founder.id).problems.length === 0) sent = sim.economy.sendFounder(founder.id, x, y).ok;
+      if (sim.city.checkPlacement('townHall', x, y, { founderId: founder.id }).problems.length === 0) sent = sim.economy.sendFounder(founder.id, x, y).ok;
     }
     expect(sent).toBe(true);
     player.run(5, () => state.cities.length > 1);
@@ -110,7 +120,7 @@ describe('Zweite Stadt', () => {
       const [type] = plan;
       if (!type || next.buildings.some(isSite)) return;
       for (let i = 0; i < 24 * 24; i += 1) {
-        if (!sim.city.place(type, Math.floor(next.center.x) + (i % 24) - 12, Math.floor(next.center.y) + Math.floor(i / 24) - 12).ok) continue;
+        if (!sim.city.place(PLAYER, type, Math.floor(next.center.x) + (i % 24) - 12, Math.floor(next.center.y) + Math.floor(i / 24) - 12).ok) continue;
         plan.shift();
         return;
       }

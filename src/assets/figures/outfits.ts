@@ -1,12 +1,24 @@
 import type { NationId, ProfessionId } from '../../core/contracts';
 import type { Motion } from './poses';
 
-export type Tool = 'none' | 'axe' | 'pick' | 'hammer' | 'spear' | 'hoe' | 'staff' | 'book' | 'club' | 'mug' | 'paper' | 'flag' | 'spyglass' | 'purse' | 'crowbar' | 'bow' | 'dipper';
-export type Hat = 'cap' | 'pointed' | 'straw' | 'hood' | 'helmet' | 'top' | 'band' | 'mitre';
+export type Tool = 'none' | 'axe' | 'pick' | 'hammer' | 'spear' | 'hoe' | 'staff' | 'book' | 'club' | 'mug' | 'paper' | 'flag' | 'spyglass' | 'purse' | 'crowbar' | 'bow' | 'dipper'
+  | 'sword' | 'longsword' | 'maul' | 'crossbow' | 'torch' | 'bomb' | 'claws' | 'axes' | 'rod' | 'orb' | 'potion' | 'flame';
+export type Hat = 'cap' | 'pointed' | 'straw' | 'hood' | 'helmet' | 'top' | 'band' | 'mitre' | 'kettle' | 'crested' | 'wizard' | 'spikes';
 /** Was zusätzlich am Körper getragen wird. */
-export type Gear = 'none' | 'frame' | 'apron' | 'quiver' | 'basket' | 'cloak' | 'pack' | 'satchel' | 'shield' | 'honey';
+export type Gear = 'none' | 'frame' | 'apron' | 'quiver' | 'basket' | 'cloak' | 'pack' | 'satchel' | 'shield' | 'honey' | 'powder' | 'still' | 'ember';
 
-export interface Outfit { cloth: string; trim: string; hat: Hat; hatColor: string; tool: Tool; gear: Gear; motion: Motion; mask?: string }
+export interface Outfit {
+  cloth: string; trim: string; hat: Hat; hatColor: string; tool: Tool; gear: Gear; motion: Motion; mask?: string;
+  /** Farbe von Brustpanzer und Schulterplatten. */
+  armor?: string;
+  /** Langes Gewand auch ohne einen der gelehrten Berufe. */
+  robe?: boolean;
+  /** Leuchtfarbe von Stab, Kugel oder Flasche. */
+  glow?: string;
+  hair?: string;
+  /** Fläche und Zeichen des Schilds. */
+  crest?: readonly [string, string];
+}
 
 /** Kleidung, Werkzeug und Arbeitsbewegung machen den Beruf auf einen Blick erkennbar. */
 export const OUTFITS: Record<ProfessionId, Outfit> = {
@@ -49,7 +61,7 @@ export function outfitOf(nation: NationId, profession: ProfessionId): Outfit {
 
 const ROBED = new Set<ProfessionId>(['scholar', 'priest', 'diplomat', 'banker', 'trader']);
 /** Trägt der Beruf ein langes Gewand? */
-export const isRobed = ({ cloth }: Outfit): boolean => [...ROBED].some((id) => OUTFITS[id].cloth === cloth);
+export const isRobed = ({ cloth, robe }: Outfit): boolean => robe ?? [...ROBED].some((id) => OUTFITS[id].cloth === cloth);
 
 /** Kriminelle tragen Kapuze, Augenbinde und Brecheisen. */
 export const CRIMINAL: Outfit = { cloth: '#4d4a5e', trim: '#8a3b34', hat: 'hood', hatColor: '#34313f', tool: 'crowbar', gear: 'none', motion: 'pry', mask: '#221c2a' };

@@ -1,7 +1,6 @@
 import type { Sprite } from 'pixi.js';
 import type { AnimalState, CitizenState, CriminalState, GoodId, MovingEntity, NationId } from '../../core/contracts';
-import { torusDistance } from '../../core/torus';
-import { CONFIG } from '../../core/Config';
+import { citiesOf, playerRealm } from '../../core/realm';
 import { ANIMAL_CLIPS } from '../../assets/figures/animals';
 import { STATURE } from '../../assets/figures/bodies';
 import { lookOf } from '../../assets/figures/costume';
@@ -11,6 +10,8 @@ import type { SpriteKey } from '../../assets/spriteRegistry';
 import { SpritePool } from '../SpritePool';
 import type { Sprite2D } from '../TextureStore';
 import { forEachImage } from '../view';
+import type { Gait } from './gait';
+import { drawFigure, Gaits } from './gait';
 import type { Frame, Layers } from './scene';
 import { creatureAlpha, entityAt } from './scene';
 
@@ -29,9 +30,6 @@ const MOUTH: Record<string, number> = { deer: 14, boar: 13, rabbit: 6 };
 /** Bilder je Sekunde beim Arbeiten. */
 const WORK_BEAT = 6.4;
 
-/** Laufende Phase, stabile Blickrichtung und die letzte Verletzung je Lebewesen. */
-interface Gait { phase: number; facing: number; seen: number; hits: number; hurt: number }
-
 /** Schnelleres Hebeln, wenn etwas zerstört wird. */
 const PRY_BEAT = 9;
 
@@ -48,20 +46,22 @@ const sizeOf = (id: number): number => 0.96 + ((id * 37) % 9) * 0.01;
 export class CreatureLayer {
   private readonly pool: SpritePool;
   private readonly shadows: SpritePool;
-  private readonly gaits = new Map<number, Gait>();
+  private readonly gaits = new Gaits();
+  /** Eigene Städte. Bürger anderer Reiche sieht man nur im Blickfeld. */
+  private home: ReadonlySet<number> = new Set();
   private readonly spot = { x: 0, y: 0 };
-  private tick = 0;
 
   constructor(layers: Layers) {
     this.pool = new SpritePool(layers.objects);
     this.shadows = new SpritePool(layers.shadows);
   }
 
-  reset(): void { this.gaits.clear(); }
+  reset(): void { this.gaits.reset(); }
 
   update(frame: Frame): void {
     const { state } = frame;
-    this.tick += 1;
+    this.gaits.begin();
+    this.home = new Set(citiesOf(state, playerRealm(state).id).map(({ id }) => id));
     this.pool.begin();
     this.shadows.begin();
     for (const animal of state.animals) this.animal(frame, animal);
@@ -69,9 +69,6 @@ export class CreatureLayer {
     for (const criminal of state.criminals) this.criminal(frame, criminal);
     this.pool.end();
     this.shadows.end();
-    if (this.tick % 600 === 0) {
-      for (const [id, gait] of this.gaits) if (this.tick - gait.seen > 600) this.gaits.delete(id);
-    }
   }
 
   private animal(frame: Frame, animal: AnimalState): void {
@@ -81,7 +78,7 @@ export class CreatureLayer {
     if (alpha < 0.02) return;
     const art = store.get(`animal/${animal.kind}`);
     if (!art) return;
-    const gait = this.gait(frame, animal, STRIDES[animal.kind] ?? 1);
+    const gait = this.gaits.of(frame, animal, STRIDES[animal.kind] ?? 1);
     const { idle, walk } = ANIMAL_CLIPS;
     const slow = Math.floor(time * 0.5 + animal.id * 0.77) % 6;
     // Beim Grasen senkt sich der Kopf, zwischendurch schaut das Tier auf.
@@ -124,6 +121,7 @@ export class CreatureLayer {
   private citizen(frame: Frame, citizen: CitizenState): void {
     if (citizen.inside !== null) return;
     const { state, store, fog, view, time } = frame;
+    if (!this.home.has(citizen.cityId) && !fog.isVisible(citizen.x, citizen.y)) return;
     const alpha = creatureAlpha(fog.level(citizen.x, citizen.y));
     if (alpha < 0.02) return;
     // Bis der Bogen für die Verfolgung gemalt ist, läuft er mit dem gewöhnlichen.
@@ -132,7 +130,7 @@ export class CreatureLayer {
     const art = chasing ?? store.get(citizenKey(citizen)) ?? store.peek(plainKey(citizen));
     if (!art) return;
     const { strides, shadow } = STATURE[citizen.nation];
-    const gait = this.gait(frame, citizen, strides);
+    const gait = this.gaits.of(frame, citizen, strides);
     const size = art.own ? 1 : sizeOf(citizen.id);
     const beat = time * (state.clock.speed > 0 ? 1 : 0) + citizen.id * 0.37;
     const column = citizen.moving
@@ -165,12 +163,13 @@ export class CreatureLayer {
   /** Schleicht geduckt, hebelt mit dem Brecheisen und flieht mit Beute und Staubfahne. */
   private criminal(frame: Frame, criminal: CriminalState): void {
     const { state, store, fog, view, time } = frame;
+    if (!fog.isVisible(criminal.x, criminal.y)) return;
     const alpha = creatureAlpha(fog.level(criminal.x, criminal.y));
     if (alpha < 0.02) return;
     const art = store.get(`criminal/${criminal.nation}`);
     if (!art) return;
     const { strides, shadow } = STATURE[criminal.nation];
-    const gait = this.gait(frame, criminal, strides);
+    const gait = this.gaits.of(frame, criminal, strides);
     const { activity, loot, moving, id } = criminal;
     const beat = time * (state.clock.speed > 0 ? 1 : 0) + id * 0.37;
     const busy = !moving && (activity === 'steal' || activity === 'vandalize');
@@ -201,34 +200,11 @@ export class CreatureLayer {
   }
 
   private figure(art: Sprite2D, column: number, facing: number, x: number, y: number, alpha: number, hovered: boolean, lift = 0, size = 1): Sprite | null {
-    const row = Math.min(art.rows - 1, Math.abs(facing));
-    const sprite = this.pool.frame(art, row * art.columns + (column % art.columns), x, y - lift, size, y);
-    if (!sprite) return null;
-    if (facing < 0) sprite.scale.x = -sprite.scale.x;
-    sprite.alpha = alpha;
-    if (hovered) this.pool.highlight(sprite);
-    return sprite;
+    return drawFigure(this.pool, art, column, facing, { x, y: y - lift, depth: y, alpha, hovered, size });
   }
 
   private shadow({ store }: Frame, size: number, x: number, y: number, alpha: number): void {
     this.shadows.effect(store.effect('blob'), x, y, size).alpha = alpha * 0.9;
-  }
-
-  /** Schrittphase aus der wirklich gelaufenen Strecke, damit Füße nicht über den Boden gleiten. */
-  private gait({ state, dt }: Frame, entity: MovingEntity, strides: number): Gait {
-    let gait = this.gaits.get(entity.id);
-    if (!gait) {
-      gait = { phase: (entity.id * 0.618) % 1, facing: 0, seen: 0, hits: Infinity, hurt: 0 };
-      this.gaits.set(entity.id, gait);
-      gait.facing = facingOf(entity);
-    }
-    gait.seen = this.tick;
-    if (entity.moving) {
-      const speed = torusDistance(state.map, { x: entity.prevX, y: entity.prevY }, entity) * CONFIG.tickRate * state.clock.speed;
-      gait.phase = (gait.phase + speed * strides * dt) % 1;
-    }
-    gait.facing = facingOf(entity, gait.facing);
-    return gait;
   }
 }
 
@@ -239,13 +215,3 @@ const goodOf = (citizen: CitizenState): CarriedGood | null =>
 /** Jäger tragen Wildbret statt eines Beerenkorbs. */
 const carriedGood = ({ profession }: CitizenState, good: GoodId): CarriedGood =>
   profession === 'hunter' && good === 'food' ? 'meat' : good;
-
-/** Blickrichtung -4..4: 0 zum Betrachter, 2 rechts, 4 weg, negative Werte gespiegelt nach links. */
-function facingOf({ dirX, dirY }: MovingEntity, previous?: number): number {
-  if (dirX === 0 && dirY === 0) return previous ?? 0;
-  const turn = Math.atan2(dirX - dirY, dirX + dirY) / (Math.PI / 4);
-  const next = Math.round(turn);
-  // Kleine Schwankungen an der Grenze zweier Richtungen sollen die Figur nicht zittern lassen.
-  if (previous !== undefined && next !== previous && Math.abs(turn - previous) < 0.62) return previous;
-  return next;
-}

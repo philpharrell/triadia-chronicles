@@ -7,6 +7,7 @@ import { TECHNOLOGIES } from '../data/technologies';
 import { STORED_GOODS } from './economyContent';
 import { asObject } from './labels';
 import { buildingForWish, type Lead } from './leads';
+import { describeNeighbourEvent } from './neighbourMessages';
 import { buildAdvice, describeUnlocks, foodAdvice } from './unlockContent';
 
 /** Ein ganzer Satz je Ablehnung. Fehlt einer, meldet das der Compiler. */
@@ -39,6 +40,15 @@ export const REFUSALS: Readonly<Record<Refusal, string>> = {
   notFounder: 'Eine Stadt kann nur ein Stadtgründer gründen.',
   intact: 'Hier ist nichts beschädigt.',
   lastCity: 'Deine letzte Stadt muss bleiben.',
+  doorBlocked: 'Auf dieser Seite ist der Eingang versperrt. Dreh das Haus.',
+  notOwn: 'Das gehört einem Nachbarvolk.',
+  weapons: 'Dir fehlen Waffen. Eine Schmiede stellt sie aus Eisen her.',
+  noEmbassy: 'Dafür brauchst du eine Botschaft, in der ein Diplomat arbeitet.',
+  sameStance: 'So steht ihr schon zueinander.',
+  atWar: 'Ihr seid im Krieg. Biete zuerst einen Waffenstillstand an.',
+  offerPending: 'Dein Angebot ist schon dort. Warte auf die Antwort.',
+  outpostFull: 'Hier ist kein Platz mehr für weitere Schützen.',
+  defeated: 'Dieses Volk ist schon besiegt.',
 };
 
 export type Tone = 'info' | 'warn';
@@ -54,6 +64,8 @@ export interface Message {
   leads?: Lead;
   /** Betrifft das Ereignis eins von mehreren Dingen, sammelt eine einzige Meldung alle und beschreibt sie zusammen. */
   part?: MessagePart;
+  /** Alltägliches: Es steht nur in der Chronik und blendet nichts ein. */
+  isQuiet?: boolean;
 }
 
 export interface MessagePart { id: string; describe(ids: readonly string[]): string }
@@ -89,7 +101,8 @@ function describeWish(wish: Wish, realm: RealmState): Message {
 const lootName = (loot: GoodId | 'gold', nation: NationId): string => (loot === 'gold' ? 'Gold' : NATIONS[nation].goods[loot]);
 
 /** Meldungstext je Ereignis. Vorgegebene Meldungen stehen wörtlich wie in 01_GAME_DESIGN_1TO1.md. */
-export function describeEvent(event: SimEvent, realm: RealmState): Message {
+/** `isRaided`: Die Stadt wird gerade angegriffen, dann ist nicht der Verfall schuld. */
+export function describeEvent(event: SimEvent, realm: RealmState, realms: readonly RealmState[] = [realm], isRaided = false): Message {
   const { nation } = realm;
   switch (event.kind) {
     case 'buildingFinished':
@@ -109,7 +122,7 @@ export function describeEvent(event: SimEvent, realm: RealmState): Message {
     case 'buildingCollapsed':
       return {
         text: 'Ein Gebäude ist eingestürzt', tone: 'warn', leads: { to: 'overview' },
-        detail: `${BUILDINGS[event.building].names[nation]}. Bessere Stimmung hält den Verfall auf.`,
+        detail: `${BUILDINGS[event.building].names[nation]}. ${isRaided ? 'Angreifer haben es zerstört.' : 'Bessere Stimmung hält den Verfall auf.'}`,
       };
     case 'operatorMissing': {
       const { names, operator } = BUILDINGS[event.building];
@@ -158,10 +171,10 @@ export function describeEvent(event: SimEvent, realm: RealmState): Message {
     case 'criminalCaught':
       return { text: 'Ein Krimineller wurde gefasst', detail: '', tone: 'info' };
     case 'researchFinished': {
-      const { now } = describeUnlocks(TECHNOLOGIES[event.tech], nation);
+      const { gains } = describeUnlocks(TECHNOLOGIES[event.tech], nation);
       return {
         text: `${TECHNOLOGIES[event.tech].name} ist erforscht`, tone: 'info', leads: { to: 'research', tech: event.tech },
-        detail: now.length > 0 ? `Neu: ${now.join(', ')}` : '',
+        detail: `Neu: ${gains.join(', ')}`,
       };
     }
     case 'noResearchBudget':
@@ -170,5 +183,6 @@ export function describeEvent(event: SimEvent, realm: RealmState): Message {
       return { text: 'Deine Forscher haben nichts zu tun', detail: 'Hier klicken und etwas auswählen.', tone: 'warn', leads: { to: 'research' } };
     case 'cityFounded':
       return { text: `${event.name} ist gegründet`, detail: 'Deine neue Stadt hat schon ein Rathaus.', tone: 'info', opens: 'townHall' };
+    default: return describeNeighbourEvent(event, realm, realms);
   }
 }

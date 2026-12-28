@@ -72,8 +72,8 @@
     :is(.hud-build, .hud-research, .hud-overview) { display: none; }
     .hud[data-panel="build"] .hud-build, .hud[data-panel="research"] .hud-research, .hud[data-panel="overview"] .hud-overview { display: block; }
     .hud-placing { display: flex; }
-    .hud:is([data-panel="build"], [data-panel="research"], [data-panel="overview"]) .hud-inspector, .hud-deck:has(> .hud-placing:not([hidden])) .hud-inspector { display: none; }
-    :is(.hud-build, .hud-research, .hud-overview) { width: min(100%, 1000px); max-height: max(320px, min(440px, 100vh - 320px)); padding: 0 12px 12px 16px; }
+    .hud:is([data-panel="build"], [data-panel="research"], [data-panel="overview"], [data-panel="neighbours"]) .hud-inspector, .hud-deck:has(> .hud-placing:not([hidden])) .hud-inspector { display: none; }
+    :is(.hud-build, .hud-research, .hud-overview) { width: min(100%, 1000px); max-height: max(320px, min(490px, 100vh - 320px)); padding: 0 12px 12px 16px; }
     :is(.hud-build, .hud-research, .hud-overview) > .hud-panel-header {
       position: sticky; top: 0; z-index: 1; margin-inline: -16px -12px; padding: 6px 8px 5px 16px; background: var(--paper);
     }

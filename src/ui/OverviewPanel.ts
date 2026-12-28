@@ -1,11 +1,12 @@
 import type { GameController } from '../core/contracts';
-import { financeRows, populationRows } from './buildingContent';
+import { populationRows } from './buildingContent';
 import { activeView } from './cityView';
 import { createBar, createThrottle, el, iconButton, part, setAttr, setHidden, setText, setTip, textButton, type HudPart } from './dom';
 import { formatSigned } from './format';
 import { icon } from './icons';
 import type { Lead, Navigate } from './leads';
 import { createLines, type Line } from './lines';
+import { MONEY_HINT, MONEY_TITLE, moneyRows } from './moneyContent';
 import {
   cityRestorePrice, describeCauses, describeCrime, describeMood, describeNextSteps, describeWishes, moodLevel,
   type MoodCause, type NextStep, type WishLine,
@@ -115,7 +116,7 @@ export function createOverviewPanel(
   body.append(
     column(part('Das hilft jetzt', 'hud-part-next', steps.element), part('Bürger und Nahrung', 'hud-part-people', people.element)),
     column(part('Stimmung', 'hud-part-mood', mood, moodBar.element, moodEffect, causes.element)),
-    column(part('Wünsche', 'hud-part-wishes', noWishes, wishes.element, crime, crimeText), part('Gold je Abrechnung', 'hud-part-money', money.element)),
+    column(part('Wünsche', 'hud-part-wishes', noWishes, wishes.element, crime, crimeText), part(MONEY_TITLE, 'hud-part-money', money.element, el('p', 'hud-hint', MONEY_HINT))),
   );
   element.append(header, body);
 
@@ -141,13 +142,13 @@ export function createOverviewPanel(
     setText(crimeValue, value);
     setText(crimeText, text);
     people.show(populationRows(view));
-    money.show(financeRows(view));
+    money.show(moneyRows(view));
   }
   refresh();
 
   const due = createThrottle(0.3);
   const offs = [
-    game.on('cityChanged', refresh), game.on('nationChanged', refresh), game.on('stateReplaced', refresh),
+    game.on('cityChanged', refresh), game.on('stateReplaced', refresh),
   ];
   return {
     element,

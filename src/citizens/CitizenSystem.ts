@@ -8,7 +8,9 @@ import { citizenName } from './names';
 import { OrderPlanner } from './orders';
 import type { SharedServices } from './services';
 import type { Job, JobResult, Worker } from './worker';
-import { cityOfBuilding } from '../core/realm';
+import { isWounded } from './worker';
+import { RECOVER_SECONDS } from './jobs/recover';
+import { cityOfBuilding, playerRealm } from '../core/realm';
 
 /** So oft suchen Wartende nach Arbeit. */
 export const SEEK_SECONDS = 1;
@@ -25,6 +27,8 @@ export class CitizenSystem implements SimSystem, Census {
   readonly workers: Worker[] = [];
   private readonly byId = new Map<number, Worker>();
   private readonly planner: OrderPlanner;
+  /** Bisherige Bürger je Volk. Namen gehen nie an jemand anderen über. */
+  private readonly headcounts = new Map<number, number>();
   private cursor = 0;
 
   constructor(private readonly services: SharedServices, private readonly homes: readonly Home[]) {
@@ -53,8 +57,8 @@ export class CitizenSystem implements SimSystem, Census {
   spawn(home: Home, profession: ProfessionId, tile: number): CitizenState {
     const { context: { rng, nextId }, state } = this.services;
     const { id: cityId, nation, realmId } = home.services.settlement;
-    // Je Volk durchgezählt, damit in keinem zwei denselben Namen tragen.
-    const index = this.workers.filter((worker) => worker.home.services.settlement.realmId === realmId).length;
+    const index = this.headcounts.get(realmId) ?? 0;
+    this.headcounts.set(realmId, index + 1);
     const laneX = (rng() * 2 - 1) * LANE_OFFSET;
     const laneY = (rng() * 2 - 1) * LANE_OFFSET;
     const angle = rng() * Math.PI * 2;
@@ -70,7 +74,7 @@ export class CitizenSystem implements SimSystem, Census {
       citizen, figure: citizen, home, pace: 1, index,
       laneX, laneY, destination: -1, path: [], step: 0, stampedTile: tile, job: null, load: 0,
       seekAt: 0, working: false, orderTile: -1, exit: -1, cutOffSince: null, training: null, postId: null, avoid: null,
-      unloadWait: 0, restUntil: 0,
+      unloadWait: 0, restUntil: 0, woundedUntil: 0,
     };
     state.citizens.push(citizen);
     this.workers.push(worker);
@@ -79,11 +83,36 @@ export class CitizenSystem implements SimSystem, Census {
     return citizen;
   }
 
+  /** Verlässt die Bevölkerung, als Rekrut oder mit seiner gefallenen Stadt. Nicht aus der eigenen Aufgabe heraus aufrufen. */
+  remove(worker: Worker): void {
+    const { workers, posts, school } = worker.home;
+    school.dismiss(worker);
+    posts.vacate(worker);
+    this.interrupt(worker);
+    this.byId.delete(worker.citizen.id);
+    for (const list of [workers, this.workers]) list.splice(list.indexOf(worker), 1);
+    const { citizens } = this.services.state;
+    citizens.splice(citizens.indexOf(worker.citizen), 1);
+  }
+
+  /** Lässt alles fallen und geht heim. Bis zur Genesung nimmt der Bürger keine Befehle an. */
+  wound(worker: Worker): void {
+    const { state } = this.services;
+    if (isWounded(worker, state)) return;
+    this.interrupt(worker);
+    worker.woundedUntil = state.clock.seconds + RECOVER_SECONDS;
+    this.start(worker, worker.home.board.next(worker));
+  }
+
+  /** Nur Bürger des Spielers hören auf ihn. */
   command(ids: readonly number[], target: PointTarget): number {
     const { nav, claims, state } = this.services;
     const wanted = new Set(ids);
+    const player = playerRealm(state);
     // Wer schon in der Schule sitzt, lernt weiter.
-    const chosen = this.workers.filter(({ citizen, training }) => wanted.has(citizen.id) && !training?.order.arrived);
+    const chosen = this.workers.filter((worker) => (
+      wanted.has(worker.citizen.id) && worker.home.services.realm === player && !worker.training?.order.arrived && !isWounded(worker, state)
+    ));
     if (chosen.length === 0) return 0;
     nav.regions.rebuild();
     const isTaken = (tile: number): boolean => {

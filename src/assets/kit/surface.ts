@@ -156,7 +156,7 @@ export function blurAlpha(canvas: HTMLCanvasElement, ctx: Ctx, radius: number, p
   ctx.putImageData(image, 0, 0);
 }
 
-export function dab(ctx: Ctx, x: number, y: number, rx: number, ry: number, angle: number, color: string): void {
+export function dab(ctx: Ctx, x: number, y: number, rx: number, ry: number, angle: number, color: string | CanvasGradient): void {
   ctx.fillStyle = color;
   ctx.beginPath();
   ctx.ellipse(x, y, rx, ry, angle, 0, Math.PI * 2);

@@ -6,6 +6,8 @@ import { Simulation } from '../sim/Simulation';
 import { viewOfCity, type CityView } from '../ui/cityView';
 import { planFood } from '../ui/foodContent';
 import { describeNextSteps } from '../ui/moodContent';
+import { raisedBudget } from '../ui/moneyContent';
+import { describeCandidates, describePost } from '../ui/operatorContent';
 import { appoint, buildingOf, byProfession, must, placeFinished, run, runUntil, unlock } from './economyHelpers';
 
 let sim: Simulation;
@@ -77,7 +79,50 @@ describe('Rat bei knapper Nahrung', () => {
   });
 });
 
+describe('Rat bei fehlendem Baumaterial', () => {
+  it('meldet, dass niemand mehr Stein bricht, wenn der einzige Steinmetz in der Mine arbeitet', () => {
+    settle();
+    expect(advice()).not.toContain('Niemand bricht Stein');
+    const mine = placeFinished(sim, 'mine');
+    expect(describeCandidates(state, mine).map(({ doing }) => doing)).toEqual(['ist frei, aber danach bricht niemand mehr Stein']);
+    expect(advice()).toContain('Bilde dort noch einen Steinmetzen aus.');
+    expect(describePost(state, mine)?.hint).toContain('Dein einziger Steinmetz wird draußen gebraucht.');
+    mine.operatorId = must(byProfession(sim, 'stonemason')[0], 'Steinmetz').id;
+    expect(advice()).toContain('Niemand bricht Stein');
+  });
+
+  it('rät zu einem weiteren Steinmetz, sobald mehrere Baustellen auf Stein warten', () => {
+    settle();
+    const sites = [placeFinished(sim, 'market'), placeFinished(sim, 'barracks')];
+    city.storage.stock.stone = 0;
+    for (const site of sites) Object.assign(site, { status: 'site', delivered: { ...site.delivered, stone: 0 } });
+    expect(advice()).toContain('2 Baustellen fehlt Stein. Bilde in der Schule noch einen Steinmetzen aus.');
+    must(sites[0], 'Baustelle').status = 'active';
+    expect(advice()).not.toContain('fehlt Stein');
+  });
+});
+
 describe('Vorschläge', () => {
+  it('rät zu mehr Forschung, solange viel Gold ungenutzt herumliegt', () => {
+    settle();
+    realm.finance.gold = 100;
+    realm.finance.researchBudget = 1;
+    expect(advice()).not.toContain('viel Gold übrig');
+    realm.finance.gold = 5_000;
+    expect(advice()).toContain('viel Gold übrig');
+    realm.finance.researchBudget = must(raisedBudget(realm) ?? undefined, 'Vorschlag');
+    expect(advice()).not.toContain('viel Gold übrig');
+  });
+
+  it('nennt eine nützliche Forschung, wenn nichts eingeplant ist', () => {
+    settle();
+    unlock(sim, 'storage', 'scouting');
+    realm.research.queue.length = 0;
+    realm.research.halt = 'noTarget';
+    const step = describeNextSteps(view()).find(({ text }) => text.includes('Tipp'));
+    expect(step).toMatchObject({ text: expect.stringContaining('„Handel“ bringt dir einen Marktplatz'), lead: { to: 'research', tech: 'trade' } });
+  });
+
   it('sagt, wie viel Gold noch fehlt, statt einen Bau zu versprechen', () => {
     settle();
     unlock(sim, 'storage', 'banking');

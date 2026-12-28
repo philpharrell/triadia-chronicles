@@ -4,7 +4,7 @@ import { Simulation } from '../sim/Simulation';
 import { actionFor, ariaShortcut, HOTKEYS, keyCaps, type HudAction, type KeyPress } from '../ui/hotkeys';
 import { describeCommand, describeHover } from '../ui/hoverContent';
 import { placeAbove, placeAtControl, placeAtPointer } from '../ui/placement';
-import { groupCentre, neighbourCitizen, nextNation, selectionPlace } from '../ui/selectionTools';
+import { groupCentre, neighbourCitizen, selectionPlace } from '../ui/selectionTools';
 import { STEP } from './helpers';
 
 const press = (key: string, held: Partial<KeyPress> = {}): KeyPress => ({
@@ -131,11 +131,11 @@ describe('Auswahlhilfen', () => {
     const before = [{ x: a.x, y: a.y }, { x: b.x, y: b.y }] as const;
     Object.assign(a, { x: state.map.width - 1, y: 5 });
     Object.assign(b, { x: 3, y: 7 });
-    const centre = groupCentre(state, [a.id, b.id]);
+    const centre = groupCentre(state, 'citizen', [a.id, b.id]);
     expect(centre?.x).toBeCloseTo(1);
     expect(centre?.y).toBeCloseTo(6);
     expect(selectionPlace(state, { kind: 'citizens', ids: [a.id, b.id] })).toEqual(centre);
-    expect(groupCentre(state, [-1])).toBeNull();
+    expect(groupCentre(state, 'unit', [-1])).toBeNull();
     Object.assign(a, before[0]);
     Object.assign(b, before[1]);
   });
@@ -150,6 +150,5 @@ describe('Auswahlhilfen', () => {
     expect(new Set(seen).size).toBe(state.citizens.length);
     expect(id).toBe(seen[0]);
     expect(neighbourCitizen(state, { kind: 'citizen', id: seen[0] ?? -1 }, -1)).toBe(seen[seen.length - 1]);
-    expect(nextNation(nextNation(nextNation('azurier')))).toBe('azurier');
   });
 });

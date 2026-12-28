@@ -9,8 +9,10 @@ import type {
 import { playerRealm, realmOf } from '../core/realm';
 import { torusDistance, wrap } from '../core/torus';
 import { CHASE_PACE } from '../citizens/jobs/police';
+import { isPorter } from '../citizens/movement';
 import type { Worker } from '../citizens/worker';
 import { BUILDINGS } from '../data/buildings';
+import { FOOD_PER_SPECIAL, TRADE_LOAD } from '../data/rules';
 import { TECHNOLOGIES } from '../data/technologies';
 import type { Economy } from '../economy/createEconomy';
 import { techFor } from '../economy/School';
@@ -91,11 +93,11 @@ export function run(sim: Simulation, seconds: number, done: () => boolean = () =
   const { map, citizens } = sim.state;
   const steps = Math.round(seconds / STEP);
   for (let i = 1; i <= steps; i += 1) {
-    const before = citizens.map(({ x, y }) => ({ x, y }));
+    const before = new Map(citizens.map((citizen) => [citizen, { x: citizen.x, y: citizen.y }]));
     sim.step(STEP);
-    citizens.forEach((citizen, index) => {
-      const from = before[index] ?? citizen;
-      const haste = citizen.profession === 'carrier' ? NATIONS[citizen.nation].bonus.carrierSpeed : 1;
+    citizens.forEach((citizen) => {
+      const from = before.get(citizen) ?? citizen;
+      const haste = isPorter(citizen.profession) ? NATIONS[citizen.nation].bonus.carrierSpeed : 1;
       const limit = MAX_STEP * (citizen.profession === 'policeman' ? CHASE_PACE : haste);
       if (torusDistance(map, from, citizen) > limit) throw new Error(`${citizen.name} springt.`);
       if (map.terrain[indexOf(map, citizen.x, citizen.y)] === Terrain.Water) throw new Error(`${citizen.name} steht im Wasser.`);
@@ -120,16 +122,20 @@ export const buildingOf = (sim: Simulation, type: BuildingId): BuildingState => 
   must(sim.state.cities.flatMap(({ buildings }) => buildings).find((building) => building.type === type), type)
 );
 
-/** Setzt eine Baustelle auf den ersten erlaubten Platz nahe der Mitte. */
-export function placeSite(sim: Simulation, type: BuildingId, minDistance = 0): BuildingState {
-  const { settlement: { center, buildings }, map } = capital(sim.state);
-  unlock(sim, BUILDINGS[type].requiresTech);
+/** Setzt eine Baustelle auf den ersten erlaubten Platz nahe der Mitte, ohne Angabe in der ersten Stadt. */
+export function placeSite(
+  sim: Simulation, type: BuildingId, minDistance = 0, { realmId, center, buildings } = capital(sim.state).settlement,
+): BuildingState {
+  const { map, realms } = sim.state;
+  const { requiresTech } = BUILDINGS[type];
+  const { known } = must(realms.find(({ id }) => id === realmId), 'Reich').research;
+  if (requiresTech && !known.includes(requiresTech)) known.push(requiresTech);
   for (let ring = 2; ring <= 14; ring += 1) {
     for (let dy = -ring; dy <= ring; dy += 1) {
       for (let dx = -ring; dx <= ring; dx += 1) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
         const spot = { x: center.x + dx, y: center.y + dy };
-        if (torusDistance(map, spot, center) < minDistance || !sim.city.place(type, spot.x, spot.y).ok) continue;
+        if (torusDistance(map, spot, center) < minDistance || !sim.city.place(realmId, type, spot.x, spot.y).ok) continue;
         return must(buildings.at(-1), type);
       }
     }
@@ -138,8 +144,8 @@ export function placeSite(sim: Simulation, type: BuildingId, minDistance = 0): B
 }
 
 /** Stellt ein Gebäude fertig hin, ohne das Lager zu belasten. */
-export function placeFinished(sim: Simulation, type: BuildingId, minDistance = 0): BuildingState {
-  const building = placeSite(sim, type, minDistance);
+export function placeFinished(sim: Simulation, type: BuildingId, minDistance = 0, settlement?: SettlementState): BuildingState {
+  const building = placeSite(sim, type, minDistance, settlement);
   for (const good of ['wood', 'stone'] as const) sim.city.deliver(building, good, 1000);
   sim.city.construct(building, 10_000);
   sim.takeEvents();
@@ -173,7 +179,7 @@ export function findCitySite(sim: Simulation, founder: CitizenState): TilePos | 
   const spots: TilePos[] = [];
   for (let y = 0; y < map.height; y += 2) for (let x = 0; x < map.width; x += 2) spots.push({ x, y });
   spots.sort((a, b) => torusDistance(map, a, founder) - torusDistance(map, b, founder));
-  return spots.find(({ x, y }) => sim.city.checkPlacement('townHall', x, y, founder.id).problems.length === 0) ?? null;
+  return spots.find(({ x, y }) => sim.city.checkPlacement('townHall', x, y, { founderId: founder.id }).problems.length === 0) ?? null;
 }
 
 export const siteForCity = (sim: Simulation, founder: CitizenState): TilePos => must(findCitySite(sim, founder), 'Platz');
@@ -209,12 +215,17 @@ export function brokenRule(sim: Simulation, previousStock: Readonly<Record<strin
   const { claims, citizens } = economyOf(sim);
   const { cities, realms } = sim.state;
   for (const { finance: { gold } } of realms) if (!(gold >= 0)) return `Gold: ${gold}`;
-  for (const [index, { storage, name }] of cities.entries()) {
+  for (const [index, { storage, name, buildings }] of cities.entries()) {
+    // Schrumpft das Lager, während ein Händler unterwegs ist, passt seine Ladung trotzdem noch hinein.
+    const slack = TRADE_LOAD * FOOD_PER_SPECIAL * buildings.filter(({ type }) => type === 'market').length;
+    for (const [nation, amount] of Object.entries(storage.delicacies)) {
+      if (amount < 0 || !Number.isInteger(amount)) return `Genussmittel ${name} ${nation}: ${amount}`;
+    }
     for (const [good, amount] of Object.entries(storage.stock)) {
       if (amount < 0 || !Number.isInteger(amount)) return `Lager ${name} ${good}: ${amount}`;
       // Sinkt die Kapazität, bleibt der alte Bestand liegen, wächst aber nicht.
       const before = index === 0 ? previousStock?.[good] ?? 0 : Infinity;
-      if (amount > storage.capacityPerGood && amount > before) return `Lager ${name} ${good} über Kapazität`;
+      if (amount > storage.capacityPerGood && amount > before + slack) return `Lager ${name} ${good} über Kapazität`;
     }
   }
   for (const owner of claims.owners()) {

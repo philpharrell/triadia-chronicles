@@ -37,7 +37,13 @@ const NATURAL = ['#eab48a', '#a8714c', '#f6d0ac', '#875638', '#d59c6e'] as const
 const TRESSES = ['#a8481f', '#2a1c1c', '#c9702c', '#33211e', '#e6b455'] as const;
 const AMBER = ['#f2b03c', '#e59a2e', '#f8c552'] as const;
 
+/** Kleidung samt Rüstung: Armschienen tragen die Farbe des Panzers. */
 export function costumeOf(nation: NationId, outfit: Outfit, look: Look): Costume {
+  const costume = clothesOf(nation, outfit, look);
+  return { ...costume, hair: outfit.hair ?? costume.hair, forearm: outfit.armor ?? costume.forearm };
+}
+
+function clothesOf(nation: NationId, outfit: Outfit, look: Look): Costume {
   const { cloth } = outfit;
   const robe = isRobed(outfit);
   if (nation === 'azurier') {

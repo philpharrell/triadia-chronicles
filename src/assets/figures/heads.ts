@@ -1,11 +1,13 @@
 import { css, mix } from '../kit/color';
 import type { Ctx } from '../kit/surface';
 import { dab } from '../kit/surface';
+import { drawHelmet } from './armor';
 import type { Outfit } from './outfits';
 import type { Figure } from './skeleton';
 
 /** Kopfbedeckung über dem Kopfmittelpunkt (f, 0, z). */
-export function drawHat(body: Figure, ctx: Ctx, r: number, at: readonly [number, number], { hat, hatColor, trim }: Outfit): void {
+export function drawHat(body: Figure, ctx: Ctx, r: number, at: readonly [number, number], outfit: Outfit): void {
+  const { hat, hatColor, trim } = outfit;
   const z = at[1];
   const figure = body.shifted(at[0]);
   const top = z + r * 0.55;
@@ -77,5 +79,7 @@ export function drawHat(body: Figure, ctx: Ctx, r: number, at: readonly [number,
       figure.limb([0, 0, top], [0, 0, top + r * 1.25], r * 0.8, r * 0.3, hatColor, 0.7);
       figure.ball([r * 0.62, 0, top + r * 0.5], 0.9, trim, 1);
       break;
+    default:
+      drawHelmet(body, ctx, r, at, outfit);
   }
 }

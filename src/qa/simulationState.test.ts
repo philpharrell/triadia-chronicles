@@ -15,15 +15,6 @@ describe('Simulationszustand', () => {
     expect(snapshot(runFor(78, 120).state)).not.toEqual(first);
   }, 60_000);
 
-  it('wechselt das Volk überall, ohne die Welt zu verändern', () => {
-    const sim = runFor(9, 5);
-    const place = sim.state.citizens.map(({ id, x, y }) => ({ id, x, y }));
-    sim.setNation('khitari');
-    const { realms, cities, citizens } = sim.state;
-    expect([...realms, ...cities, ...cities.flatMap(({ buildings }) => buildings), ...citizens].every((entry) => entry.nation === 'khitari')).toBe(true);
-    expect(citizens.map(({ id, x, y }) => ({ id, x, y }))).toEqual(place);
-  });
-
   it('vergibt jede Id nur einmal', () => {
     // Nach zwei Minuten sind neue Tiere und Bürger dazugekommen.
     const { realms, cities, citizens, criminals, animals, rubble } = runFor(3, 120).state;

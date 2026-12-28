@@ -3,7 +3,7 @@ import type { Brush } from '../kit/brush';
 import { emit } from '../kit/brush';
 import { bars, bench, bigCoin, disc, flask, mug, paperRoll, paperStack, stripes, table, vaultDoor } from '../kit/civic';
 import { css, lit } from '../kit/color';
-import { onSurface, paintSurface, project } from '../kit/iso3d';
+import { isTurned, onSurface, paintSurface, project } from '../kit/iso3d';
 import { barrel, box, chimney, contactShadow, crate, flagPole, sack, shrub, torch, windowOn } from '../kit/props';
 import { coinHeap } from '../kit/setpieces';
 import { cylinder, facing, revolve } from '../kit/shapes';
@@ -84,7 +84,7 @@ function tavern(b: Brush): void {
   const cask = (t: number): readonly [number, number] => project([0.3 + t * 0.5, -0.56, 17]);
   const [cx, cy] = cask(0);
   const [dx, dy] = cask(1);
-  dab(b.ground, dx, dy + 18, 24, 9, 0, 'rgba(36,24,48,0.4)');
+  dab(b.ground, dx - (isTurned() ? 9 : 0), dy + 18, 24, 9, 0, 'rgba(36,24,48,0.4)');
   line(b.ctx, [[cx, cy], [dx, dy]], '#4c2f26', 34);
   line(b.ctx, [[cx, cy - 1], [dx, dy - 1]], '#a36a3a', 31);
   line(b.ctx, [[cx, cy - 9], [dx, dy - 9]], '#cf9a5c', 7);

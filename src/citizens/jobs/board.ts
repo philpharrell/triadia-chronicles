@@ -8,9 +8,11 @@ import { NODE_REACH } from '../orders';
 import type { Services } from '../services';
 import { isSite } from '../town';
 import type { Job, Worker } from '../worker';
+import { isWounded } from '../worker';
 import { tileCenter } from '../movement';
 import { AttendSchool } from './attendSchool';
 import { buildAt, findSite } from './build';
+import { attack, defendCity, isMilitia } from './defend';
 import { findDelivery } from './deliver';
 import { clearRubble, findNode, findRubble, gatherNode } from './gather';
 import { findHarvest } from './harvest';
@@ -19,6 +21,7 @@ import { findPrey, huntAnimal } from './hunt';
 import { MoveOrder, Wait } from './idle';
 import { findDuty } from './duty';
 import { ChaseJob, patrol } from './police';
+import { RecoverJob } from './recover';
 import { findUnknown } from './scout';
 
 type Finder = (services: Services, worker: Worker) => Job | null;
@@ -31,7 +34,7 @@ const DUTIES: Partial<Record<ProfessionId, readonly Finder[]>> = {
   builder: [findSite],
   woodcutter: [findGood('wood')],
   stonemason: [findRubble, findGood('stone')],
-  hunter: [findPrey],
+  hunter: [defendCity, findPrey],
   scout: [findUnknown],
   policeman: [patrol],
 };
@@ -43,8 +46,9 @@ export const operatorOf = (building: BuildingState): ProfessionId | null => BUIL
 export class JobBoard {
   constructor(private readonly services: Services) {}
 
-  /** Nächste Aufgabe: zuerst Ware wegbringen, dann Schule, dann Arbeit, sonst warten. */
+  /** Nächste Aufgabe: Verwundete erholen sich, sonst zuerst Ware wegbringen, dann Schule, dann Arbeit, sonst warten. */
   next(worker: Worker): Job {
+    if (isWounded(worker, this.services.state)) return new RecoverJob(this.services, worker);
     if (worker.load > 0) return new Haul(this.services, worker);
     if (worker.training) return new AttendSchool(this.services, worker, worker.training);
     return this.work(worker) ?? new Wait(this.services, worker);
@@ -89,6 +93,10 @@ export class JobBoard {
       case 'criminal': {
         const criminal = state.criminals.find((entry) => entry.id === target.id);
         return criminal && profession === 'policeman' ? new ChaseJob(services, worker, criminal) : null;
+      }
+      case 'unit': {
+        const unit = state.units.find((entry) => entry.id === target.id);
+        return unit && isMilitia(services, worker) ? attack(services, worker, unit) : null;
       }
       case 'building': {
         const building = town.find(target.id);

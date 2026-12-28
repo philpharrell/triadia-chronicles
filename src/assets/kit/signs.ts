@@ -1,6 +1,6 @@
 import type { Brush } from './brush';
 import { css, lit, mix } from './color';
-import { project } from './iso3d';
+import { project, readable } from './iso3d';
 import { meadJug } from './honey';
 import type { Ctx } from './surface';
 import { dab, line, poly } from './surface';
@@ -120,9 +120,11 @@ export function signPost(b: Brush, x: number, y: number, kind: SignIcon, s = 1):
   dab(ctx, cx + 0.6, cy + 0.8, 8.8 * s, 8.8 * s, 0, css(mix(primary, '#20142c', 0.6)));
   dab(ctx, cx, cy, 8.6 * s, 8.6 * s, 0, css(lit(secondary, 0.62)));
   dab(ctx, cx, cy, 7.4 * s, 7.4 * s, 0, css(mix(primary, '#fff4dc', 0.72)));
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.scale(s, s);
-  icon(ctx, kind);
-  ctx.restore();
+  readable(ctx, cx, () => {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(s, s);
+    icon(ctx, kind);
+    ctx.restore();
+  });
 }

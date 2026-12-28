@@ -2,7 +2,7 @@ import type { Brush } from './brush';
 import { emit, glowAt } from './brush';
 import { css, jitter, lit, mix } from './color';
 import type { Shape } from './iso3d';
-import { onSurface, paintSurface, project } from './iso3d';
+import { isTurned, onSurface, paintSurface, project } from './iso3d';
 import type { Block } from './shapes';
 import { cylinder, leftWall, revolve, rightWall, topFace } from './shapes';
 import { dab, line, poly } from './surface';
@@ -32,10 +32,12 @@ export function groundPatch(b: Brush, earth: string, slab: string, density: numb
 
 /** Weicher Kontaktschatten unter einem Baukörper. */
 export function contactShadow(b: Brush, x: number, y: number, r: number, strength = 0.5): void {
-  const [px, py] = project([x + 0.08, y, 0]);
+  // Er fällt auf dem Bildschirm immer nach rechts.
+  const aside = isTurned() ? -1 : 1;
+  const [px, py] = project(isTurned() ? [x, y + 0.08, 0] : [x + 0.08, y, 0]);
   const { ground: ctx } = b;
   ctx.save();
-  ctx.translate(px + 3, py + 1);
+  ctx.translate(px + 3 * aside, py + 1);
   ctx.scale(1, 0.5);
   const radius = r * 45.25 * 1.28;
   const fill = ctx.createRadialGradient(0, 0, radius * 0.6, 0, 0, radius);

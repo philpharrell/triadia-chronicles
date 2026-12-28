@@ -1,7 +1,10 @@
 /** Essen, Genuss, Hunger und Nachwuchs einer Stadt. */
 import type { PopulationState, SettlementState, SimSystem } from '../core/contracts';
+import { NATION_IDS } from '../core/contracts';
 import { GROWTH_MOTIVATION, MEAL_SECONDS } from '../data/rules';
 import type { Announcer } from './Announcer';
+import type { StockKey } from './market';
+import { addStock, stockOf } from './market';
 
 /** Darunter gilt die Nahrung als knapp. */
 export const SCARCE_FOOD = 5;
@@ -9,6 +12,10 @@ export const GROWTH_SECONDS = 40;
 export const BIRTH_FOOD = 2;
 /** Jeder Bürger verbraucht in dieser Zeit 1 Luxusgut, wenn es welche gibt. */
 export const LUXURY_SECONDS = 600;
+/** Dasselbe für die Genussmittel jedes fremden Volks. Gekauftes soll länger reichen. */
+export const DELICACY_SECONDS = 900;
+
+const TREATS: readonly StockKey[] = ['luxury', ...NATION_IDS];
 
 export function hungerOf(food: number): PopulationState['hunger'] {
   if (food < 1) return 'famine';
@@ -18,8 +25,8 @@ export function hungerOf(food: number): PopulationState['hunger'] {
 export class PopulationSystem implements SimSystem {
   /** Angesammelter Appetit, ab 1 wird gegessen. */
   private appetite = 0;
-  /** Dasselbe für Luxusgüter. */
-  private craving = 0;
+  /** Dasselbe je Luxusgut und Genussmittel. */
+  private readonly craving = new Map<StockKey, number>();
 
   constructor(
     private readonly settlement: SettlementState,
@@ -30,7 +37,7 @@ export class PopulationSystem implements SimSystem {
 
   tick(dt: number): void {
     this.eat(dt);
-    this.indulge(dt);
+    for (const treat of TREATS) this.indulge(treat, dt);
     this.updateHunger();
     this.grow(dt);
   }
@@ -45,16 +52,18 @@ export class PopulationSystem implements SimSystem {
     stock.food = Math.max(0, stock.food - meals);
   }
 
-  private indulge(dt: number): void {
-    const { storage: { stock } } = this.settlement;
-    if (stock.luxury < 1) {
-      this.craving = 0;
+  private indulge(treat: StockKey, dt: number): void {
+    const { storage } = this.settlement;
+    const stock = stockOf(storage, treat);
+    if (stock < 1) {
+      this.craving.delete(treat);
       return;
     }
-    this.craving += (this.headcount() * dt) / LUXURY_SECONDS;
-    const treats = Math.floor(this.craving);
-    this.craving -= treats;
-    stock.luxury = Math.max(0, stock.luxury - treats);
+    const seconds = treat === 'luxury' ? LUXURY_SECONDS : DELICACY_SECONDS;
+    const craving = (this.craving.get(treat) ?? 0) + (this.headcount() * dt) / seconds;
+    const eaten = Math.min(Math.floor(craving), Math.floor(stock));
+    this.craving.set(treat, craving - Math.floor(craving));
+    if (eaten > 0) addStock(storage, treat, -eaten);
   }
 
   private updateHunger(): void {

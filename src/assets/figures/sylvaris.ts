@@ -15,7 +15,7 @@ function torso({ figure, outfit, costume, build, pose, hip, chest: [chestF, ches
   figure.limb([0, 0, hip + 1.4], [chestF * 0.6, 0, hip + 4.6], belly * 1.12, belly * 0.92, body);
   figure.limb([chestF * 0.6, 0, hip + 4.6], [chestF, 0, chestZ - 1.6], belly * 0.92, chest, body);
   // Lederner Brustpanzer über der Tunika.
-  if (!robe && !outfit.mask) {
+  if (!robe && !outfit.mask && !outfit.armor) {
     figure.limb([chestF * 0.7 + 0.5, 0, hip + 5.6], [chestF + 0.7, 0, chestZ - 2.4], belly * 0.95, chest * 0.86, '#4f8a42', 0.4);
     figure.limb([chestF + chest * 0.7, -1, chestZ - 3], [chestF + chest * 0.7, 1, chestZ - 3], 0.7, 0.7, '#d8b24a', 1.2);
   }

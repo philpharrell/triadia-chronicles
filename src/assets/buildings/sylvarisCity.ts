@@ -4,7 +4,7 @@ import { emit } from '../kit/brush';
 import { armillary, bars, bench, crest, disc, flask, foliage, mug } from '../kit/civic';
 import { css, jitter, lit } from '../kit/color';
 import type { Vec3 } from '../kit/iso3d';
-import { onSurface, paintSurface, project } from '../kit/iso3d';
+import { isTurned, onSurface, paintSurface, project } from '../kit/iso3d';
 import { barrel, box, chimney, contactShadow, crate, doorOn, flagPole, hanging, sack, shrub, torch, windowOn } from '../kit/props';
 import { telescope } from '../kit/setpieces';
 import type { Block } from '../kit/shapes';
@@ -20,7 +20,7 @@ const PLAIN = { style: 'plain', rows: 1, columns: 1 } as const;
 function largeHouse(b: Brush): void {
   kit.ground(b);
   const [tx, ty] = project([0.42, -0.46, 0]);
-  dab(b.ground, tx, ty, 22, 10, 0, 'rgba(36,24,48,0.45)');
+  dab(b.ground, tx - (isTurned() ? 6 : 0), ty, 22, 10, 0, 'rgba(36,24,48,0.45)');
   // Mächtiger Stamm mit Wurzeln hinter dem Haus.
   const trunk = (w: number, color: string, side: number): void => {
     b.ctx.fillStyle = color;

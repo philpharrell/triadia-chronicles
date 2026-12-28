@@ -1,17 +1,14 @@
 import { BufferImageSource, CanvasSource, ImageSource, Mesh, MeshGeometry, Shader, UniformGroup } from 'pixi.js';
-import type { PlacementCheck, SettlementState, SimState } from '../../core/contracts';
-import { playerRealm } from '../../core/realm';
-import { torusDistance, wrap } from '../../core/torus';
+import type { PlacementCheck, SimState } from '../../core/contracts';
 import { worldToTile } from '../../core/iso';
 import { resolve } from '../../assets/spriteRegistry';
 import type { TerrainTexture } from '../../assets/nature/terrain';
 import { TERRAIN_TILES } from '../../assets/nature/terrain';
-import { rgb } from '../../assets/kit/color';
-import { NATIONS } from '../../data/nations';
 import type { View } from '../view';
+import { borderCircles } from './borders';
 import { FogField } from './FogField';
 import { buildGroundData, buildNoise, NOISE_SIZE } from './groundData';
-import { GROUND_FRAGMENT, GROUND_VERTEX, MAX_TERRITORIES } from './groundShader';
+import { GROUND_FRAGMENT, GROUND_VERTEX, MAX_CIRCLES } from './groundShader';
 import { WearField } from './WearField';
 
 type Pixels = 'rgba8unorm' | 'r8unorm';
@@ -40,9 +37,6 @@ export async function loadGroundTextures(): Promise<GroundTextures> {
     sand: await load('sand'), rock: await load('rock'), path: await load('path'),
   };
 }
-
-/** Deutlichkeit der Grenze aller Städte außer der gewählten. */
-const QUIET = 0.5;
 
 const vector = (values: readonly number[]): Float32Array => new Float32Array(values);
 
@@ -80,8 +74,8 @@ export class GroundMesh {
       uBroadRepeat: { value: repeat(TERRAIN_TILES * 2.6), type: 'vec2<f32>' },
       uNoiseRepeat: { value: repeat(18), type: 'vec2<f32>' },
       uTime: { value: 0, type: 'f32' },
-      uCities: { value: new Float32Array(MAX_TERRITORIES * 4), type: 'vec4<f32>', size: MAX_TERRITORIES },
-      uCityColors: { value: new Float32Array(MAX_TERRITORIES * 4), type: 'vec4<f32>', size: MAX_TERRITORIES },
+      uCities: { value: new Float32Array(MAX_CIRCLES * 4), type: 'vec4<f32>', size: MAX_CIRCLES },
+      uCityColors: { value: new Float32Array(MAX_CIRCLES * 4), type: 'vec4<f32>', size: MAX_CIRCLES },
       uFocus: { value: 0, type: 'f32' },
       uFounding: { value: 0, type: 'f32' },
     });
@@ -119,24 +113,13 @@ export class GroundMesh {
     return changing;
   }
 
-  /** Grenzen aller Städte, die der Spieler kennt. Die eigenen kennt er immer. */
   private borders(view: View, focused: number, active: number): void {
-    const { state, fog } = this;
-    const { map } = state;
-    const home = playerRealm(state).id;
-    const known = state.cities.filter(({ realmId, center, territory }) => territory > 0
-      && (realmId === home || !fog.isHidden(Math.floor(wrap(center.x, map.width)), Math.floor(wrap(center.y, map.height)))));
-    if (known.length > MAX_TERRITORIES) {
-      const middle = worldToTile((view.left + view.right) / 2, (view.top + view.bottom) / 2);
-      const far = ({ center }: SettlementState): number => torusDistance(map, center, middle);
-      known.sort((a, b) => far(a) - far(b));
-    }
+    const middle = worldToTile((view.left + view.right) / 2, (view.top + view.bottom) / 2);
     const { uCities, uCityColors } = this.uniforms.uniforms;
     uCities.fill(0);
-    known.slice(0, MAX_TERRITORIES).forEach(({ id, center, territory, nation }, i) => {
-      const [r, g, b] = rgb(NATIONS[nation].colors.primary);
-      uCities.set([center.x, center.y, territory, id === active ? 1 : QUIET], i * 4);
-      uCityColors.set([r / 255, g / 255, b / 255, id === focused ? 1 : 0], i * 4);
+    borderCircles(this.state, middle, focused, active).forEach(({ x, y, radius, strength, color, rank }, i) => {
+      uCities.set([x, y, radius, strength], i * 4);
+      uCityColors.set([...color, rank], i * 4);
     });
   }
 

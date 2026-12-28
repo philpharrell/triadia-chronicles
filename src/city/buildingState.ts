@@ -1,4 +1,4 @@
-import type { BuildingId, BuildingState, NationId, TilePos } from '../core/contracts';
+import type { BuildingId, BuildingState, Facing, NationId, TilePos } from '../core/contracts';
 import { BUILDINGS } from '../data/buildings';
 
 const PLANTATION_BEDS = 9;
@@ -8,14 +8,15 @@ export interface NewBuilding extends TilePos {
   type: BuildingId;
   nation: NationId;
   door: TilePos;
+  facing: Facing;
   finished: boolean;
 }
 
 /** Vollständig vorbelegter Zustand, entweder leere Baustelle oder fertiges Gebäude. */
-export function createBuilding({ id, type, nation, x, y, door, finished }: NewBuilding): BuildingState {
+export function createBuilding({ id, type, nation, x, y, door, facing, finished }: NewBuilding): BuildingState {
   const { size, maxHp, cost, operator } = BUILDINGS[type];
   return {
-    id, type, nation, x, y, size, door,
+    id, type, nation, x, y, size, door, facing,
     hp: maxHp,
     maxHp,
     construction: finished ? 1 : 0,
@@ -26,6 +27,7 @@ export function createBuilding({ id, type, nation, x, y, door, finished }: NewBu
     operatorId: null,
     operatorPresent: false,
     queue: [],
+    muster: [],
     beds: type === 'plantation' ? new Array<number>(PLANTATION_BEDS).fill(0) : [],
     raidedUntil: 0,
   };

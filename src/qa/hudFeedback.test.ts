@@ -11,10 +11,11 @@ import { actionFor } from '../ui/hotkeys';
 import { describeSelection } from '../ui/inspectorContent';
 import { describeEvent } from '../ui/messages';
 import { describeCandidates, describePost, describeTrainingOffer } from '../ui/operatorContent';
-import { describeResourceCard, describeTrend } from '../ui/resourceContent';
+import { describeResourceCard } from '../ui/resourceContent';
 import { restoreSettings } from '../ui/SettingsPanel';
 import { createSettingsStore } from '../ui/settingsStore';
 import { StockTrend, TREND_MINIMUM } from '../ui/stockTrend';
+import { describeTrend } from '../ui/stockWords';
 import { describeQueue } from '../ui/trainingContent';
 import { appoint, buildingOf, byProfession, must, placeFinished, run, runUntil, unlockProfessions } from './economyHelpers';
 

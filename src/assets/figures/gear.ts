@@ -1,6 +1,8 @@
 import { honeyJar } from '../kit/honey';
+import { css, mix } from '../kit/color';
 import type { Ctx } from '../kit/surface';
 import { dab, line, poly } from '../kit/surface';
+import { drawBackpack } from './armor';
 import type { Gear, Outfit } from './outfits';
 import type { BodyPoint, Figure } from './skeleton';
 
@@ -72,18 +74,22 @@ export function drawGear(figure: Figure, ctx: Ctx, gear: Gear, outfit: Outfit, b
       figure.mark([back - 0.4, 0, hip + 2], (x, y) => honeyJar(ctx, x, y, 0.92), 0.4);
       break;
     }
-    case 'shield':
+    case 'shield': {
       // Runder Holzschild mit Goldrand am linken Arm.
+      const [board, sign] = outfit.crest ?? ['#9a6238', '#6fae4c'];
       figure.mark([1.6, -width - 2.6, hip + 3.4], (x, y) => {
         const turn = Math.max(0.42, Math.abs(figure.toward(0.45, -1)));
         dab(ctx, x, y, 5.9 * turn, 6.3, 0, '#4d3226');
         dab(ctx, x, y, 5.3 * turn, 5.7, 0, '#e2b93b');
-        dab(ctx, x, y, 4.2 * turn, 4.6, 0, '#9a6238');
-        dab(ctx, x - 0.8 * turn, y - 1, 2.6 * turn, 2.6, 0, '#b97a48');
-        poly(ctx, [[x, y - 3.2], [x + 1.7 * turn, y], [x, y + 3.2], [x - 1.7 * turn, y]], '#6fae4c');
+        dab(ctx, x, y, 4.2 * turn, 4.6, 0, board);
+        dab(ctx, x - 0.8 * turn, y - 1, 2.6 * turn, 2.6, 0, css(mix(board, '#ffe9c0', 0.24)));
+        poly(ctx, [[x, y - 3.2], [x + 1.7 * turn, y], [x, y + 3.2], [x - 1.7 * turn, y]], sign);
       }, 2.4);
       break;
+    }
     case 'none':
       break;
+    default:
+      drawBackpack(figure, ctx, outfit, body);
   }
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { frameOf, bodyOf, PILE_HALF, pileSpot, ropeReach, shellArea } from '../assets/buildings/siteLayout';
 import { BUILDING_IDS, NATION_IDS } from '../core/contracts';
 import { BUILDINGS } from '../data/buildings';
+import { buildingKey, pileAt, plantationKey, siteKey } from './layers/buildingArt';
 import { backEdge, frontEdge, STRIP } from './Curtain';
 
 const GOODS = ['wood', 'stone'] as const;
@@ -66,6 +67,25 @@ describe('Baustellen im Raum', () => {
           else expect(backEdge(size * 16)(across + side)).toBeGreaterThan(depth);
         }
       }
+    }
+  });
+});
+
+describe('Gedrehte Gebäude', () => {
+  it('haben eigene Bilder, der Eingang vorne links behält die bisherigen Namen', () => {
+    const left = { nation: 'azurier', type: 'smallHouse', facing: 'left' } as const;
+    const right = { ...left, facing: 'right' } as const;
+    expect([buildingKey(left), siteKey(left, 3)]).toEqual(['building/azurier/smallHouse', 'site/azurier/smallHouse-3']);
+    expect([buildingKey(right), siteKey(right, 3)]).toEqual(['building/azurier/smallHouse-right', 'site/azurier/smallHouse-3-right']);
+    expect(plantationKey({ ...right, type: 'plantation' }, 'base')).toBe('plantation/azurier/base-right');
+  });
+
+  it.each(sites)('$nation $type: Stapel tauschen die Vorderseite und behalten ihre Tiefe', ({ nation, type }) => {
+    for (const good of GOODS) {
+      const left = pileAt({ nation, type, facing: 'left' }, good);
+      const right = pileAt({ nation, type, facing: 'right' }, good);
+      expect(right).toEqual({ x: left.y, y: left.x, scale: left.scale });
+      expect(right.x + right.y).toBeCloseTo(left.x + left.y);
     }
   });
 });

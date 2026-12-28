@@ -1,4 +1,5 @@
 import type { GameController, PointerInfo } from '../core/contracts';
+import { foreignRealm } from '../core/orders';
 import { buildingById } from '../core/realm';
 import { nearestCitizen, targetPosition } from '../core/selection';
 import { torusDistance } from '../core/torus';
@@ -45,7 +46,8 @@ export function createContextMenu(game: GameController, feedback: Feedback, hook
   /** Der nächste Bürger und was er dort täte, null wenn ein Befehl nichts bewirkt. */
   const sendNearest = (target: PointerInfo['target']): string | null => {
     const { state } = game;
-    const at = target.kind === 'citizen' || target.kind === 'criminal' ? null : targetPosition(state, target);
+    if (foreignRealm(state, target) !== null) return null;
+    const at = target.kind === 'citizen' || target.kind === 'unit' || target.kind === 'criminal' ? null : targetPosition(state, target);
     const nearest = at && nearestCitizen(state, at);
     const citizen = state.citizens.find(({ id }) => id === nearest);
     const effect = citizen && !isTaught(state, citizen.id) && describeCommand(state, target, [citizen]);
@@ -54,7 +56,7 @@ export function createContextMenu(game: GameController, feedback: Feedback, hook
   };
 
   const entriesFor = ({ target, at, x, y }: PointerInfo): Entry[] => {
-    const isBuilding = target.kind === 'building';
+    const isBuilding = target.kind === 'building' && foreignRealm(game.state, target) === null;
     const entries: Entry[] = [
       { icon: target.kind, label: isBuilding ? 'Gebäudemenü öffnen' : 'Auswählen', run: () => game.select(target) },
     ];

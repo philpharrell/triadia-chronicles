@@ -1,10 +1,13 @@
 import { Application } from 'pixi.js';
-import type { GameRenderer, PlacementCheck, PointerInfo, PointTarget, RendererOptions, Selection, SettlementState, SimState, TilePos } from '../core/contracts';
+import type { GameRenderer, PlacementCheck, PointerInfo, RendererOptions, Selection, SettlementState, SimState, TilePos } from '../core/contracts';
 import { worldToTile } from '../core/iso';
 import { citiesOf, playerRealm } from '../core/realm';
+import { selectedUnits } from '../core/selection';
 import { wrap } from '../core/torus';
 import { Camera } from './Camera';
 import { essentialSprites, foreseenSprites } from './essentials';
+import type { Crowd, Member } from './crowd';
+import { crowdIn, crowdLike, memberOf } from './crowd';
 import type { GroundTextures } from './ground/GroundMesh';
 import { GroundMesh, loadGroundTextures } from './ground/GroundMesh';
 import { HoverTracker } from './HoverTracker';
@@ -20,7 +23,10 @@ import type { Frame, Layers } from './layers/scene';
 import { createLayers } from './layers/scene';
 import { SelectionLayer } from './layers/SelectionLayer';
 import { StatusLayer } from './layers/StatusLayer';
-import { citizensIn, pick } from './pick';
+import { StrikeLayer } from './layers/StrikeLayer';
+import { UnitLayer } from './layers/UnitLayer';
+import { pick, pickCommand } from './pick';
+import { StrikeBook } from './strikeBook';
 import { TextureStore } from './TextureStore';
 import type { View } from './view';
 
@@ -42,6 +48,9 @@ class WorldRenderer implements GameRenderer {
   private readonly buildings: BuildingLayer;
   private readonly rubble: RubbleLayer;
   private readonly creatures: CreatureLayer;
+  private readonly strikeBook = new StrikeBook();
+  private readonly units: UnitLayer;
+  private readonly strikes: StrikeLayer;
   private readonly status: StatusLayer;
   private readonly plan: PlacementLayer;
   private readonly marker: SelectionLayer;
@@ -55,7 +64,7 @@ class WorldRenderer implements GameRenderer {
   private sized = false;
   private quality = MAX_RESOLUTION;
   private slowFrames = 0;
-  private lastCitizen: number | null = null;
+  private lastMember: Member | null = null;
   private activeCity = -1;
   private foresight = 0;
 
@@ -74,6 +83,8 @@ class WorldRenderer implements GameRenderer {
     this.buildings = new BuildingLayer(this.layers);
     this.rubble = new RubbleLayer(this.layers);
     this.creatures = new CreatureLayer(this.layers);
+    this.units = new UnitLayer(this.layers, this.strikeBook);
+    this.strikes = new StrikeLayer(this.layers, this.strikeBook);
     this.status = new StatusLayer(this.layers);
     this.plan = new PlacementLayer(this.layers);
     this.marker = new SelectionLayer(this.layers);
@@ -81,8 +92,11 @@ class WorldRenderer implements GameRenderer {
     this.frame = { state, store, fog: this.ground.fog, view: this.view, alpha: 0, dt: 0, time: 0, fogChanged: true, hover: null };
     this.input = new InputController(host, app.canvas, this.camera, {
       onClick: (at, additive, repeated) => this.click(at, additive, repeated),
-      onBox: (from, to, additive) => options.onBoxSelect(this.citizensBetween(from, to), additive),
-      onContext: (at) => options.onContext(this.look(at)),
+      onBox: (from, to, additive) => {
+        const { kind, ids } = this.crowdBetween(from, to);
+        options.onBoxSelect(kind, ids, additive);
+      },
+      onContext: (at) => options.onContext(this.look(at, false, true)),
       onTap: (at) => options.onSelect(this.look(at, true), false),
     });
     this.observer = new ResizeObserver(() => { this.sized = false; });
@@ -98,12 +112,14 @@ class WorldRenderer implements GameRenderer {
     this.frame.fog = this.ground.fog;
     this.buildings.reset();
     this.creatures.reset();
+    this.units.reset();
+    this.strikeBook.reset();
     this.nature.invalidate();
     this.marker.selection = null;
     this.setPlacement(null);
     this.commands.reset();
     this.hover.reset();
-    this.lastCitizen = null;
+    this.lastMember = null;
     this.visitHome(state);
   }
 
@@ -119,6 +135,7 @@ class WorldRenderer implements GameRenderer {
 
   setSelection(selection: Selection | null): void {
     this.marker.selection = selection;
+    this.units.selected = new Set(selectedUnits(selection));
   }
 
   showCommand(at: TilePos, accepted: boolean): void {
@@ -148,6 +165,9 @@ class WorldRenderer implements GameRenderer {
     this.rubble.update(frame);
     this.buildings.update(frame);
     this.creatures.update(frame);
+    this.strikeBook.update(frame.state, alpha);
+    this.units.update(frame);
+    this.strikes.update(frame);
     this.marker.update(frame);
     this.commands.update(frame);
     this.status.update(frame);
@@ -173,25 +193,24 @@ class WorldRenderer implements GameRenderer {
     this.foresight = FORESIGHT_SECONDS;
     const { state } = this.frame;
     this.store.wish(foreseenSprites(state));
-    this.store.keepNations(new Set([...state.cities, ...state.citizens, ...state.criminals].map(({ nation }) => nation)));
+    this.store.keepNations(new Set([...state.cities, ...state.citizens, ...state.criminals, ...state.units].map(({ nation }) => nation)));
   }
 
-  private targetAt({ x, y }: ScreenPoint, pad: number): PointTarget {
-    return pick(this.frame, this.camera.toWorld(x, y), pad / this.camera.zoom);
-  }
-
-  private look(point: ScreenPoint, touch = false): PointerInfo {
+  /** `command`: Es zählt, was ein Befehl hier träfe, nicht die gewählte Einheit davor. */
+  private look(point: ScreenPoint, touch = false, command = false): PointerInfo {
     const { map } = this.frame.state;
     const world = this.camera.toWorld(point.x, point.y);
     const tile = worldToTile(world.x, world.y);
     const at = { x: wrap(tile.x, map.width), y: wrap(tile.y, map.height) };
-    return { target: this.targetAt(point, touch ? TOUCH_PAD : MOUSE_PAD), at, x: point.windowX, y: point.windowY, touch };
+    const pad = (touch ? TOUCH_PAD : MOUSE_PAD) / this.camera.zoom;
+    const target = command ? pickCommand(this.frame, world, pad, this.units.selected) : pick(this.frame, world, pad);
+    return { target, at, x: point.windowX, y: point.windowY, touch };
   }
 
   /** Einmal je Bild, damit auch eine bewegte Welt unter ruhendem Zeiger stimmt. */
   private trackPointer(): void {
     const planning = this.plan.check !== null;
-    this.hover.update(this.input.hover, planning, (at) => this.look(at), this.options.onHover);
+    this.hover.update(this.input.hover, planning, (at) => this.look(at, false, true), this.options.onHover);
     // Beim Bauen lenkt keine Hervorhebung von der Vorschau ab.
     const target = this.plan.check ? null : this.hover.target;
     this.frame.hover = target;
@@ -204,28 +223,22 @@ class WorldRenderer implements GameRenderer {
   private click(at: ScreenPoint, additive: boolean, repeated: boolean): void {
     const info = this.look(at);
     const { target } = info;
-    const first = repeated ? this.lastCitizen : null;
-    this.lastCitizen = target.kind === 'citizen' ? target.id : null;
-    // Der zweite Klick muss denselben Bürger treffen oder die Stelle, die er gerade verlassen hat.
-    const twice = first !== null && (target.kind !== 'citizen' || target.id === first);
-    if (twice) this.options.onSelectAlike(this.citizensLike(first));
+    const first = repeated ? this.lastMember : null;
+    const member = memberOf(target);
+    this.lastMember = member;
+    // Der zweite Klick muss dieselbe Figur treffen oder die Stelle, die sie gerade verlassen hat.
+    const twice = first !== null && (!member || (member.kind === first.kind && member.id === first.id));
+    const alike = twice ? crowdLike(this.frame, this.camera.view({ ...this.view }), first) : null;
+    if (alike) this.options.onSelectAlike(alike.kind, alike.ids);
     else this.options.onSelect(info, additive);
   }
 
-  /** Alle Bürger gleichen Berufs auf dem Bildschirm. */
-  private citizensLike(id: number): number[] {
-    const { citizens } = this.frame.state;
-    const profession = citizens.find((citizen) => citizen.id === id)?.profession;
-    const alike = new Set(citizens.filter((citizen) => citizen.profession === profession).map((citizen) => citizen.id));
-    return citizensIn(this.frame, this.camera.view({ ...this.view }), (other) => alike.has(other));
-  }
-
-  private citizensBetween(from: ScreenPoint, to: ScreenPoint): number[] {
+  private crowdBetween(from: ScreenPoint, to: ScreenPoint): Crowd {
     const { width, height } = this.app.screen;
     const clamp = (value: number, max: number): number => Math.min(max, Math.max(0, value));
     const a = this.camera.toWorld(clamp(Math.min(from.x, to.x), width), clamp(Math.min(from.y, to.y), height));
     const b = this.camera.toWorld(clamp(Math.max(from.x, to.x), width), clamp(Math.max(from.y, to.y), height));
-    return citizensIn(this.frame, { left: a.x, top: a.y, right: b.x, bottom: b.y, zoom: this.camera.zoom });
+    return crowdIn(this.frame, { left: a.x, top: a.y, right: b.x, bottom: b.y, zoom: this.camera.zoom });
   }
 
   /** Größe und Pixeldichte nachführen, auch nach Drehung oder Wechsel auf einen anderen Bildschirm. */

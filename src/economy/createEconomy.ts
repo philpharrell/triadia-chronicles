@@ -1,5 +1,6 @@
 /** Verbindet die Wirtschaft aller Städte mit Karte, Wildtieren, Kriminellen und Bürgern. */
-import type { CityService, CommandResult, EconomyService, ProfessionId, Refusal, SettlementState, SimContext } from '../core/contracts';
+import type { CityService, CommandResult, EconomyService, MilitaryService, Refusal, SettlementState, SimContext } from '../core/contracts';
+import { cityById, realmOf } from '../core/realm';
 import { ClaimKind, Claims } from '../citizens/claims';
 import { CitizenSystem } from '../citizens/CitizenSystem';
 import type { Home } from '../citizens/home';
@@ -9,12 +10,10 @@ import type { SharedServices } from '../citizens/services';
 import { CityEconomy } from './CityEconomy';
 import { CrimeSystem } from './crime/CrimeSystem';
 import { sendExpedition } from './expedition';
+import { changeRule } from './market';
 import { NodeSystem } from './NodeSystem';
+import { startCrew } from './startCrew';
 import { WildlifeSystem } from './wildlife/WildlifeSystem';
-
-export const START_CITIZENS: readonly ProfessionId[] = [
-  'builder', 'woodcutter', 'carrier', 'carrier', 'carrier', 'carrier',
-];
 
 /** Innere Module, für Tests und Messungen. Spiel und HUD nutzen nur EconomyService. */
 export interface Economy extends EconomyService {
@@ -27,7 +26,7 @@ export interface Economy extends EconomyService {
 
 const refuse = (reason: Refusal): CommandResult => ({ ok: false, reason });
 
-export function createEconomy(context: SimContext, city: CityService): Economy {
+export function createEconomy(context: SimContext, city: CityService, military: Pick<MilitaryService, 'threats' | 'strike'>): Economy {
   const { state } = context;
   const claims = new Claims();
   const nav = new Navigator(state);
@@ -39,7 +38,7 @@ export function createEconomy(context: SimContext, city: CityService): Economy {
   ));
   const crime = new CrimeSystem(context, nav, city, homes);
   const shared: SharedServices = {
-    context, state, city, claims, nav, places: new Places(nav, claims), nodes, wildlife, crime,
+    context, state, city, claims, nav, places: new Places(nav, claims), nodes, wildlife, crime, military, homes,
   };
   const citizens = new CitizenSystem(shared, homes);
 
@@ -53,26 +52,36 @@ export function createEconomy(context: SimContext, city: CityService): Economy {
     homes.push(entry.home);
     return entry;
   };
-  const refresh = (): void => {
+  /** Eine gefallene Stadt nimmt alle mit, die zu ihr gehören, auch Händler, Gründer und Kriminelle unterwegs. */
+  const leave = (entry: CityEconomy): void => {
+    entry.refresh();
+    for (const worker of [...entry.home.workers]) citizens.remove(worker);
+    crime.forget(entry.home);
+    cities.splice(cities.indexOf(entry), 1);
+    homes.splice(homes.indexOf(entry.home), 1);
+  };
+  const update = (): void => {
+    for (const entry of cities.filter(({ settlement }) => !state.cities.includes(settlement))) leave(entry);
     for (const settlement of state.cities) join(settlement);
     for (const entry of cities) entry.refresh();
+  };
+  const refresh = (): void => {
+    update();
     nav.refresh();
   };
   const cityOf = (id: number): CityEconomy | null => cities.find(({ settlement }) => settlement.id === id) ?? null;
 
   for (const settlement of state.cities) {
     const { home } = join(settlement);
-    const doors = settlement.buildings.map((building) => nav.tileOf(building.door));
-    START_CITIZENS.forEach((profession, i) => {
-      citizens.spawn(home, profession, doors[i % Math.max(1, doors.length)] ?? nav.paths.nearestWalkable(settlement.center));
-    });
+    for (const { profession, building } of startCrew(realmOf(state, settlement), settlement)) {
+      citizens.spawn(home, profession, building ? nav.tileOf(building.door) : nav.paths.nearestWalkable(settlement.center));
+    }
   }
 
   return {
     claims, citizens, wildlife, crime, cities,
     tick(dt) {
-      for (const settlement of state.cities) join(settlement);
-      for (const entry of cities) entry.refresh();
+      update();
       nav.beginTick();
       for (const entry of cities) entry.tick(dt);
       nodes.tick(dt);
@@ -98,11 +107,25 @@ export function createEconomy(context: SimContext, city: CityService): Economy {
       if (enabled && !state.options.autoOperators) for (const { posts } of homes) posts.forgetDismissals();
       state.options.autoOperators = enabled;
     },
-    sendFounder(founderId, x, y) {
+    sendFounder(founderId, x, y, facing) {
       refresh();
-      return sendExpedition(shared, citizens, founderId, { x, y }, (settlement) => join(settlement).home);
+      return sendExpedition(shared, citizens, founderId, { x, y }, (settlement) => join(settlement).home, facing);
     },
     setConversion: (cityId, percent) => cityOf(cityId)?.storage.setConversion(percent),
     convertNow: (cityId) => cityOf(cityId)?.storage.convertNow() ?? refuse('notFound'),
+    setTradeRule(cityId, good, change) {
+      const settlement = cityById(state, cityId);
+      return settlement ? changeRule(settlement, good, change) : refuse('notFound');
+    },
+    release(cityId, at) {
+      refresh();
+      const tile = nav.paths.nearestWalkable(at);
+      const home = cityOf(cityId)?.home;
+      if (home && tile !== -1) citizens.spawn(home, 'carrier', tile);
+    },
+    wound(citizenId) {
+      const worker = citizens.workerOf(citizenId);
+      if (worker) citizens.wound(worker);
+    },
   };
 }

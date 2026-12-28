@@ -14,7 +14,7 @@ function torso({ figure, outfit, costume, build, hip, chest: [chestF, chestZ] }:
   if (robe) figure.limb([0, 0, 3.4], [0.2, 0, hip + 2.4], belly * 1.02, belly, body, -0.1);
   figure.limb([0.2, 0, hip + 2.2], [chestF, 0, chestZ - chest * 0.5], belly, chest, body);
   if (!robe) figure.limb([0, 0, hip + 0.4], [0.1, 0, hip + 1.2], belly * 0.86, belly * 0.94, costume.thigh, -0.2);
-  if (robe || outfit.mask || outfit.gear === 'apron' || APRONLESS.has(outfit.hat)) {
+  if (robe || outfit.mask || outfit.armor || outfit.gear === 'apron' || APRONLESS.has(outfit.hat)) {
     figure.limb([belly * 0.62, -belly * 0.62, hip + 1.6], [belly * 0.62, belly * 0.62, hip + 1.6], 1, 1, robe ? outfit.trim : LEATHER, 1.2);
     return;
   }

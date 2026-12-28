@@ -1,6 +1,7 @@
 import type { BuildingState, GameController, Selection } from '../core/contracts';
+import { foreignRealm } from '../core/orders';
 import { buildingById, cityOfBuilding, restorePrice } from '../core/realm';
-import { selectedCitizens } from '../core/selection';
+import { isOwnCitizen, selectedCitizens } from '../core/selection';
 import { BUILDINGS } from '../data/buildings';
 import { BUILD_ICONS } from './buildContent';
 import { demolishNote, describeStatus, isPausable, needsAttention } from './buildingContent';
@@ -21,6 +22,10 @@ import { createJobGrid } from './JobGrid';
 import type { Navigate } from './leads';
 import { createRowList } from './RowList';
 import { selectionPlace } from './selectionTools';
+import { createUnitActions } from './UnitActions';
+import { summarizeUnits } from './unitContent';
+
+const PATROL_HINT = 'Klicke auf das Ziel der Patrouille';
 
 export function createInspector(game: GameController, feedback: Feedback, navigate: Navigate): HudPart {
   const element = el('section', 'hud-card hud-panel hud-inspector');
@@ -57,10 +62,12 @@ export function createInspector(game: GameController, feedback: Feedback, naviga
   jobs.element.classList.add('hud-retrain');
   const touch = window.matchMedia('(pointer: coarse)');
 
+  /** Eigenes Gebäude. Fremde zeigt das Menü wie alles andere nur zum Ansehen. */
   const chosenBuilding = (): BuildingState | null => {
     const { selection, state } = game;
-    return selection?.kind === 'building' ? buildingById(state, selection.id) : null;
+    return selection?.kind === 'building' && foreignRealm(state, selection) === null ? buildingById(state, selection.id) : null;
   };
+  const ownCitizens = (): number[] => selectedCitizens(game.selection).filter((id) => isOwnCitizen(game.state, id));
 
   const pause = textButton('pause', 'Pausieren', 'hud-quiet', () => {
     const target = chosenBuilding();
@@ -100,8 +107,9 @@ export function createInspector(game: GameController, feedback: Feedback, naviga
   setTip(centre, 'Kamera auf die Auswahl richten', 'centre');
   const release = textButton('close', 'Auswahl aufheben', 'hud-quiet', () => game.select(null));
   setTip(release, 'Gruppe loslassen', 'cancel');
+  const units = createUnitActions(game, navigate, () => refresh());
   const actions = el('div', 'hud-inspector-actions');
-  actions.append(centre, ...city.buttons, retrain, quit, release, restore, pause, demolish);
+  actions.append(centre, ...units.buttons, ...city.buttons, retrain, quit, release, restore, pause, demolish);
   const close = iconButton('close', 'Auswahl aufheben', () => game.select(null), 'cancel');
   close.classList.add('hud-close');
   element.append(header, body, group.element, jobs.element, building.element, actions, close);
@@ -143,48 +151,57 @@ export function createInspector(game: GameController, feedback: Feedback, naviga
     building.show(target);
   };
 
+  const troopStatus = (ids: readonly number[]): string => {
+    if (units.isPatrolling) return PATROL_HINT;
+    const { sold, health } = summarizeUnits(game.state.units.filter(({ id }) => ids.includes(id)));
+    return `Leben im Schnitt ${formatPercent(health)}, Sold ${sold} Gold je Minute`;
+  };
+
   const refresh = (): void => {
     const { selection } = game;
     if (!selection) return;
     const target = chosenBuilding();
     city.show();
+    units.show();
     setHidden(title, city.isRenaming);
     subtitle.classList.toggle('is-warn', target !== null && needsAttention(target));
     if (target) {
       showBuilding(target);
       return;
     }
-    const chosen = selectedCitizens(selection);
+    const chosen = ownCitizens();
     const learning = chosen.length === 1 && trainingOrders(game.state).has(chosen[0] ?? -1);
     if (learning && retraining) setRetraining(false);
     setHidden(retrain, chosen.length === 0 || learning);
     setHidden(quit, !learning);
     if (retraining) jobs.show({ ids: chosen });
-    if (selection.kind === 'citizens') {
-      const count = group.show(selection.ids);
+    if (selection.kind === 'citizens' || selection.kind === 'units') {
+      const isTroop = selection.kind === 'units';
+      const count = group.show(isTroop ? 'unit' : 'citizen', selection.ids);
       if (count < selection.ids.length) return;
-      setText(title, `${count} Bürger`);
-      setText(status, retraining ? 'Wähle den neuen Beruf' : touch.matches ? 'Gruppe' : 'Rechtsklick schickt die Gruppe los');
+      setText(title, `${count} ${isTroop ? 'Einheiten' : 'Bürger'}`);
+      setText(status, isTroop ? troopStatus(selection.ids) : retraining ? 'Wähle den neuen Beruf' : touch.matches ? 'Gruppe' : 'Rechtsklick schickt die Gruppe los');
       centre.disabled = false;
       return;
     }
     const model = describeSelection(game.state, selection);
-    if (model) showModel(model);
+    if (model) showModel(units.isPatrolling ? { ...model, subtitle: PATROL_HINT } : model);
     else game.select(null);
   };
 
   /** Zeigt genau den Inhalt, der zur Art der Auswahl gehört. */
   const arrange = (): void => {
     const kind = game.selection?.kind;
-    const isBuilding = kind === 'building';
-    setHidden(body, isBuilding || kind === 'citizens' || retraining);
-    setHidden(group.element, kind !== 'citizens' || retraining);
+    const isBuilding = chosenBuilding() !== null;
+    const isGroup = kind === 'citizens' || kind === 'units';
+    setHidden(body, isBuilding || isGroup || retraining);
+    setHidden(group.element, !isGroup || retraining);
     setHidden(jobs.element, !retraining);
     setHidden(building.element, !isBuilding);
-    setHidden(release, kind !== 'citizens');
-    setHidden(close, kind === 'citizens');
+    setHidden(release, !isGroup);
+    setHidden(close, isGroup);
     for (const button of [pause, demolish, restore]) setHidden(button, !isBuilding);
-    for (const button of [retrain, quit]) setHidden(button, isBuilding);
+    for (const button of [retrain, quit]) setHidden(button, isBuilding || ownCitizens().length === 0);
     setPressed(retrain, retraining);
   };
   function setRetraining(next: boolean): void {
@@ -199,9 +216,11 @@ export function createInspector(game: GameController, feedback: Feedback, naviga
     building.reset();
     city.reset();
     if (!selection) return;
-    setAttr(element, 'data-kind', selection.kind);
-    const type = chosenBuilding()?.type;
-    crest.replaceChildren(icon((type && BUILD_ICONS[type]) ?? selection.kind));
+    const own = chosenBuilding();
+    // Nur eigene Gebäude haben das breite Menü mit Abschnitten.
+    setAttr(element, 'data-kind', selection.kind === 'building' && !own ? 'foreign' : selection.kind);
+    const type = selection.kind === 'building' ? buildingById(game.state, selection.id)?.type : undefined;
+    crest.replaceChildren(icon(type ? BUILD_ICONS[type] : selection.kind));
     for (const part of [body, group.element, building.element]) part.scrollTop = 0;
     setRetraining(false);
   };
@@ -210,7 +229,6 @@ export function createInspector(game: GameController, feedback: Feedback, naviga
   const due = createThrottle(0.2);
   const offs = [
     game.on('selectionChanged', ({ selection }) => onSelection(selection)),
-    game.on('nationChanged', refresh),
   ];
   return {
     element,
@@ -218,6 +236,9 @@ export function createInspector(game: GameController, feedback: Feedback, naviga
       demolition.update(dt);
       if (due(dt)) refresh();
     },
-    destroy: () => offs.forEach((off) => off()),
+    destroy() {
+      units.destroy();
+      offs.forEach((off) => off());
+    },
   };
 }

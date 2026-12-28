@@ -1,6 +1,7 @@
 import type { GameController } from '../core/contracts';
 import { activeView } from './cityView';
 import { confirmTwice } from './confirm';
+import { hasOpenOffer } from './diplomacyContent';
 import { createThrottle, el, iconButton, setAttr, setLabel, setPressed, textButton } from './dom';
 import type { Feedback } from './Feedback';
 import type { HudAction } from './hotkeys';
@@ -8,7 +9,7 @@ import type { IconName } from './icons';
 import { describeResearch } from './techContent';
 
 /** Klappbare Bereiche. Die Karte ist nur im kompakten Layout klappbar. */
-export type ToolPanelId = 'build' | 'research' | 'overview' | 'map' | 'nation' | 'log' | 'settings' | 'help';
+export type ToolPanelId = 'build' | 'research' | 'overview' | 'neighbours' | 'map' | 'nation' | 'log' | 'settings' | 'help';
 /** Die Karte zu einem Vorrat öffnet sich aus der Ressourcenleiste statt aus den Werkzeugen. */
 export type PanelId = ToolPanelId | 'resource';
 
@@ -46,6 +47,7 @@ export function createToolbar(
     build,
     research: panelButton('research', 'flask', 'Forschung', 'research'),
     overview: panelButton('overview', 'mood', 'Stadtübersicht', 'overview'),
+    neighbours: panelButton('neighbours', 'neighbours', 'Nachbarvölker', 'neighbours'),
     map: panelButton('map', 'map', 'Übersichtskarte'),
     nation: panelButton('nation', 'banner', 'Völker ansehen', 'nation'),
     log: panelButton('log', 'log', 'Chronik'),
@@ -65,8 +67,9 @@ export function createToolbar(
     else feedback.hide();
   }, () => game.newWorld());
 
-  dock.append(panels.map, build, panels.research, panels.overview, panels.log, home, fog, panels.nation, world, panels.settings, panels.help);
+  dock.append(panels.map, build, panels.research, panels.overview, panels.neighbours, panels.log, fog, panels.nation, world, panels.settings, panels.help);
   zoom.append(
+    home,
     iconButton('plus', 'Vergrößern', () => game.camera.zoomBy(ZOOM_STEP)),
     iconButton('minus', 'Verkleinern', () => game.camera.zoomBy(1 / ZOOM_STEP)),
   );
@@ -84,8 +87,10 @@ export function createToolbar(
     },
     update(dt) {
       renewal.update(dt);
-      // Ein Punkt am Knopf sagt leise, dass die Forschung ruht.
-      if (due(dt)) setAttr(panels.research, 'data-alert', String(describeResearch(activeView(game)).isHalted));
+      if (!due(dt)) return;
+      // Ein Punkt am Knopf sagt leise, dass die Forschung ruht oder ein Angebot wartet.
+      setAttr(panels.research, 'data-alert', String(describeResearch(activeView(game)).isHalted));
+      setAttr(panels.neighbours, 'data-alert', String(hasOpenOffer(game.state)));
     },
     destroy: () => offs.forEach((off) => off()),
   };

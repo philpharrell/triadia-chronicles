@@ -1,10 +1,10 @@
 # STATE.md – Projektstatus
 
 - **Projekt:** Triadia: Chronicles of Three Tribes
-- **Aktuelle Phase:** Phase 0 bis 3 und Phils Vorgaben für die drei Völker umgesetzt. Phase 4 nach Phils „Weiter“.
-- **Letzter Build-Check:** `npx tsc --noEmit` und `npm run build` fehlerfrei, `npm test` alle 772 Tests bestanden, verteilt auf zwei Läufe ohne Zeitlimit, weil der Mac zwischendurch schlief (28.12.2026)
-- **QA-Berichte:** `docs/qa/voelker.md`, `docs/qa/phase-3.md`, `docs/qa/phase-2-nachbesserung.md`, `docs/qa/phase-2.md`, `docs/qa/phase-1.md`
-- **Spielregeln der Simulation:** `SPEC.md`, Abschnitte „Phase 2“, „Phase 3“ und „Völker“
+- **Aktuelle Phase:** Phase 0 bis 4 umgesetzt. Phase 5 nach Phils „Weiter“.
+- **Letzter Build-Check:** `npx tsc --noEmit` und `npm run build` fehlerfrei, `npm test` alle 1114 Tests bestanden, verteilt auf zwei Läufe (28.12.2026)
+- **QA-Berichte:** `docs/qa/phase-4.md`, `docs/qa/voelker.md`, `docs/qa/phase-3.md`, `docs/qa/phase-2-nachbesserung.md`, `docs/qa/phase-2.md`, `docs/qa/phase-1.md`
+- **Spielregeln der Simulation:** `SPEC.md`, Abschnitte „Phase 2“, „Phase 3“, „Völker“ und „Phase 4“
 
 ## Fertig
 
@@ -45,6 +45,14 @@
 - **Volksboni:** `NationDef.bonus` in `src/data/nations.ts`, im Spiel erklärt in der Völkerkarte (Fähnchen unten rechts)
 - **Große Bilder:** sechs Artworks in `public/assets/art/`, eingebunden über `src/assets/artRegistry.ts`. Benutzt werden bisher der Ladebildschirm und die drei Völkerbilder. Übersicht und Abendbild liegen für Völkerwahl, Sieg und Kampagne bereit.
 
+### Phase 4
+- **Nachbarn:** zwei Nachbarvölker auf einer Karte mit 96 × 96 Kacheln, einfaches Verhalten in `src/ai/` (Haushalt, Handel, Garnison, Überfälle, Angebote)
+- **Handel:** Marktplatz mit Einkauf, Verkauf, Grenzen und Preis je Ware. Händler laufen mit bis zu 5 Stück. Fremde Genussmittel heben die Stimmung.
+- **Diplomatie:** Botschaft mit Diplomat, Frieden, Waffenstillstand und Krieg, Angebote in beide Richtungen
+- **Militär:** Mine, Waffenschmiede, Kaserne, zwei Außenposten, Farm oder Werkstatt, Magierturm; 24 Einheiten, Sterne, Heilung, Saboteure, Patrouille, Fokusfeuer, Sieg und Niederlage
+- **Volksboni vollständig:** `ranged` gilt auch für Fernkämpferinnen, `carrierSpeed` auch für Händler
+- **Nach Phils Test zu Phase 3:** Gebäude drehen (R), Gold je Spielminute in Alltagsworten, Gesperrtes zeigt die fehlende Forschung, Zeiten neu abgestimmt, Volk wechseln heißt neues Spiel
+
 ## Module
 | Ordner | Inhalt | Zuständig |
 |---|---|---|
@@ -52,29 +60,25 @@
 | `src/sim/` | Kopflose Simulation, führt die Fachmodule zusammen | ORCHESTRATOR |
 | `src/world/`, `src/engine/`, `src/assets/`, `vite/` | Karte, Pfade, Nebel, Renderer, Kamera, Eingabe, Grafiken | ISO_ENGINE |
 | `src/citizens/` | Bürger, Arbeitsaufträge in `jobs/`, Wegsuche, Laufbefehle | ECONOMY_CITIZENS |
-| `src/economy/` | Lager, Schule, Plantagen, Bevölkerung, Rohstoffe, Wildtiere, Kriminalität, Luxusgüter | ECONOMY_CITIZENS |
+| `src/economy/` | Lager, Schule, Plantagen, Bevölkerung, Rohstoffe, Wildtiere, Kriminalität, Luxusgüter, Handel, Mine und Schmiede | ECONOMY_CITIZENS |
 | `src/city/` | Spielstart, Städte, Gründung, Bauplätze, Baustellen, Abriss, Betrieb, Finanzen, Stimmung, Verfall | CITY_FINANCE_TECH |
 | `src/tech/` | Forschung und Warteschlange | CITY_FINANCE_TECH |
 | `src/data/` | Kataloge für Völker, Gebäude, Berufe, Technologien, Einheiten, gemeinsame Regelwerte | CITY_FINANCE_TECH |
+| `src/military/`, `src/diplomacy/`, `src/ai/` | Einheiten, Kampf, Außenposten, Verhältnisse, Verhalten der Nachbarn | DIPLOMACY_MILITARY_AI |
 | `src/ui/`, `src/qa/`, `docs/qa/` | HUD, automatische Tests, Berichte | UI_AUDIO_CAMPAIGN_QA |
 
-`DIPLOMACY_MILITARY_AI` hat bis Phase 4 keine Aufgaben.
-
 ## Bewusst noch nicht enthalten
-Handel und Militär (Phase 4), Gegner-KI (Phase 5), Ton und Kampagne (Phase 6).
+Vollständige Gegner-KI, Hauptmenü mit Völkerwahl, Einführung, Kampagne, Endlosspiel und Speichern (Phase 5), Ton und Feinschliff (Phase 6).
 
 ## Offene Punkte
 - **Auf echten Geräten prüfen:** Safari auf dem Mac, Trackpad und Maus, danach iPhone.
 - **Spielbalance:** Kosten, Bauzeiten, Hunger, Überfälle und Nachwachsen sind erste Werte. Die Nahrung ist nach Messungen in 24 Welten eingestellt, siehe QA-Bericht zur Nachbesserung. Sie stehen in `src/data/` und als Konstanten am Anfang der Fachmodule.
 - **Mehrere Baustellen:** Material geht zuerst an die älteste Baustelle, neuere können warten.
-- **Forschungszeiten:** Der ganze Baum dauert in der Simulation etwa zwei Stunden Spielzeit. Ob sich das gut anfühlt, zeigt erst das Spielen.
-- **Phase 4:** `UNIT_REQUIRED_TECH` in `src/data/units.ts` trennt Basis- und Eliteeinheiten; dieses Feld in `UnitDef` übernehmen. Die Sylvaris haben vor `eliteTraining` keine Nahkämpferin.
-- **Fremde Reiche:** `CityService.place` prüft nicht, wem die Stadt gehört. Vor der Gegner-KI ergänzen.
-
-- **Volksboni in Phase 4 fortführen:** `ranged` auch für Fernkämpferinnen, `carrierSpeed` auch für Händler. Phils Liste der Militärgebäude und Einheiten je Volk: Azurier Magierturm mit Sprengkäfer, Flugdrache und Nektar-Heiler; Sylvaris Alchemiebau mit Katapult und Kanone; Khitari Beschwörerstätte mit Feuerspucker, Klauenkrieger und Berserker.
+- **Forschungszeiten:** In der Simulation steht das Wirtshaus nach etwa 10 Minuten, der Marktplatz nach 17, die ersten Truppen nach 35 bis 40, der ganze Baum nach 78 bis 85. Gemessen ohne Handel und Krieg. Phil will die Zeiten später von einem anderen Modell gegenprüfen lassen.
+- **Eingänge nach hinten:** erst in Phase 6 und nur, wenn Phil sie noch möchte.
 
 ## Nächster Schritt
-Phase 4 (Handel, Diplomatie, Militär), sobald Phil „Weiter“ sagt.
+Phase 5 (Gegner-KI, Hauptmenü mit Völkerwahl, Einführung, Kampagne, Endlosspiel, Speichern), sobald Phil „Weiter“ sagt.
 
 ## Test-Checkliste
-Die Testlisten stehen am Ende von `docs/qa/voelker.md` und `docs/qa/phase-3.md`, ältere Listen in den Berichten daneben.
+Die Testlisten stehen am Ende von `docs/qa/phase-4.md` und `docs/qa/voelker.md`, ältere Listen in den Berichten daneben.

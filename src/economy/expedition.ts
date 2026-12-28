@@ -1,5 +1,5 @@
 /** Stadtgründung: prüft den Platz, nimmt den Einsatz und schickt Gründer und Gefolge los. */
-import type { CommandResult, Refusal, SettlementState, TilePos } from '../core/contracts';
+import type { CommandResult, Facing, PlacementOptions, Refusal, SettlementState, TilePos } from '../core/contracts';
 import { torusDistance } from '../core/torus';
 import type { CitizenSystem } from '../citizens/CitizenSystem';
 import type { Home } from '../citizens/home';
@@ -28,6 +28,7 @@ function chooseCompanions({ state: { map }, nav }: SharedServices, founder: Work
 
 export function sendExpedition(
   shared: SharedServices, citizens: CitizenSystem, founderId: number, place: TilePos, join: (city: SettlementState) => Home,
+  facing?: Facing,
 ): CommandResult {
   const { city, nav } = shared;
   const founder = citizens.workerOf(founderId);
@@ -35,7 +36,8 @@ export function sendExpedition(
   if (founder.citizen.profession !== 'cityFounder') return refuse('notFounder');
   if (founder.training) return refuse('alreadyTraining');
   const isTravelling = founder.job instanceof FoundJob;
-  const check = city.checkPlacement('townHall', place.x, place.y, founderId);
+  const options: PlacementOptions = facing ? { founderId, facing } : { founderId };
+  const check = city.checkPlacement('townHall', place.x, place.y, options);
   // Wer schon unterwegs ist, hat den Einsatz dabei. Er zählt für den neuen Platz mit.
   const [problem] = check.problems.filter((entry) => !isTravelling || (entry !== 'supplies' && entry !== 'gold'));
   if (problem) return refuse(problem);
@@ -43,7 +45,7 @@ export function sendExpedition(
   if (!nav.isWithinReach(founder, door)) return refuse('unreachable');
   if (isTravelling) {
     citizens.interrupt(founder);
-    const [late] = city.checkPlacement('townHall', place.x, place.y, founderId).problems;
+    const [late] = city.checkPlacement('townHall', place.x, place.y, options).problems;
     if (late) return refuse(late);
   }
   const { home } = founder;
@@ -52,7 +54,7 @@ export function sendExpedition(
     from: home,
     companions: chooseCompanions(shared, founder, door),
     found: (id) => {
-      const settlement = city.found(check.x, check.y, id);
+      const settlement = city.found(check.x, check.y, id, check.facing);
       return settlement && join(settlement);
     },
     resettle: (worker, next) => citizens.resettle(worker, next),

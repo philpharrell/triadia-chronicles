@@ -2,6 +2,7 @@ import type { Ctx } from '../kit/surface';
 import { dab, line, poly } from '../kit/surface';
 import type { Outfit, Tool } from './outfits';
 import type { BodyPoint, Figure } from './skeleton';
+import { drawWeapon } from './weapons';
 
 const STEEL = '#cdd6e2';
 const DARK_STEEL = '#4d5464';
@@ -17,7 +18,8 @@ const SHAFT: Partial<Record<Tool, readonly [number, number, string, number]>> = 
  * Werkzeug in der Hand. Es liegt in der Ebene aus Blickrichtung und Höhe und dreht sich mit dem Schlag,
  * `splay` neigt es nach außen, damit es neben dem Kopf sichtbar bleibt.
  */
-export function drawTool(figure: Figure, ctx: Ctx, { tool, trim }: Outfit, hand: BodyPoint, tilt: number, working: boolean): void {
+export function drawTool(figure: Figure, ctx: Ctx, outfit: Outfit, hand: BodyPoint, tilt: number, working: boolean, side = 1): void {
+  const { tool, trim } = outfit;
   const [f, s, z] = hand;
   const splay = working ? 0.04 : 0.24;
   const along = (d: number, front = 0, aside = 0): BodyPoint => [
@@ -171,6 +173,8 @@ export function drawTool(figure: Figure, ctx: Ctx, { tool, trim }: Outfit, hand:
       break;
     case 'none':
       break;
+    default:
+      drawWeapon(figure, ctx, outfit, hand, tilt, working, side);
   }
 }
 

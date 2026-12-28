@@ -1,12 +1,17 @@
 import type { BuildingState, GameController } from '../core/contracts';
 import { BUILDINGS } from '../data/buildings';
-import { buildingRows, financeRows, populationRows } from './buildingContent';
+import { buildingRows, populationRows } from './buildingContent';
 import { activeView } from './cityView';
 import { createBar, el, part, setAttr, setHidden, setText } from './dom';
 import type { Feedback } from './Feedback';
 import { formatPercent } from './format';
 import type { Navigate } from './leads';
+import { createMarketPanel } from './MarketPanel';
+import { MONEY_TITLE, moneyRows } from './moneyContent';
+import { isMuster, isOutpost } from './musterContent';
+import { createMusterPanel } from './MusterPanel';
 import { createOperatorPanel } from './OperatorPanel';
+import { createOutpostPanel } from './OutpostPanel';
 import { createRowList } from './RowList';
 import { createSchoolPanel } from './SchoolPanel';
 import { createStoragePanel } from './StoragePanel';
@@ -47,16 +52,20 @@ export function createBuildingPanel(game: GameController, feedback: Feedback, na
   const bedsPart = part('Beete', 'hud-part-beds', bedGrid);
 
   let shown: BuildingState | null = null;
-  const operator = createOperatorPanel(game, feedback, () => { if (shown) show(shown); });
+  const operator = createOperatorPanel(game, feedback, navigate, () => { if (shown) show(shown); });
   const storage = createStoragePanel(game, feedback);
   const school = createSchoolPanel(game, feedback, navigate);
+  const market = createMarketPanel(game, feedback);
+  const muster = createMusterPanel(game, feedback, navigate);
+  const outpost = createOutpostPanel(game, feedback);
   const people = createRowList(game);
   const money = createRowList(game);
   const peoplePart = part('Bevölkerung', 'hud-part-people', people.element);
-  const moneyPart = part('Gold je Abrechnung', 'hud-part-money', money.element);
+  const moneyPart = part(MONEY_TITLE, 'hud-part-money', money.element);
   element.append(
     operator.post, operator.choice, about, bedsPart, factsPart, storage.stock, storage.converter,
-    school.queue, school.training, peoplePart, moneyPart,
+    school.queue, school.training, market.goods, market.rule, market.partners, muster.queue, muster.recruits, outpost.element,
+    peoplePart, moneyPart,
   );
 
   const showAbout = (building: BuildingState): void => {
@@ -76,24 +85,33 @@ export function createBuildingPanel(game: GameController, feedback: Feedback, na
     const hall = ready && type === 'townHall';
     const stores = hall || (ready && type === 'warehouse');
     const teaches = ready && type === 'school';
+    const trades = ready && type === 'market';
+    const drills = ready && isMuster(type);
+    const guards = ready && isOutpost(type);
     const hasPost = operator.show(building);
     // Die Auswahl eines Betreibers braucht den Platz der übrigen Angaben.
     const { isChoosing } = operator;
-    setAttr(element, 'data-menu', hall ? 'hall' : stores ? 'store' : teaches ? 'school' : hasPost ? 'post' : 'plain');
+    setAttr(element, 'data-menu', hall ? 'hall' : stores ? 'store' : teaches ? 'school' : trades ? 'market' : drills ? 'muster' : hasPost ? 'post' : 'plain');
     setHidden(operator.post, !hasPost);
     setHidden(operator.choice, !isChoosing);
-    setHidden(about, stores || teaches || isChoosing);
-    setHidden(factsPart, hall || teaches || isChoosing);
+    setHidden(about, stores || teaches || trades || drills || isChoosing);
+    setHidden(factsPart, hall || teaches || trades || drills || isChoosing);
     setHidden(bedsPart, !ready || building.beds.length === 0 || isChoosing);
     for (const node of [storage.stock, storage.converter]) setHidden(node, !stores);
     for (const node of [school.queue, school.training]) setHidden(node, !teaches);
+    for (const node of [market.goods, market.rule, market.partners]) setHidden(node, !trades || isChoosing);
+    for (const node of [muster.queue, muster.recruits]) setHidden(node, !drills || isChoosing);
+    setHidden(outpost.element, !guards);
     for (const node of [peoplePart, moneyPart]) setHidden(node, !hall);
     if (!hall && !teaches) showAbout(building);
     if (stores) storage.show();
     if (teaches) school.show(building);
+    if (trades) market.show();
+    if (drills) muster.show(building);
+    if (guards) outpost.show(building);
     if (hall) {
       people.show(populationRows(activeView(game)));
-      money.show(financeRows(activeView(game)));
+      money.show(moneyRows(activeView(game)));
     }
     if (building.beds.length > 0) {
       beds.forEach((bed, index) => {

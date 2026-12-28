@@ -56,7 +56,7 @@ export function describeJob(view: CityView, who: Trainee, target: ProfessionId):
   else if (gold < cost) facts.push(`Dir fehlen ${Math.ceil(cost - gold)} Gold.`);
   return {
     name,
-    price: locked ? TECHNOLOGIES[locked].name : `${cost === 0 ? 'kostenlos' : `${cost} Gold`}, ${trainingSeconds} s`,
+    price: locked ? `erst nach der Forschung ${TECHNOLOGIES[locked].name}` : `${cost === 0 ? 'kostenlos' : `${cost} Gold`}, ${trainingSeconds} s`,
     count: String(countProfessions(view).get(target) ?? 0),
     dim: locked !== null || learners === 0 || gold < cost,
     locked,

@@ -1,7 +1,7 @@
 import type { GameController } from '../core/contracts';
 import { targetPosition } from '../core/selection';
 import type { Row } from './buildingContent';
-import { el, setHidden, setText, setTip } from './dom';
+import { el, setAttr, setHidden, setText, setTip } from './dom';
 
 export interface RowList {
   readonly element: HTMLElement;
@@ -41,8 +41,9 @@ export function createRowList(game: GameController): RowList {
   return {
     element,
     show(rows) {
-      rows.forEach(({ label, value, target }, index) => {
+      rows.forEach(({ label, value, target, isSum = false }, index) => {
         const line = lineAt(index);
+        setAttr(line.row, 'data-sum', String(isSum));
         line.target = target;
         setText(line.label, label);
         setText(target ? line.jump : line.plain, value);

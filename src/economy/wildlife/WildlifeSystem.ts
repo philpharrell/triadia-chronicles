@@ -8,7 +8,7 @@ import { isProtected } from '../protection';
 import type { Beast, Herd } from './beast';
 import { followPath, moveBy, nearestEdge, steer, weakestHerd } from './beast';
 import { Countryside } from './Countryside';
-import { fleeFactor, HERDS, HITS_TO_KILL, SPECIES } from './species';
+import { fleeFactor, HERD_AREA, HERDS, HITS_TO_KILL, SPECIES } from './species';
 
 export const HERD_MOVE_SECONDS = { min: 14, max: 35 } as const;
 export const THREAT_CHECK_TICKS = 3;
@@ -20,7 +20,7 @@ export const HUNTER_ALERT_RADIUS = 2.2;
 export const ALARM_SECONDS = 3;
 /** Wer so lange nicht vorankommt, gibt das Ziel auf. */
 export const BLOCKED_SECONDS = 0.6;
-/** Abstand zwischen zwei Jungtieren, solange Tiere fehlen. */
+/** Abstand zwischen zwei Jungtieren, solange Tiere fehlen. Gilt für die normale Zahl an Herden. */
 export const BREED_SECONDS = 40;
 export const BITE_SECONDS = 3;
 export const BITES_PER_ANIMAL = 3;
@@ -39,6 +39,7 @@ export class WildlifeSystem implements SimSystem {
   private readonly herds: Herd[] = [];
   private readonly beasts: Beast[] = [];
   private readonly alive = new Set<AnimalState>();
+  private readonly breedSeconds: number;
   private ticks = 0;
   private breedTimer = 0;
 
@@ -48,12 +49,16 @@ export class WildlifeSystem implements SimSystem {
     private readonly onBite: (plantation: BuildingState) => void,
   ) {
     this.land = new Countryside(context);
-    for (const { kind, size } of HERDS) {
+    const { width, height } = context.state.map;
+    const herds = Math.max(HERDS.length, Math.round((HERDS.length * width * height) / HERD_AREA));
+    this.breedSeconds = (BREED_SECONDS * HERDS.length) / herds;
+    for (let i = 0; i < herds; i += 1) {
+      const { kind, size } = HERDS[i % HERDS.length] ?? { kind: 'deer', size: 4 };
       const anchor = this.land.findPasture(kind, this.herds.map((herd) => herd.anchor), false);
       if (!anchor) continue;
       const herd: Herd = { kind, size, anchor, timer: this.between(HERD_MOVE_SECONDS) };
       this.herds.push(herd);
-      for (let i = 0; i < size; i += 1) this.addAnimal(herd);
+      for (let member = 0; member < size; member += 1) this.addAnimal(herd);
     }
   }
 
@@ -281,7 +286,7 @@ export class WildlifeSystem implements SimSystem {
   /** Ergänzt die am stärksten geschrumpfte Herde, immer außer Sicht der Siedlung. */
   private breed(dt: number): void {
     this.breedTimer += dt;
-    if (this.breedTimer < BREED_SECONDS) return;
+    if (this.breedTimer < this.breedSeconds) return;
     this.breedTimer = 0;
     const weakest = weakestHerd(this.herds, this.beasts);
     if (!weakest) return;

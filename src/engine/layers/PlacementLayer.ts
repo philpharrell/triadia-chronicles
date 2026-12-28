@@ -47,12 +47,15 @@ export class PlacementLayer {
           }
         });
       }
-      const art = store.get(buildingKey(check));
+      // Gleich nach dem Drehen hilft kurz das gespiegelte Bild der anderen Seite aus.
+      const turned = store.get(buildingKey(check));
+      const art = turned ?? store.peek(buildingKey({ ...check, facing: check.facing === 'left' ? 'right' : 'left' }));
       const half = check.size / 2;
       if (art) {
         forEachImage(map, check.x + half, check.y + half, view, 300, (x, y) => {
           const sprite = this.ghost.frame(art, 0, x, y, 1, y);
           if (!sprite) return;
+          if (!turned) sprite.scale.x = -sprite.scale.x;
           sprite.alpha = valid ? 0.8 : 0.6;
           sprite.tint = valid ? GHOST_FREE : GHOST_TAKEN;
         });

@@ -1,11 +1,13 @@
 import type { GameController } from '../core/contracts';
 import { NATIONS } from '../data/nations';
 import { describeConversion, describeConvertNow } from './buildingContent';
-import { activeView } from './cityView';
+import { activeView, type CityView } from './cityView';
 import { createBar, el, part, setAttr, setHidden, setText, setTip, setTipFacts, textButton } from './dom';
-import { amountOf, goodIcon, LEVEL_WORDS, levelOf, showsLuxury, STORED_GOODS, type StoredGood } from './economyContent';
+import { amountOf, goodIcon, LEVEL_WORDS, levelOf, playsRole, STORED_GOODS, type StoredGood } from './economyContent';
+import { DELICACY_HINT, describeDelicacies, type Delicacy } from './delicacyContent';
 import type { Feedback } from './Feedback';
 import { icon } from './icons';
+import { createLines } from './lines';
 
 export interface StoragePanel {
   readonly stock: HTMLElement;
@@ -14,6 +16,35 @@ export interface StoragePanel {
 }
 
 const SLIDER_STEP = 5;
+
+/** Was andere Völker herstellen und deine Händler mitgebracht haben. Fehlt, solange nichts davon da ist. */
+export function createDelicacyList(): { element: HTMLElement; show(view: CityView): void } {
+  const element = el('div', 'hud-delicacies');
+  const lines = createLines<Delicacy>('ul', 'hud-stock', () => {
+    const line = el('li');
+    const name = el('span');
+    const amount = el('b', 'hud-stock-amount');
+    line.append(icon('luxury'), name, el('span'), amount);
+    return {
+      element: line,
+      show(item) {
+        setText(name, item.name);
+        setText(amount, String(item.amount));
+        setTip(line, item.name);
+        setTipFacts(line, [item.origin, DELICACY_HINT]);
+      },
+    };
+  });
+  element.append(el('h4', 'hud-tier-title', 'Von den Nachbarn'), lines.element, el('p', 'hud-hint', DELICACY_HINT));
+  return {
+    element,
+    show(view) {
+      const items = describeDelicacies(view);
+      setHidden(element, items.length === 0);
+      lines.show(items);
+    },
+  };
+}
 
 /** Bestand aller Waren und der Umwandler von Spezialrohstoff zu Nahrung. */
 export function createStoragePanel(game: GameController, feedback: Feedback): StoragePanel {
@@ -35,7 +66,7 @@ export function createStoragePanel(game: GameController, feedback: Feedback): St
       const view = activeView(game);
       const { nation, storage: { capacityPerGood } } = view.city;
       const level = levelOf(view, good);
-      setHidden(element, good === 'luxury' && !showsLuxury(view));
+      setHidden(element, !playsRole(view, good));
       const symbolName = goodIcon(good, nation);
       if (shownIcon !== symbolName) {
         shownIcon = symbolName;
@@ -50,6 +81,7 @@ export function createStoragePanel(game: GameController, feedback: Feedback): St
     };
   };
   const goods = STORED_GOODS.map(createGood);
+  const treats = createDelicacyList();
 
   const share = el('span', 'hud-share');
   const from = el('span');
@@ -73,6 +105,7 @@ export function createStoragePanel(game: GameController, feedback: Feedback): St
   const show = (): void => {
     const view = activeView(game);
     for (const refresh of goods) refresh();
+    treats.show(view);
     const value = String(Math.round(view.city.storage.specialToFoodPercent));
     if (slider.value !== value) slider.value = value;
     slider.style.setProperty('--fill', `${value}%`);
@@ -85,7 +118,7 @@ export function createStoragePanel(game: GameController, feedback: Feedback): St
   };
 
   return {
-    stock: part('Lager', 'hud-part-stock', list),
+    stock: part('Lager', 'hud-part-stock', list, treats.element),
     converter: part('Umwandeln', 'hud-part-converter', share, slider, explain, now),
     show,
   };

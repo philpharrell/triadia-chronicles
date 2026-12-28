@@ -1,5 +1,5 @@
 import { Terrain } from '../core/contracts';
-import type { MapData, TilePos } from '../core/contracts';
+import type { Facing, MapData, TilePos } from '../core/contracts';
 import { tileIndex, wrap, wrapDelta } from '../core/torus';
 
 /** Zusammenhängend begehbares Gebiet: 1 je erreichbarer Kachel. */
@@ -39,18 +39,20 @@ export function isWalkable(map: MapData, tile: number): boolean {
   return map.terrain[tile] !== Terrain.Water && map.buildingAt[tile] === -1;
 }
 
+export interface DoorOption extends TilePos { facing: Facing }
+
 /**
  * Beide möglichen Türen auf den Seiten zur Kamera (größeres x oder y).
  * Zuerst die Seite, die dem Punkt `toward` näher liegt.
  */
-export function doorOptions(map: MapData, { x, y, size }: Footprint, toward: TilePos): [TilePos, TilePos] {
+export function doorOptions(map: MapData, { x, y, size }: Footprint, toward: TilePos): [DoorOption, DoorOption] {
   const { width, height } = map;
   const middle = Math.floor(size / 2);
-  const right = { x: wrap(x + size, width), y: wrap(y + middle, height) };
-  const bottom = { x: wrap(x + middle, width), y: wrap(y + size, height) };
+  const right: DoorOption = { facing: 'right', x: wrap(x + size, width), y: wrap(y + middle, height) };
+  const left: DoorOption = { facing: 'left', x: wrap(x + middle, width), y: wrap(y + size, height) };
   const towardX = wrapDelta(x + size / 2, toward.x, width);
   const towardY = wrapDelta(y + size / 2, toward.y, height);
-  return towardX >= towardY ? [right, bottom] : [bottom, right];
+  return towardX >= towardY ? [right, left] : [left, right];
 }
 
 /**

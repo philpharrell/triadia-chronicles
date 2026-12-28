@@ -1,6 +1,7 @@
 import type { NationId, ProfessionId } from '../../core/contracts';
 import type { Ctx } from '../kit/surface';
 import { createCanvas, createSurface, finish } from '../kit/surface';
+import { drawArmor } from './armor';
 import { AZURIER } from './azurier';
 import { BODY_SCALE, BUILD } from './bodies';
 import { drawGear } from './gear';
@@ -18,12 +19,14 @@ import { SYLVARIS } from './sylvaris';
 import { drawTool } from './tools';
 
 export const CITIZEN_CELL = { width: 48, height: 56, foot: 12, scale: 3 } as const;
+/** Einzelbild eines Bogens in Weltpixeln, `foot` ist der Abstand der Füße vom unteren Rand. */
+export interface Cell { width: number; height: number; foot: number; scale: number }
 /** Auf der Karte stehen alle Bürger um diesen Faktor größer da als im Bogen, damit Volk, Beruf und Last gut zu lesen sind. */
 export const CITIZEN_GROW = 1.18;
 
 const ANATOMY: Record<NationId, Anatomy> = { azurier: AZURIER, sylvaris: SYLVARIS, khitari: KHITARI };
 
-function drawCitizen(ctx: Ctx, nation: NationId, outfit: Outfit, look: Look, direction: number, column: number, stance: Stance): void {
+export function drawCitizen(ctx: Ctx, nation: NationId, outfit: Outfit, look: Look, direction: number, column: number, stance: Stance): void {
   const build = BUILD[nation];
   const planned = poseOf(column, outfit.motion, stance);
   // Mit dem Speer verfolgt man niemanden über Kopf, sondern mit gesenkter Spitze.
@@ -41,6 +44,7 @@ function drawCitizen(ctx: Ctx, nation: NationId, outfit: Outfit, look: Look, dir
   };
   legs(rig, crouch);
   ANATOMY[nation].torso(rig);
+  drawArmor(rig);
   drawGear(rig.figure, ctx, outfit.gear, outfit, { hip: rig.hip, chest: rig.chest[1], belly: build.belly, width: build.chest, lean, swing: pose.swing });
   arms(rig, build.shoulder + up + crouch);
   ANATOMY[nation].head(rig);
@@ -65,10 +69,14 @@ function legs({ figure, build, costume, pose, hip }: Rig, crouch: number): void 
   }
 }
 
+/** Waffen, die es für jede Hand gibt. */
+const PAIRED = new Set(['claws', 'axes']);
+
 /** Arme mit Händen und Werkzeug. `standing` ist die Schulterhöhe ohne Kniebeuge, von ihr aus greifen die Hände nach unten. */
 function arms({ figure, ctx, outfit, build, costume, pose, chest: [chestF, chestZ] }: Rig, standing: number): void {
   const working = pose.hand !== null;
   const handOf = (side: number): BodyPoint => {
+    if (pose.other && side < 0) return [pose.other[0] + chestF, -build.chest - 0.4, chestZ - 1.6 + pose.other[1] * build.high];
     if (pose.hand && (side > 0 || pose.both)) {
       const [forward, high] = pose.hand;
       const z = high < 0 ? Math.max(1.6, standing - 1.6 + high * build.low) : chestZ - 1.6 + high * build.high;
@@ -95,6 +103,7 @@ function arms({ figure, ctx, outfit, build, costume, pose, chest: [chestF, chest
     figure.limb(elbow, hand, armWidth * 0.96, armWidth * 0.88, costume.forearm);
     figure.ball(hand, build.hand, costume.skin, 0.5);
     if (side > 0) drawTool(figure, ctx, outfit, hand, pose.tilt, working);
+    else if (PAIRED.has(outfit.tool)) drawTool(figure, ctx, outfit, hand, pose.other?.[2] ?? pose.tilt, working, side);
   }
 }
 
@@ -102,13 +111,15 @@ function arms({ figure, ctx, outfit, build, costume, pose, chest: [chestF, chest
 export type Steps = (() => void)[];
 
 /** Bilderblatt: Zeilen sind Blickrichtungen, Spalten Bewegungsphasen. Mit `later` bleibt es zunächst leer. */
-export function paintFigureSheet(nation: NationId, outfit: Outfit, look: Look = 0, stance: Stance = 'normal', later?: Steps): HTMLCanvasElement {
-  const { width, height, foot, scale } = CITIZEN_CELL;
+export function paintFigureSheet(
+  nation: NationId, outfit: Outfit, look: Look = 0, stance: Stance = 'normal', later?: Steps, frame: Cell = CITIZEN_CELL, bulk = 1,
+): HTMLCanvasElement {
+  const { width, height, foot, scale } = frame;
   const sheet = createCanvas(width * scale * CITIZEN_COLUMNS, height * scale * DIRECTIONS);
   const paintRow = (row: number): void => {
     for (let column = 0; column < CITIZEN_COLUMNS; column += 1) {
       const cell = createSurface(width, height, width / 2, height - foot, scale);
-      cell.ctx.scale(BODY_SCALE, BODY_SCALE);
+      cell.ctx.scale(BODY_SCALE * bulk, BODY_SCALE * bulk);
       drawCitizen(cell.ctx, nation, outfit, look, row, column, stance);
       finish(cell, { rim: 0.3, outline: 0.46 });
       sheet.ctx.drawImage(cell.canvas, column * width * scale, row * height * scale);

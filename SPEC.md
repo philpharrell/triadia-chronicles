@@ -109,3 +109,38 @@ Alle Völker teilen sich Grundwaren, Gebäude und Bauablauf. Unterschiede sind A
 Forschung und Restaurierung richten sich nach dem Volk des Reichs, Beete nach dem Gebäude, Jagd und Tempo nach dem Bürger.
 
 **Große Bilder:** `src/assets/artRegistry.ts` ist die einzige Stelle mit Dateinamen. `artPicture(id, klasse)` zeigt das Bild über einem Farbverlauf. Fehlt die Datei, bleibt der Verlauf. Eine Datei unter gleichem Namen zu überschreiben genügt. Völkerbilder laden erst, wenn die Karte offen ist.
+
+## Phase 4: Regeln der Simulation
+Zahlen stehen in `src/data/` und als Konstanten am Anfang der Fachmodule. Niemand wird ohne eigenes Zutun angegriffen: Krieg gibt es nur, wenn der Spieler ihn erklärt.
+
+**Drehen:** Jedes Gebäude hat eine Eingangsseite (`facing`): `left` ist vorne links (Tür bei y + size), `right` vorne rechts (Tür bei x + size). Ohne Wahl nimmt die Prüfung die Seite zum Rathaus. Dreht der Spieler im Baumodus, gilt seine Wahl auch für die nächsten Gebäude. Ist nur die gewählte Seite versperrt, heißt der Grund `doorBlocked`. Bild, Baustelle, Schatten, Verfall, Umriss und Effekte zeigen dieselbe Seite wie die Tür, das Licht fällt immer gleich.
+
+**Nachbarn:** Im Spiel leben auf einer Karte mit 96 × 96 Kacheln die beiden anderen Völker als Nachbarn (`RealmState.controller = 'neighbor'`), jedes mit einem fertigen Dorf. Tests ohne `neighbors` laufen wie bisher allein auf 72 × 72. Die Dörfer wirtschaften mit denselben Regeln wie der Spieler. `src/ai` sorgt dafür, dass sie nicht verhungern oder verarmen, bildet Ersatz für gefallene Truppen aus, antwortet auf Angebote und stellt Handelsregeln ein. Sie bauen, forschen und gründen nichts. Das kommt mit der Gegner-KI in Phase 5.
+
+**Verhältnisse:** Zwischen je zwei Reichen gilt Krieg, Waffenstillstand oder Frieden, anfangs Waffenstillstand. Krieg gilt sofort nach der Erklärung. Waffenstillstand (aus dem Krieg) und Frieden (aus dem Waffenstillstand) sind Angebote, brauchen eine besetzte eigene Botschaft und die Zustimmung der anderen Seite. Ein Angebot verfällt nach `OFFER_SECONDS`. Angebote der Nachbarn kommen nur, wenn der Spieler sie in einer besetzten Botschaft empfangen kann. Gekämpft wird nur im Krieg.
+
+**Nachbarn im Krieg:** Sie verteidigen ihr Dorf und schicken in größeren Abständen kleine Überfälle, den ersten frühestens nach vier Minuten. Nach einer Weile nehmen sie einen Waffenstillstand an und bieten ihn auch selbst an. Ihre Wache wächst ab Minute 15 langsam um bis zu vier Kämpfer (`GROWTH`). Bei einem Angriff kämpfen alle Wachen zusammen, danach sammeln sie sich am Rathaus. Nach zwei unbeantworteten Friedensangeboten fragen sie nur noch alle 20 Minuten.
+
+**Handel:** Ein Marktplatz mit Händler handelt mit jeder anderen eigenen Stadt und mit jedem Volk, mit dem kein Krieg herrscht, sofern dort ein Marktplatz steht. Regeln gelten je Stadt und Ware (`TradeRule`): Einkauf, Verkauf, Mindestbestand, Höchstbestand, Preis. Zwischen fremden Reichen entsteht ein Geschäft, wenn eine Seite verkauft, die andere kauft und der Preis des Käufers mindestens der des Verkäufers ist. Bezahlt wird die Mitte beider Preise, im Frieden zahlen und verlangen Nachbarn Preise, die für den Spieler besser sind. Zwischen eigenen Städten fließt kein Gold. Der Händler läuft wirklich hin und zurück, trägt höchstens `TRADE_LOAD` Stück und nimmt auf dem Rückweg etwas mit, wenn es passt. Bei Krieg kehrt er um. Sein Marktplatz arbeitet auch, während er unterwegs ist.
+
+**Fremde Waren:** Fremdes Genussmittel landet in `storage.delicacies` je Volk, wird langsam verbraucht und hebt die Motivation stark (Ursache `delicacy`). Fremde Spezialware wird beim Käufer zu Nahrung, 1 zu 2. Weiterverkaufen lässt sich beides nicht.
+
+**Eisen und Waffen:** Die Mine mit Steinmetz macht aus 1 Holz 1 Eisen und lässt einen kleinen Holzvorrat für Baustellen liegen. Den letzten freien Steinmetz oder Jäger setzt die Automatik in kein Gebäude, der Spieler darf es. Die Waffenschmiede mit Waffenschmied macht aus 1 Eisen 1 Waffe.
+
+**Truppen ausbilden:** Kaserne, Tierfarm (Jäger als Betreiber) und Magierturm (Gelehrter als Betreiber) haben eine Warteschlange (`BuildingState.muster`). Beim Einreihen werden Gold und Waffen fällig, Voraussetzung ist `UnitDef.requiresTech`. Ein freier Träger geht hin und wird zur Einheit. Er zählt danach nicht mehr zur Bevölkerung, isst nicht und bekommt Sold (`UnitDef.upkeep`). Reicht das Gold für den Sold nicht, kämpfen die Truppen schwächer, niemand desertiert.
+
+**Kampf:** Einheiten schlagen in festem Abstand zu. Ihr Schaden ist `damage`, gegen Gebäude mal `buildingDamageFactor`, bei `splash` mit Flächenschaden an Feinden. `eliteTraining` beschleunigt die Ausbildung aller Truppen (`TechEffects.drill`). Ohne Befehl greifen sie Feinde in der Nähe an und kehren zurück. Mit Angriffsbefehl auf eine Einheit bleiben sie am Ziel (Fokusfeuer), Belagerer und Saboteure auch bei Gebäuden. Andere Truppen stellen auf dem Weg zu einem Gebäude und auch dort zuerst jeden Feind in der Nähe. Am Rathaus wirken 75 % des Gebäudeschadens, bei Saboteuren 25 %. Flieger fliegen geradeaus über Wasser und Häuser. Der Sprengkäfer zündet sich nicht selbst mit. Der Bonus der Sylvaris (`ranged`) gilt für Reichweite und Schaden der Einheiten mit Rolle `ranged`.
+
+**Erfahrung:** Schaden und Heilung bringen Erfahrung. Bronze, Silber und Gold erhöhen Schaden und Heilung um 25, 50 und 100 % (`STAR_BONUS`). Beim Aufstieg erholt sich die Einheit ein Stück.
+
+**Heilung:** Heiler versorgen verwundete eigene Einheiten in Reichweite von selbst. Ein Tempel mit Priester heilt eigene Einheiten in seiner Nähe. Außerhalb eines Kampfes erholen sich Einheiten im eigenen Stadtgebiet langsam.
+
+**Außenposten:** Nur Fernkämpfer (`ranged`) beziehen ihn, 2 im kleinen, 3 im großen (`OUTPOST_SLOTS`). Drinnen schießen sie weiter und sind unverwundbar, bis er fällt. Dann stehen sie davor. Ein fertiger, nicht pausierter Außenposten erweitert das Stadtgebiet um seinen Umkreis (`SettlementState.outposts`). Fällt er weg, bleiben schon gebaute Häuser stehen.
+
+**Bürger im Krieg:** Jäger und Polizisten verteidigen ihre Stadt gegen Feinde im Stadtgebiet, deutlich schwächer als Soldaten. Bürger sterben nie: Wer verwundet wird, geht heim und fällt eine Weile aus. Feinde greifen nur Truppen, Verteidiger und Gebäude an.
+
+**Fall einer Stadt:** Fällt im Krieg das Rathaus, verschwinden alle Gebäude und Bürger der Stadt (`cityLost`). `CityService` entfernt die Stadt aus `state.cities`, Wirtschaft und Militär räumen im nächsten Schritt auf, was dazugehört. Ein Reich ohne Stadt ist besiegt (`defeated`), seine Truppen verschwinden. Gewonnen ist das Spiel, wenn alle Nachbarn besiegt sind, verloren ohne eigene Stadt.
+
+**Meldungen:** Ereignisse gibt es nur für das Reich des Spielers, außer `cityLost` und `realmDefeated`, die für alle gelten.
+
+**Reihenfolge je Schritt:** Stadt, Forschung, Wirtschaft und Bürger, Militär, Diplomatie, Nachbarn, Trampelpfade, Nebel.

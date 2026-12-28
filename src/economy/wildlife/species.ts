@@ -31,6 +31,8 @@ export const SPECIES: Record<AnimalKind, Species> = {
 
 export const HITS_TO_KILL = 3;
 
+/** Auf einer Karte dieser Größe leben genau die Herden aus HERDS, auf einer größeren entsprechend mehr. */
+export const HERD_AREA = 72 * 72;
 export const HERDS: readonly { readonly kind: AnimalKind; readonly size: number }[] = [
   { kind: 'deer', size: 4 }, { kind: 'rabbit', size: 4 }, { kind: 'boar', size: 3 }, { kind: 'deer', size: 4 },
   { kind: 'rabbit', size: 4 }, { kind: 'boar', size: 3 }, { kind: 'deer', size: 4 },

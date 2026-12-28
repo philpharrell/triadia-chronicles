@@ -2,7 +2,7 @@
 import type { Brush } from './brush';
 import { css, jitter, lit, mix } from './color';
 import type { Point, Shape } from './iso3d';
-import { onSurface, paintSurface, project } from './iso3d';
+import { onSurface, paintSurface, project, readable } from './iso3d';
 import { contactShadow } from './props';
 import { leftWall, revolve, rightWall, topFace } from './shapes';
 import { icon } from './signs';
@@ -12,29 +12,31 @@ import { dab, line, poly } from './surface';
 /** Glaskolben mit brodelnder Flüssigkeit, (px, py) ist sein Boden in Weltpixeln. */
 export function flask(b: Brush, px: number, py: number, r: number, color: string, neck = 1): void {
   const { ctx } = b;
-  const cy = py - r;
-  const w = r * 0.34;
-  poly(ctx, [[px - w - 0.7, cy], [px - w - 0.7, cy - r * (1 + neck)], [px + w + 0.7, cy - r * (1 + neck)], [px + w + 0.7, cy]], '#3f4a5c');
-  poly(ctx, [[px - w, cy], [px - w, cy - r * (1 + neck)], [px + w, cy - r * (1 + neck)], [px + w, cy]], '#d3ecef');
-  dab(ctx, px, cy, r + 0.8, r + 0.8, 0, '#3f4a5c');
-  dab(ctx, px, cy, r, r, 0, '#d9f0f1');
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(px, cy, r * 0.94, 0, Math.PI * 2);
-  ctx.clip();
-  const fill = ctx.createRadialGradient(px - r * 0.3, cy, 0, px, cy + r * 0.2, r * 1.1);
-  const strong = b.lit ? color : mix(color, '#5a6070', 0.45);
-  fill.addColorStop(0, css(mix(strong, '#ffffff', b.lit ? 0.5 : 0.15)));
-  fill.addColorStop(0.6, css(strong));
-  fill.addColorStop(1, css(mix(strong, '#20143c', 0.42)));
-  ctx.fillStyle = fill;
-  ctx.fillRect(px - r, cy - r * 0.12, r * 2, r * 1.2);
-  dab(ctx, px, cy - r * 0.12, r * 0.96, r * 0.2, 0, css(mix(strong, '#ffffff', 0.42)));
-  ctx.restore();
-  dab(ctx, px - r * 0.42, cy - r * 0.42, r * 0.22, r * 0.36, 0.6, 'rgba(255,255,255,0.85)');
-  line(ctx, [[px - w - 1.2, cy - r * (1 + neck)], [px + w + 1.2, cy - r * (1 + neck)]], '#8a5736', 1.8);
-  b.emitters.push({ kind: 'bubble', x: px, y: cy - r * (1 + neck), size: r, color });
-  b.emitters.push({ kind: 'window', x: px, y: cy, size: r * 2.4 });
+  readable(ctx, px, () => {
+    const cy = py - r;
+    const w = r * 0.34;
+    poly(ctx, [[px - w - 0.7, cy], [px - w - 0.7, cy - r * (1 + neck)], [px + w + 0.7, cy - r * (1 + neck)], [px + w + 0.7, cy]], '#3f4a5c');
+    poly(ctx, [[px - w, cy], [px - w, cy - r * (1 + neck)], [px + w, cy - r * (1 + neck)], [px + w, cy]], '#d3ecef');
+    dab(ctx, px, cy, r + 0.8, r + 0.8, 0, '#3f4a5c');
+    dab(ctx, px, cy, r, r, 0, '#d9f0f1');
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(px, cy, r * 0.94, 0, Math.PI * 2);
+    ctx.clip();
+    const fill = ctx.createRadialGradient(px - r * 0.3, cy, 0, px, cy + r * 0.2, r * 1.1);
+    const strong = b.lit ? color : mix(color, '#5a6070', 0.45);
+    fill.addColorStop(0, css(mix(strong, '#ffffff', b.lit ? 0.5 : 0.15)));
+    fill.addColorStop(0.6, css(strong));
+    fill.addColorStop(1, css(mix(strong, '#20143c', 0.42)));
+    ctx.fillStyle = fill;
+    ctx.fillRect(px - r, cy - r * 0.12, r * 2, r * 1.2);
+    dab(ctx, px, cy - r * 0.12, r * 0.96, r * 0.2, 0, css(mix(strong, '#ffffff', 0.42)));
+    ctx.restore();
+    dab(ctx, px - r * 0.42, cy - r * 0.42, r * 0.22, r * 0.36, 0.6, 'rgba(255,255,255,0.85)');
+    line(ctx, [[px - w - 1.2, cy - r * (1 + neck)], [px + w + 1.2, cy - r * (1 + neck)]], '#8a5736', 1.8);
+  });
+  b.emitters.push({ kind: 'bubble', x: px, y: py - r * (2 + neck), size: r, color });
+  b.emitters.push({ kind: 'window', x: px, y: py - r, size: r * 2.4 });
 }
 
 /** Holztisch mit zwei Beinen, gibt die Mitte der Platte zurück. */
@@ -65,17 +67,19 @@ export function table(b: Brush, x: number, y: number): void {
 /** Schäumender Krug, (px, py) ist sein Boden. */
 export function mug(b: Brush, px: number, py: number, s: number, color = '#d9852f'): void {
   const { ctx } = b;
-  ctx.strokeStyle = css(mix(color, '#2b1a20', 0.4));
-  ctx.lineWidth = 1.7 * s;
-  ctx.beginPath();
-  ctx.ellipse(px + 4 * s, py - 4.4 * s, 2.6 * s, 2.7 * s, 0, -1.5, 1.5);
-  ctx.stroke();
-  const body = ctx.createLinearGradient(px - 4 * s, 0, px + 4 * s, 0);
-  body.addColorStop(0, css(lit(color, 0.92)));
-  body.addColorStop(0.5, css(lit(color, 0.62)));
-  body.addColorStop(1, css(lit(color, 0.3)));
-  poly(ctx, [[px - 4 * s, py - 8 * s], [px + 4 * s, py - 8 * s], [px + 3.6 * s, py], [px, py + 1.2 * s], [px - 3.6 * s, py]], body);
-  for (const [ox, oy, r] of [[-3, -8, 2.2], [0, -9, 2.7], [3, -8, 2.2], [-1.2, -7.3, 1.8], [1.8, -7.2, 1.7]] as const) dab(ctx, px + ox * s, py + oy * s, r * s, r * 0.8 * s, 0, '#fff6df');
+  readable(ctx, px, () => {
+    ctx.strokeStyle = css(mix(color, '#2b1a20', 0.4));
+    ctx.lineWidth = 1.7 * s;
+    ctx.beginPath();
+    ctx.ellipse(px + 4 * s, py - 4.4 * s, 2.6 * s, 2.7 * s, 0, -1.5, 1.5);
+    ctx.stroke();
+    const body = ctx.createLinearGradient(px - 4 * s, 0, px + 4 * s, 0);
+    body.addColorStop(0, css(lit(color, 0.92)));
+    body.addColorStop(0.5, css(lit(color, 0.62)));
+    body.addColorStop(1, css(lit(color, 0.3)));
+    poly(ctx, [[px - 4 * s, py - 8 * s], [px + 4 * s, py - 8 * s], [px + 3.6 * s, py], [px, py + 1.2 * s], [px - 3.6 * s, py]], body);
+    for (const [ox, oy, r] of [[-3, -8, 2.2], [0, -9, 2.7], [3, -8, 2.2], [-1.2, -7.3, 1.8], [1.8, -7.2, 1.7]] as const) dab(ctx, px + ox * s, py + oy * s, r * s, r * 0.8 * s, 0, '#fff6df');
+  });
 }
 
 export interface Tome { x: number; y: number; w: number; d: number; h: number; color: string }
@@ -108,21 +112,23 @@ export function bookStack(b: Brush, z: number, tomes: readonly Tome[]): number {
 /** Aufgeschlagenes Buch, dem Betrachter zugewandt. */
 export function openBook(b: Brush, px: number, py: number, s: number, cover = '#a84a46'): void {
   const { ctx } = b;
-  const page = (side: number, grow: number, color: string): void => {
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(px, py + 1.5 * s + grow);
-    ctx.quadraticCurveTo(px + side * 5 * s, py - 3 * s + grow, px + side * (12 * s + grow), py - 1.4 * s + grow);
-    ctx.lineTo(px + side * (12 * s + grow), py - 12 * s - grow);
-    ctx.quadraticCurveTo(px + side * 5 * s, py - 14 * s - grow, px, py - 9 * s - grow);
-    ctx.fill();
-  };
-  for (const side of [-1, 1]) page(side, 1.5 * s, css(lit(cover, side < 0 ? 0.62 : 0.36)));
-  for (const side of [-1, 1]) {
-    page(side, 0, side < 0 ? '#fffaf0' : '#eadcbc');
-    for (const o of [-2.6, -5, -7.4]) line(ctx, [[px + side * 2.4 * s, py + o * s], [px + side * 6 * s, py + (o - 1.9) * s], [px + side * 10 * s, py + (o - 1.4) * s]], '#a58d62', 0.8 * s);
-  }
-  line(ctx, [[px, py + 2 * s], [px, py - 9 * s]], '#e2b93b', 1.3 * s);
+  readable(ctx, px, () => {
+    const page = (side: number, grow: number, color: string): void => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(px, py + 1.5 * s + grow);
+      ctx.quadraticCurveTo(px + side * 5 * s, py - 3 * s + grow, px + side * (12 * s + grow), py - 1.4 * s + grow);
+      ctx.lineTo(px + side * (12 * s + grow), py - 12 * s - grow);
+      ctx.quadraticCurveTo(px + side * 5 * s, py - 14 * s - grow, px, py - 9 * s - grow);
+      ctx.fill();
+    };
+    for (const side of [-1, 1]) page(side, 1.5 * s, css(lit(cover, side < 0 ? 0.62 : 0.36)));
+    for (const side of [-1, 1]) {
+      page(side, 0, side < 0 ? '#fffaf0' : '#eadcbc');
+      for (const o of [-2.6, -5, -7.4]) line(ctx, [[px + side * 2.4 * s, py + o * s], [px + side * 6 * s, py + (o - 1.9) * s], [px + side * 10 * s, py + (o - 1.4) * s]], '#a58d62', 0.8 * s);
+    }
+    line(ctx, [[px, py + 2 * s], [px, py - 9 * s]], '#e2b93b', 1.3 * s);
+  });
 }
 
 /** Zusammengerollte Zeitung zwischen zwei Bildpunkten. */
@@ -172,25 +178,27 @@ export function paperStack(b: Brush, x: number, y: number, z: number, count = 5)
 /** Große geprägte Münze, dem Betrachter zugewandt. */
 export function bigCoin(b: Brush, px: number, py: number, r: number): void {
   const { ctx } = b;
-  dab(ctx, px + r * 0.16, py + r * 0.05, r, r, 0, '#8a5318');
-  const face = ctx.createLinearGradient(px - r, py - r, px + r, py + r);
-  face.addColorStop(0, '#fff0a8');
-  face.addColorStop(0.45, '#f3bd3c');
-  face.addColorStop(1, '#b9761f');
-  ctx.fillStyle = face;
-  ctx.beginPath();
-  ctx.arc(px, py, r * 0.96, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(138,83,24,0.8)';
-  ctx.lineWidth = r * 0.1;
-  ctx.beginPath();
-  ctx.arc(px, py, r * 0.72, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.save();
-  ctx.translate(px, py);
-  ctx.scale(r * 0.11, r * 0.11);
-  icon(ctx, 'star');
-  ctx.restore();
+  readable(ctx, px, () => {
+    dab(ctx, px + r * 0.16, py + r * 0.05, r, r, 0, '#8a5318');
+    const face = ctx.createLinearGradient(px - r, py - r, px + r, py + r);
+    face.addColorStop(0, '#fff0a8');
+    face.addColorStop(0.45, '#f3bd3c');
+    face.addColorStop(1, '#b9761f');
+    ctx.fillStyle = face;
+    ctx.beginPath();
+    ctx.arc(px, py, r * 0.96, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(138,83,24,0.8)';
+    ctx.lineWidth = r * 0.1;
+    ctx.beginPath();
+    ctx.arc(px, py, r * 0.72, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.scale(r * 0.11, r * 0.11);
+    icon(ctx, 'star');
+    ctx.restore();
+  });
   b.emitters.push({ kind: 'glint', x: px - r * 0.4, y: py - r * 0.5, size: r });
 }
 

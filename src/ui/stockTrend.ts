@@ -19,8 +19,7 @@ export class StockTrend {
     const last = this.samples.at(-1);
     if (last && seconds < last.clock) this.samples = [];
     else if (last && seconds - last.clock < SAMPLE_SECONDS) return;
-    const { wood, stone, food, special, luxury } = stock;
-    this.samples.push({ clock: seconds, stock: { wood, stone, food, special, luxury } });
+    this.samples.push({ clock: seconds, stock: { ...stock } });
     while ((this.samples[1]?.clock ?? Infinity) <= seconds - TREND_WINDOW) this.samples.shift();
   }
 

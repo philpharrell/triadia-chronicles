@@ -1,8 +1,8 @@
-import { TECH_IDS, type NationId, type RealmState, type ResearchHalt, type TechId } from '../core/contracts';
+import type { RealmState, ResearchHalt, TechId } from '../core/contracts';
 import { FINANCE_CYCLE_SECONDS } from '../data/rules';
 import { TECHNOLOGIES } from '../data/technologies';
 import type { CityView } from './cityView';
-import { formatDuration, formatSigned } from './format';
+import { formatDuration } from './format';
 import type { Lead } from './leads';
 import { describeUnlocks } from './unlockContent';
 
@@ -18,15 +18,10 @@ export interface TechCard {
   progress: number;
   /** Kurz, was sie bringt. */
   brings: string;
-  /** Alles, was sie freischaltet, kommt erst in einer späteren Version. */
-  isLater: boolean;
   facts: readonly string[];
   /** Wirkung eines Klicks. */
   hint: string;
 }
-
-/** Weiter voraus lohnt keine genaue Angabe. */
-const LONG_SECONDS = 3600;
 
 const STATUS_WORDS: Readonly<Record<TechStatus, string>> = {
   known: 'Erforscht', running: 'Wird gerade erforscht', queued: 'Eingeplant', available: 'Kannst du jetzt erforschen',
@@ -47,14 +42,6 @@ export function missingBefore({ research: { known } }: RealmState, tech: TechId)
   };
   visit(tech);
   return [...found];
-}
-
-/** Technologien, die unmittelbar auf dieser aufbauen. */
-const followers = (tech: TechId): TechId[] => TECH_IDS.filter((id) => TECHNOLOGIES[id].requires.includes(tech));
-
-/** Führt sie, auch über Umwege, zu etwas, das es im Spiel schon gibt? */
-function leadsSomewhere(tech: TechId, nation: NationId): boolean {
-  return followers(tech).some((id) => describeUnlocks(TECHNOLOGIES[id], nation).now.length > 0 || leadsSomewhere(id, nation));
 }
 
 export function statusOf({ research }: RealmState, tech: TechId): TechStatus {
@@ -82,20 +69,11 @@ export function describeTech(realm: RealmState, tech: TechId): TechCard {
   const { nation, research } = realm;
   const def = TECHNOLOGIES[tech];
   const status = statusOf(realm, tech);
-  const { short, now, later } = describeUnlocks(def, nation);
+  const { short, gains } = describeUnlocks(def, nation);
   const missing = missingBefore(realm, tech);
   const place = research.queue.indexOf(tech);
   const left = Math.ceil(pointsLeft(realm, tech));
-  const facts = [def.description];
-  if (now.length > 0) facts.push(`Bringt: ${now.join(', ')}`);
-  if (later.length > 0) {
-    facts.push(`${later.join(', ')}: Das kommt erst in einer späteren Version des Spiels.`);
-    if (now.length === 0) {
-      facts.push(leadsSomewhere(tech, nation)
-        ? `Du brauchst sie trotzdem, zum Beispiel für ${followers(tech).slice(0, 2).map(nameOf).join(' und ')}.`
-        : 'Im Moment bringt sie dir noch nichts.');
-    }
-  }
+  const facts = [def.description, `Bringt: ${gains.join(', ')}`];
   if (status !== 'known') {
     facts.push(left < def.cost ? `Kostet noch ${left} von ${def.cost} Gold` : `Kostet ${def.cost} Gold`);
     const seconds = secondsUntil(realm, tech);
@@ -108,8 +86,7 @@ export function describeTech(realm: RealmState, tech: TechId): TechCard {
     id: tech, name: def.name, status, facts,
     position: place < 0 ? null : place + 1,
     progress: status === 'known' ? 1 : 1 - pointsLeft(realm, tech) / def.cost,
-    brings: short || 'kommt später',
-    isLater: now.length === 0,
+    brings: short,
     hint: status === 'known' ? '' : place >= 0 ? 'Klick: aus der Warteschlange nehmen'
       : waiting > 0 ? `Klick: einplanen, samt ${waiting} ${waiting === 1 ? 'Voraussetzung' : 'Voraussetzungen'}` : 'Klick: einplanen',
   };
@@ -172,15 +149,4 @@ export function describeResearch(view: CityView): ResearchReport {
     help: seconds === null ? '' : `Fertig in etwa ${formatDuration(seconds)}.`,
     isHalted: false, action: null,
   };
-}
-
-/** Was das eingestellte Budget für die Kasse bedeutet, auch wenn die Forschung gerade ruht. */
-export function describeBudget({ finance }: RealmState): string {
-  const { researchBudget, gold } = finance;
-  const rest = Math.round(finance.taxIncome + finance.tradeIncome - finance.upkeep - researchBudget);
-  if (researchBudget <= 0) return `Ohne Gold ruht die Forschung. Deine Kasse: ${formatSigned(rest)} je Abrechnung.`;
-  if (rest >= 0) return `Danach bleiben dir ${formatSigned(rest)} Gold je Abrechnung.`;
-  const seconds = (gold / -rest) * FINANCE_CYCLE_SECONDS;
-  const lasts = seconds > LONG_SECONDS ? 'noch lange' : `noch etwa ${formatDuration(seconds)}`;
-  return `Das ist mehr, als du einnimmst: ${formatSigned(rest)} je Abrechnung. Dein Gold reicht so ${lasts}.`;
 }

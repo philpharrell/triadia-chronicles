@@ -55,6 +55,12 @@ export interface UnitDef {
   range: number;
   /** Kacheln pro Sekunde. */
   speed: number;
+  /** Zusätzlich zum Ausbildungsgebäude nötig. */
+  requiresTech: TechId;
+  /** Sold je Finanzzyklus. */
+  upkeep: number;
+  /** Radius des Flächenschadens in Kacheln, 0 = nur das Ziel. */
+  splash: number;
 }
 
 export interface NationDef {
@@ -75,11 +81,11 @@ export interface NationDef {
 export interface NationBonus {
   research: number;
   restoreCost: number;
-  /** Reichweite und Schaden je Sekunde für Jäger, ab Phase 4 auch für Fernkämpfer. */
+  /** Reichweite und Schaden je Sekunde für Jäger und Fernkämpfer. */
   ranged: number;
   /** Wachstum auf Plantagen. */
   crops: number;
-  /** Lauf- und Tragetempo der Träger, ab Phase 4 auch der Händler. */
+  /** Lauf- und Tragetempo der Träger und Händler. */
   carrierSpeed: number;
 }
 
@@ -150,4 +156,6 @@ export interface TechEffects {
   decay?: number;
   /** Kosten der Restaurierung. */
   restoreCost?: number;
+  /** Tempo der Truppenausbildung. */
+  drill?: number;
 }

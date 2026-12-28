@@ -1,18 +1,36 @@
-import type { BuildingState, NationId } from '../../core/contracts';
+import type { BuildGood, BuildingState, Facing, NationId } from '../../core/contracts';
 import type { CropStage } from '../../assets/buildings/crops';
 import type { PileCount } from '../../assets/buildings/debris';
+import type { SiteStep } from '../../assets/buildings/site';
 import { siteStep } from '../../assets/buildings/site';
+import type { PileSpot } from '../../assets/buildings/siteLayout';
+import { pileSpot } from '../../assets/buildings/siteLayout';
 import type { WearLevel } from '../../assets/buildings/wear';
 import type { CropSpot } from '../../assets/kit/brush';
-import type { SpriteKey } from '../../assets/spriteRegistry';
+import type { SpriteKey, Turn } from '../../assets/spriteRegistry';
 import { BUILDINGS } from '../../data/buildings';
 import type { TextureStore } from '../TextureStore';
 
-export const buildingKey = ({ nation, type }: Pick<BuildingState, 'nation' | 'type'>): SpriteKey => `building/${nation}/${type}`;
+/** Was die Grafik eines Gebäudes bestimmt. */
+export type Look = Pick<BuildingState, 'nation' | 'type' | 'facing'>;
+
+/** Bilder mit dem Eingang vorne rechts entstehen nur für Gebäude, die wirklich so stehen. */
+const turnOf = (facing: Facing): Turn => (facing === 'right' ? '-right' : '');
+
+export const buildingKey = ({ nation, type, facing }: Look): SpriteKey => `building/${nation}/${type}${turnOf(facing)}`;
+export const unlitKey = ({ nation, type, facing }: Look): SpriteKey => `unlit/${nation}/${type}${turnOf(facing)}`;
+export const siteKey = ({ nation, type, facing }: Look, step: SiteStep): SpriteKey => `site/${nation}/${type}-${step}${turnOf(facing)}`;
+export const plantationKey = ({ nation, facing }: Look, part: 'base' | 'unlit' | 'front'): SpriteKey => `plantation/${nation}/${part}${turnOf(facing)}`;
 
 /** Grafik, deren Umriss gerade zu sehen ist: Baustelle oder fertiges Gebäude. */
 export const outlineKey = (building: BuildingState): SpriteKey =>
-  building.construction < 1 ? `site/${building.nation}/${building.type}-${siteStep(building.construction)}` : buildingKey(building);
+  building.construction < 1 ? siteKey(building, siteStep(building.construction)) : buildingKey(building);
+
+/** Platz eines Baustoffstapels ab der Mitte. Beim gedrehten Haus tauschen die beiden Vorderseiten ihre Stapel. */
+export function pileAt({ nation, type, facing }: Look, good: BuildGood): PileSpot {
+  const { x, y, scale } = pileSpot(nation, type, good);
+  return facing === 'right' ? { x: y, y: x, scale } : { x, y, scale };
+}
 
 /** Unter diesem Anteil der Haltbarkeit zeigt sich die erste, zweite und dritte Stufe des Verfalls. */
 const WEAR_BELOW = [0.8, 0.55, 0.3] as const;
@@ -22,11 +40,11 @@ const WEAR_AHEAD = 0.08;
 const wearLevel = (share: number): 0 | WearLevel => (share < WEAR_BELOW[2] ? 3 : share < WEAR_BELOW[1] ? 2 : share < WEAR_BELOW[0] ? 1 : 0);
 
 /** Auflage für den jetzigen Zustand und die bald nötige nächste. */
-export function wearKeys({ type, hp, maxHp }: BuildingState, nation: NationId): { now: SpriteKey | null; soon: SpriteKey | null } {
+export function wearKeys({ type, hp, maxHp, facing }: BuildingState, nation: NationId): { now: SpriteKey | null; soon: SpriteKey | null } {
   const share = hp / Math.max(1, maxHp);
   const level = wearLevel(share);
   const next = wearLevel(share - WEAR_AHEAD);
-  const key = (at: 0 | WearLevel): SpriteKey | null => (at === 0 ? null : `worn/${nation}/${type}-${at}`);
+  const key = (at: 0 | WearLevel): SpriteKey | null => (at === 0 ? null : `worn/${nation}/${type}-${at}${turnOf(facing)}`);
   return { now: key(level), soon: next === level ? null : key(next) };
 }
 

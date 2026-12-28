@@ -13,6 +13,7 @@ import { ANIMAL_CELL, ANIMAL_COLUMNS, paintAnimalSheet } from './figures/animals
 import type { Steps } from './figures/citizens';
 import { CITIZEN_CELL, CITIZEN_GROW, paintChaseSheet, paintCitizenSheet } from './figures/citizens';
 import type { Look } from './figures/costume';
+import { paintUnitSheet, unitLayout } from './figures/units';
 import type { CarriedGood } from './figures/goods';
 import { paintGood } from './figures/goods';
 import { CITIZEN_COLUMNS } from './figures/poses';
@@ -33,14 +34,19 @@ export type NodeVariant = 0 | 1 | 2 | 3;
 /** `base` ist Boden samt Haus, `unlit` dasselbe außer Betrieb, `front` alles vor den Beeten. */
 export type PlantationPart = 'base' | 'unlit' | 'front';
 
+/** Leer: Eingang vorne links. */
+export type Turn = '' | '-right';
+/** Baustufen 0 bis 5 oder Verfall 1 bis 3 stehen zwischen Name und Seite. */
+const isTurned = (detail: string): boolean => detail.endsWith('-right');
+
 /** Ein Schlüssel je Grafik. Er ist zugleich der Pfad unter public/assets, ohne die Endung .png. */
 export type SpriteKey =
-  | `building/${NationId}/${BuildingId}`
-  | `unlit/${NationId}/${BuildingId}`
-  | `worn/${NationId}/${BuildingId}-${WearLevel}`
-  | `site/${NationId}/${BuildingId}-${SiteStep}`
+  | `building/${NationId}/${BuildingId}${Turn}`
+  | `unlit/${NationId}/${BuildingId}${Turn}`
+  | `worn/${NationId}/${BuildingId}-${WearLevel}${Turn}`
+  | `site/${NationId}/${BuildingId}-${SiteStep}${Turn}`
   | `plot/${NationId}/${PlotSize}-${PlotPart}`
-  | `plantation/${NationId}/${PlantationPart}`
+  | `plantation/${NationId}/${PlantationPart}${Turn}`
   | `crop/${NationId}/${CropStage}-${CropVariant}`
   | `pile/${BuildGood}/${PileCount}`
   | `rubble/${NationId}/${RubbleLevel}`
@@ -55,6 +61,8 @@ export type SpriteKey =
   | `citizen/${NationId}/${ProfessionId}-${Look}`
   | `chase/${NationId}`
   | `criminal/${NationId}`
+  /** Zweiter Teil: Schlüssel in UNITS. */
+  | `unit/${NationId}/${string}`
   | `goods/${NationId}/${CarriedGood}`;
 
 export interface SpriteArt {
@@ -86,22 +94,25 @@ const sheet = (image: HTMLCanvasElement, cell: typeof CITIZEN_CELL | typeof ANIM
 /** Malt die Grafik ohne externe Dateien. Mit `later` bleiben große Bögen offen, bis alle Schritte darin gelaufen sind. */
 export function paintSprite(key: SpriteKey, later?: Steps): SpriteArt {
   const [group, first, second] = keyParts(key);
+  const turned = isTurned(second);
   switch (group) {
-    case 'building': return built(paintBuilding(first as NationId, second as BuildingId));
-    case 'unlit': return built(paintBuilding(first as NationId, second as BuildingId, { lit: false }));
+    case 'building': case 'unlit': return built(paintBuilding(first as NationId, second.split('-')[0] as BuildingId, { lit: group === 'building', turned }));
     case 'site': {
       const [building, step] = second.split('-');
-      return built(paintSite(first as NationId, building as BuildingId, Number(step) as SiteStep));
+      return built(paintSite(first as NationId, building as BuildingId, Number(step) as SiteStep, turned));
     }
     case 'worn': {
       const [building, level] = second.split('-');
-      return still(paintWear(first as NationId, building as BuildingId, Number(level) as WearLevel));
+      return still(paintWear(first as NationId, building as BuildingId, Number(level) as WearLevel, turned));
     }
     case 'plot': {
       const [size, part] = second.split('-');
       return built(paintPlot(first as NationId, Number(size) as PlotSize, part as PlotPart));
     }
-    case 'plantation': return built(paintBuilding(first as NationId, 'plantation', { lit: second !== 'unlit', part: second === 'front' ? 'front' : 'base' }));
+    case 'plantation': {
+      const [part] = second.split('-');
+      return built(paintBuilding(first as NationId, 'plantation', { lit: part !== 'unlit', part: part === 'front' ? 'front' : 'base', turned }));
+    }
     case 'crop': {
       const [stage, variant] = second.split('-');
       return still(paintCrop(first as NationId, stage as CropStage, Number(variant) as CropVariant));
@@ -120,6 +131,7 @@ export function paintSprite(key: SpriteKey, later?: Steps): SpriteArt {
       return sheet(paintCitizenSheet(first as NationId, profession as ProfessionId, Number(look) as Look, later), CITIZEN_CELL, CITIZEN_COLUMNS);
     }
     case 'chase': return sheet(paintChaseSheet(first as NationId, later), CITIZEN_CELL, CITIZEN_COLUMNS);
+    case 'unit': return { image: paintUnitSheet(second, later), ...unitLayout(second), emitters: [], crops: [] };
     case 'criminal': return sheet(paintCriminalSheet(first as NationId, later), CITIZEN_CELL, CITIZEN_COLUMNS);
     default: return {
       image: paintTerrain(first as TerrainTexture), columns: 1, rows: 1, scale: TERRAIN_PIXELS / 512, anchor: [0, 0], emitters: [], crops: [],
@@ -135,7 +147,8 @@ export async function resolve(key: SpriteKey, later?: Steps): Promise<SpriteArt>
   if (group === 'worn') {
     // Verfall eines eigenen Gebäudebilds folgt dessen Umriss, nicht dem der gemalten Fassung.
     const [building, level] = detail.split('-');
-    const house = await loadOverride((building === 'plantation' ? `plantation/${nation}/base` : `building/${nation}/${building}`) as SpriteKey);
+    const turn: Turn = isTurned(detail) ? '-right' : '';
+    const house = await loadOverride((building === 'plantation' ? `plantation/${nation}/base${turn}` : `building/${nation}/${building}${turn}`) as SpriteKey);
     if (house) return still(wearFor(house.image, house.scale, house.anchor, Number(level) as WearLevel));
   }
   return paintSprite(key, later);

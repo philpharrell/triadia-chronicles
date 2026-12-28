@@ -3,15 +3,18 @@ import { BUILDINGS } from '../data/buildings';
 import { NATIONS } from '../data/nations';
 import { PROFESSIONS } from '../data/professions';
 import { FOOD_PER_SPECIAL, GROWTH_MOTIVATION } from '../data/rules';
-import { financeRows, type Row } from './buildingContent';
+import type { Row } from './buildingContent';
 import type { CityView } from './cityView';
 import {
-  amountOf, balanceOf, describeResources, foodLasts, freeCarriers,
+  amountOf, describeResources, foodLasts, freeCarriers,
   type Level, type ResourceId, type StoredGood,
 } from './economyContent';
 import { isFoodShort, planFood } from './foodContent';
+import { describeForged } from './forgeContent';
 import { formatDuration, formatPercent } from './format';
 import type { IconName } from './icons';
+import { balanceOf, MONEY_HINT, moneyRows } from './moneyContent';
+import { count, describeTrend, STEADY, stockVerdict } from './stockWords';
 import { countProfessions } from './trainingContent';
 import { buildAdvice } from './unlockContent';
 
@@ -44,14 +47,7 @@ export interface ResourceCardModel {
   jumps: readonly CardJump[];
 }
 
-type Body = Pick<ResourceCardModel, 'amount' | 'verdict' | 'rows' | 'sources' | 'uses' | 'advice' | 'jumps'>;
-
-/** Reicht die Nahrung kürzer, gilt sie der Karte als wenig, auch wenn noch niemand hungert. */
-/** Kleinere Änderungen je Minute sind Rauschen. */
-const STEADY = 0.5;
-
-const count = (amount: number, one: string, many: string, none: string): string =>
-  (amount === 0 ? none : `${amount} ${amount === 1 ? one : many}`);
+export type CardBody = Pick<ResourceCardModel, 'amount' | 'verdict' | 'rows' | 'sources' | 'uses' | 'advice' | 'jumps'>;
 
 const workers = (view: CityView, profession: ProfessionId): number => countProfessions(view).get(profession) ?? 0;
 
@@ -59,13 +55,6 @@ const workers = (view: CityView, profession: ProfessionId): number => countProfe
 function crew(view: CityView, profession: ProfessionId): string {
   const { name } = PROFESSIONS[profession];
   return count(workers(view, profession), name, name, `kein ${name}`);
-}
-
-export function describeTrend(perMinute: number | null): string {
-  if (perMinute === null) return 'wird noch beobachtet';
-  if (Math.abs(perMinute) < STEADY) return 'bleibt etwa gleich';
-  const amount = Math.max(1, Math.round(Math.abs(perMinute)));
-  return perMinute > 0 ? `steigt, etwa ${amount} je min` : `sinkt, etwa ${amount} je min`;
 }
 
 const nameOf = (type: BuildingId, nation: NationId): string => BUILDINGS[type].names[nation];
@@ -93,7 +82,7 @@ function vacancyStep(view: CityView): string[] {
 
 const moreRoom = ({ realm }: CityView): string => `Das schafft mehr Platz: ${buildAdvice(realm, 'warehouse')}`;
 
-function describeFood(view: CityView, level: Level, trend: number | null): Body {
+function describeFood(view: CityView, level: Level, trend: number | null): CardBody {
   const { citizens, city: { nation, storage } } = view;
   const special = NATIONS[nation].goods.special;
   const farm = nameOf('plantation', nation);
@@ -132,7 +121,7 @@ function describeFood(view: CityView, level: Level, trend: number | null): Body 
   };
 }
 
-function describeMaterial(view: CityView, good: 'wood' | 'stone', level: Level, trend: number | null): Body {
+function describeMaterial(view: CityView, good: 'wood' | 'stone', level: Level, trend: number | null): CardBody {
   const wood = good === 'wood';
   const profession = wood ? 'woodcutter' : 'stonemason';
   const { name } = PROFESSIONS[profession];
@@ -157,16 +146,7 @@ function describeMaterial(view: CityView, good: 'wood' | 'stone', level: Level, 
   };
 }
 
-function stockVerdict(level: Level): string {
-  switch (level) {
-    case 'full': return 'Dein Lager ist voll: Mehr passt nicht hinein.';
-    case 'low': return 'Das ist wenig.';
-    case 'empty': return 'Es ist nichts mehr da. Baustellen müssen warten.';
-    case 'normal': return 'Das reicht erst einmal.';
-  }
-}
-
-function describeSpecial(view: CityView, level: Level, trend: number | null): Body {
+function describeSpecial(view: CityView, level: Level, trend: number | null): CardBody {
   const { storage, nation } = view.city;
   const farm = nameOf('plantation', nation);
   const { all } = plantations(view);
@@ -188,7 +168,7 @@ function describeSpecial(view: CityView, level: Level, trend: number | null): Bo
   };
 }
 
-function describeLuxury(view: CityView, level: Level, trend: number | null): Body {
+function describeLuxury(view: CityView, level: Level, trend: number | null): CardBody {
   const { city: { nation, storage, buildings }, realm } = view;
   const { names, operator } = BUILDINGS.luxuryFactory;
   const factories = buildings.filter(({ type }) => type === 'luxuryFactory');
@@ -216,7 +196,7 @@ function describeLuxury(view: CityView, level: Level, trend: number | null): Bod
   };
 }
 
-function describeCarrierCard(view: CityView): Body {
+function describeCarrierCard(view: CityView): CardBody {
   const { citizens, realm, city: { population } } = view;
   const free = freeCarriers(view);
   const isFull = citizens.length >= population.limit;
@@ -242,19 +222,19 @@ function describeCarrierCard(view: CityView): Body {
   };
 }
 
-function describeGoldCard(view: CityView, level: Level): Body {
-  const balance = balanceOf(view.realm.finance);
+function describeGoldCard(view: CityView, level: Level): CardBody {
+  const balance = balanceOf(view.realm);
   const verdict = level === 'empty' ? 'Dein Gold ist aufgebraucht.'
     : level === 'low' ? 'Das ist wenig, und es wird weniger.'
       : balance < 0 ? 'Noch ist es genug, aber es wird weniger.' : 'Es wird von selbst mehr.';
   return {
     amount: String(Math.floor(view.realm.finance.gold)),
     verdict: `${verdict} Gold braucht keinen Platz im Lager.`,
-    rows: financeRows(view),
+    rows: moneyRows(view),
     sources: [{ name: 'Steuern', text: 'Jeder Bürger zahlt sie von selbst.', now: count(view.citizens.length, 'Bürger', 'Bürger', 'niemand') }],
     uses: 'Neue Gebäude, jede Ausbildung und die Forschung kosten Gold. Fertige Gebäude kosten Unterhalt.',
     advice: {
-      steps: ['Mehr und zufriedene Bürger zahlen mehr Steuern.', 'Pausierte Gebäude kosten keinen Unterhalt, arbeiten aber auch nicht.'],
+      steps: [MONEY_HINT, 'Pausierte Gebäude kosten keinen Unterhalt, arbeiten aber auch nicht.'],
       urgent: level !== 'normal',
     },
     jumps: ['overview', 'research'],
@@ -265,10 +245,11 @@ function describeGoldCard(view: CityView, level: Level): Body {
 export function describeResourceCard(view: CityView, id: ResourceId, trend: (good: StoredGood) => number | null): ResourceCardModel {
   const entry = describeResources(view).find((resource) => resource.id === id);
   const level = entry?.level ?? 'normal';
-  const body = ((): Body => {
+  const body = ((): CardBody => {
     switch (id) {
       case 'food': return describeFood(view, level, trend('food'));
       case 'wood': case 'stone': return describeMaterial(view, id, level, trend(id));
+      case 'iron': case 'weapons': return describeForged(view, id, level, trend(id));
       case 'luxury': return describeLuxury(view, level, trend('luxury'));
       case 'special': return describeSpecial(view, level, trend('special'));
       case 'carriers': return describeCarrierCard(view);

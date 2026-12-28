@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { TAX_PER_CITIZEN } from '../city/finance';
 import { WISH_GAP_SECONDS, WISH_GRACE_SECONDS } from '../city/wishes';
 import type { BuildingId, BuildingState } from '../core/contracts';
 import { BUILDINGS } from '../data/buildings';
@@ -33,7 +34,7 @@ describe('Motivation', () => {
     world.run(300);
     const sum = home.morale.causes.reduce((total, { points }) => total + points, 0);
     expect(home.morale.motivation).toBeCloseTo(sum);
-    expect(home.budget.taxIncome).toBe(Math.round(4 * 3 * (0.5 + sum / 100)));
+    expect(home.budget.taxIncome).toBe(Math.round(4 * TAX_PER_CITIZEN * (0.5 + sum / 100)));
     const sizes = home.morale.causes.map(({ points }) => Math.abs(points));
     expect(sizes).toEqual([...sizes].sort((a, b) => b - a));
     expect(sizes).not.toContain(0);
@@ -48,6 +49,28 @@ describe('Motivation', () => {
     world.home.storage.stock.luxury = 5;
     world.run(900);
     expect(world.home.morale.motivation).toBeGreaterThanOrEqual(95);
+  });
+
+  it('fremde Genussmittel zählen deutlich mehr als das eigene, jedes weitere Volk etwas dazu', () => {
+    const world = town(4);
+    const { storage } = world.home;
+    storage.stock.luxury = 5;
+    world.run(1);
+    const own = pointsOf(world, 'luxury');
+    // Das eigene Volk steht nie in den Fremdwaren, zählt dort also auch nichts.
+    storage.delicacies.khitari = 5;
+    world.run(1);
+    expect(pointsOf(world, 'delicacy')).toBe(0);
+    storage.delicacies.azurier = 3;
+    world.run(1);
+    const one = pointsOf(world, 'delicacy');
+    expect(one).toBeGreaterThanOrEqual(own * 1.5);
+    storage.delicacies.sylvaris = 0.4;
+    world.run(1);
+    const two = pointsOf(world, 'delicacy');
+    expect(two).toBeGreaterThan(one);
+    expect(two - one).toBeLessThan(own);
+    expect(pointsOf(world, 'luxury')).toBe(own);
   });
 
   it('eine Bank hebt die Steuern, eine zweite nicht', () => {
@@ -129,7 +152,7 @@ describe('Verfall', () => {
     expect(count(world, 'buildingCollapsed')).toBe(1);
     expect([...state.map.buildingAt]).not.toContain(house.id);
     expect(state.rubble.length).toBeGreaterThan(0);
-    expect(city.damage(find(world, 'townHall'), 1e9)).toBe(false);
+    expect(city.damage(find(world, 'townHall'), 1e9, 'crime')).toBe(false);
     expect(count(world, 'motivationLow')).toBeLessThan(35);
   });
 
@@ -140,17 +163,17 @@ describe('Verfall', () => {
     const school = find(world, 'school');
     expect(city.restore(house.id)).toEqual({ ok: false, reason: 'intact' });
     expect(city.restoreAll(home.id)).toEqual({ ok: false, reason: 'intact' });
-    city.damage(house, house.maxHp * 0.5);
-    city.damage(school, school.maxHp * 0.7);
+    city.damage(house, house.maxHp * 0.5, 'crime');
+    city.damage(school, school.maxHp * 0.7, 'crime');
     realm.research.known = [...START_TECHS];
     realm.finance.gold = 21;
     expect(city.restoreAll(home.id)).toEqual({ ok: true });
     expect([school.hp, house.hp, realm.finance.gold]).toEqual([school.maxHp, house.maxHp * 0.5, 0]);
     expect(city.restoreAll(home.id)).toEqual({ ok: false, reason: 'gold' });
     expect(city.restore(999_999)).toEqual({ ok: false, reason: 'notFound' });
-    expect(city.damage(house, 1e6)).toBe(true);
+    expect(city.damage(house, 1e6, 'crime')).toBe(true);
     expect(home.buildings).not.toContain(house);
-    expect(city.damage(house, 1)).toBe(false);
+    expect(city.damage(house, 1, 'crime')).toBe(false);
   });
 });
 
@@ -159,7 +182,7 @@ describe('Auswege', () => {
     const world = town(residents);
     const { home, city, realm } = world;
     for (const type of ['tavern', 'police', 'laboratory', 'warehouse', 'temple', 'plantation'] as const) finish(world, placeSite(world, type));
-    for (const b of home.buildings) city.damage(b, b.maxHp * 0.5);
+    for (const b of home.buildings) city.damage(b, b.maxHp * 0.5, 'crime');
     home.morale.motivation = 0;
     home.morale.crime = 100;
     realm.finance.gold = 0;

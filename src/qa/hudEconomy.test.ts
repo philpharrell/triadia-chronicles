@@ -1,3 +1,4 @@
+import { PLAYER } from './helpers';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { BuildingState, CitizenState, PointTarget, ProfessionId, RealmState, SettlementState, SimState } from '../core/contracts';
 import { BUILDINGS } from '../data/buildings';
@@ -8,7 +9,7 @@ import { TECHNOLOGIES } from '../data/technologies';
 import { Simulation } from '../sim/Simulation';
 import { BUILD_MENU, describeBuildOption, placementHint } from '../ui/buildContent';
 import {
-  buildingRows, demolishNote, describeConversion, describeConvertNow, describeStatus, financeRows, isPausable, needsAttention, populationRows,
+  buildingRows, demolishNote, describeConversion, describeConvertNow, describeStatus, isPausable, needsAttention, populationRows,
 } from '../ui/buildingContent';
 import { viewOfCity, type CityView } from '../ui/cityView';
 import { describeResources, foodLasts, freeCarriers } from '../ui/economyContent';
@@ -39,7 +40,7 @@ beforeEach(() => {
 describe('Ressourcenleiste', () => {
   it('zeigt alle Einträge mit Bestand, Kapazität und Zustand', () => {
     Object.assign(city.storage.stock, { wood: 3, stone: 25, food: 0, special: 0 });
-    expect(describeResources(view()).map(({ id }) => id)).toEqual(['wood', 'stone', 'food', 'special', 'luxury', 'carriers', 'gold']);
+    expect(describeResources(view()).map(({ id }) => id)).toEqual(['wood', 'stone', 'food', 'special', 'luxury', 'iron', 'weapons', 'carriers', 'gold']);
     expect(entry('wood')).toMatchObject({ value: '3', extra: '/25', level: 'low', fill: 0.12 });
     expect(entry('stone').level).toBe('full');
     expect(entry('food').level).toBe('empty');
@@ -94,9 +95,9 @@ describe('Baumenü', () => {
       const { locked, note } = describeBuildOption(view(), type);
       const spot = spots.find(({ x, y }) => sim.city.checkPlacement(type, x, y).problems.length === 0);
       const { x, y } = must(spot, type);
-      const answer = sim.city.place(type, x, y);
+      const answer = sim.city.place(PLAYER, type, x, y);
       expect(locked !== null, type).toBe(!answer.ok && answer.reason === 'unknownTech');
-      if (locked) expect(note).toBe(`Erst ${TECHNOLOGIES[locked].name}`);
+      if (locked) expect(note).toBe(`Forschung: ${TECHNOLOGIES[locked].name}`);
     }
     unlockAll(sim);
     for (const type of BUILD_MENU) expect(describeBuildOption(view(), type).locked, type).toBeNull();
@@ -187,14 +188,12 @@ describe('Gebäudemenü', () => {
     expect(describeConversion(view())).toContain('ganze Ernte');
   });
 
-  it('erklärt Zuwachs und Bilanz', () => {
+  it('erklärt den Zuwachs', () => {
     expect(valueOf(populationRows(view()), 'Bürger')).toBe('6 von 6');
     expect(valueOf(populationRows(view()), 'Zuwachs')).toBe('kein Platz');
     city.population.limit = 9;
     city.population.hunger = 'scarce';
     expect(valueOf(populationRows(view()), 'Zuwachs')).toBe('Nahrung fehlt');
-    const { taxIncome, upkeep } = realm.finance;
-    expect(valueOf(financeRows(view()), 'Bilanz')).toBe(formatSigned(taxIncome - upkeep - realm.finance.researchSpending));
     expect([formatSigned(0), formatSigned(-4), formatDuration(33.2), formatDuration(200), formatDuration(Infinity)])
       .toEqual(['±0', '−4', '34 s', '3 min', 'unbegrenzt']);
   });

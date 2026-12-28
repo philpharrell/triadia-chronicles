@@ -1,8 +1,10 @@
-import { Fog, type GameController, type SettlementState, type SimState, type TilePos } from '../core/contracts';
+import { Fog, type GameController, type SettlementState, type SimState, type TilePos, type UnitState } from '../core/contracts';
 import { tileToWorld } from '../core/iso';
-import { tileIndex, wrap } from '../core/torus';
+import { atWar } from '../core/realm';
+import { wrap } from '../core/torus';
 import { NATIONS } from '../data/nations';
 import { el, type HudPart } from './dom';
+import { fogAt } from './fogView';
 import { createGroundLayer } from './minimapGround';
 import { isInsideMap, minimapAspect, minimapToTile, worldBounds, wrapShifts } from './minimapMath';
 
@@ -60,16 +62,22 @@ export function createMinimap(game: GameController): HudPart {
   };
   const usePixelSpace = (): void => context.setTransform(1, 0, 0, 1, 0, 0);
 
-  const drawTerritory = ({ map }: SimState, { id, center, nation, territory: r }: SettlementState, unit: number): void => {
+  const addCircle = ({ map }: SimState, at: TilePos, r: number): void => {
+    for (const sx of wrapShifts(at.x - r, at.x + r, map.width)) {
+      for (const sy of wrapShifts(at.y - r, at.y + r, map.height)) {
+        context.moveTo(at.x + sx + r, at.y + sy);
+        context.arc(at.x + sx, at.y + sy, r, 0, Math.PI * 2);
+      }
+    }
+  };
+
+  /** Stadtgebiet und der Umkreis der Außenposten. */
+  const drawTerritory = (state: SimState, { id, center, nation, territory, outposts }: SettlementState, unit: number): void => {
     const color = NATIONS[nation].colors.primary;
     useTileSpace();
     context.beginPath();
-    for (const sx of wrapShifts(center.x - r, center.x + r, map.width)) {
-      for (const sy of wrapShifts(center.y - r, center.y + r, map.height)) {
-        context.moveTo(center.x + sx + r, center.y + sy);
-        context.arc(center.x + sx, center.y + sy, r, 0, Math.PI * 2);
-      }
-    }
+    addCircle(state, center, territory);
+    for (const outpost of outposts) addCircle(state, outpost, outpost.radius);
     context.globalAlpha = 0.16;
     context.fillStyle = color;
     context.fill();
@@ -120,6 +128,30 @@ export function createMinimap(game: GameController): HudPart {
     context.fill();
   };
 
+  /** Truppen als größere Punkte in der Farbe ihres Volkes. Wer mit dir im Krieg ist, trägt einen roten Rand. */
+  const drawTroops = (state: SimState, units: readonly UnitState[], unit: number): void => {
+    const player = game.realm.id;
+    for (const realm of state.realms) {
+      const troops = units.filter(({ realmId }) => realmId === realm.id);
+      if (troops.length === 0) continue;
+      drawDots(troops, atWar(state, player, realm.id) ? CRIMINAL_COLOR : '#fffaf0', 3.4, unit);
+      drawDots(troops, NATIONS[realm.nation].colors.primary, 2.3, unit);
+    }
+  };
+
+  /** Pulsierender Ring um eine Stadt, die angegriffen wird. */
+  const drawAlarm = (at: TilePos, unit: number): void => {
+    const { x, y } = project(at.x, at.y);
+    const beat = (performance.now() / 900) % 1;
+    context.beginPath();
+    context.arc(x, y, (6 + beat * 12) * unit, 0, Math.PI * 2);
+    context.globalAlpha = 1 - beat * 0.7;
+    context.lineWidth = 2.5 * unit;
+    context.strokeStyle = CRIMINAL_COLOR;
+    context.stroke();
+    context.globalAlpha = 1;
+  };
+
   const drawViewport = (state: SimState, unit: number): void => {
     const { map } = state;
     const corners = game.camera.corners();
@@ -147,7 +179,8 @@ export function createMinimap(game: GameController): HudPart {
 
   const draw = (dt: number): void => {
     const { state } = game;
-    const { map, fog, animals, citizens, criminals, cities } = state;
+    const { map, animals, citizens, criminals, cities, units, clock } = state;
+    const player = game.realm.id;
     fitBackingStore();
     ground.refresh(state, dt);
     const unit = canvas.width / cssWidth;
@@ -160,14 +193,23 @@ export function createMinimap(game: GameController): HudPart {
     context.rect(0, 0, map.width, map.height);
     context.clip();
     context.drawImage(ground.canvas, 0, 0);
-    for (const city of cities) drawTerritory(state, city, unit);
+    const isSeen = (at: TilePos): boolean => fogAt(state, at) === Fog.Visible;
+    const isKnown = (at: TilePos): boolean => fogAt(state, at) !== Fog.Hidden;
+    // Von Nachbarn erscheint nur, was schon entdeckt ist, Figuren nur in Sichtweite.
+    const shownCities = cities.map((city) => (
+      city.realmId === player ? city : { ...city, buildings: city.buildings.filter(isKnown), outposts: city.outposts.filter(isKnown) }
+    )).filter(({ realmId, center }) => realmId === player || isKnown(center));
+    const homes = new Set(cities.filter(({ realmId }) => realmId === player).map(({ id }) => id));
+    for (const city of shownCities) drawTerritory(state, city, unit);
     drawRubble(state);
-    for (const city of cities) drawBuildings(state, city);
-    const isSeen = (at: TilePos): boolean => !fog.enabled || fog.values[tileIndex(map, at.x, at.y)] === Fog.Visible;
+    for (const city of shownCities) drawBuildings(state, city);
     drawDots(animals.filter(isSeen), ANIMAL_COLOR, 1.3, unit);
-    drawDots(citizens, '#2b1d12', 1.9, unit);
-    drawDots(citizens, '#fffaf0', 1.2, unit);
+    const people = citizens.filter((citizen) => homes.has(citizen.cityId) || isSeen(citizen));
+    drawDots(people, '#2b1d12', 1.9, unit);
+    drawDots(people, '#fffaf0', 1.2, unit);
     drawDots(criminals.filter(isSeen), CRIMINAL_COLOR, 2, unit);
+    drawTroops(state, units.filter((troop) => troop.realmId === player || isSeen(troop)), unit);
+    for (const city of cities) if (homes.has(city.id) && city.alarmUntil > clock.seconds) drawAlarm(city.center, unit);
     drawViewport(state, unit);
     context.restore();
   };

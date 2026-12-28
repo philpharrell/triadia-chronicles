@@ -99,7 +99,7 @@ function probe({ image, width, height, anchorX, anchorY }: Source): (x: number, 
   };
 }
 
-function overlay(source: Source, tiles: readonly Tile[], level: WearLevel, seed: number): Surface {
+function overlay(source: Source, tiles: readonly Tile[], level: WearLevel, seed: number, rocky = false): Surface {
   const { width, height, anchorX, anchorY, image } = source;
   const surface = createSurface(width, height, anchorX, anchorY, WEAR_SCALE);
   const { ctx } = surface;
@@ -115,8 +115,8 @@ function overlay(source: Source, tiles: readonly Tile[], level: WearLevel, seed:
   const roofs = seen.filter(({ roof }) => roof);
   const walls: Spot[] = seen.filter(({ roof }) => !roof).map((tile) => ({ at: tile.center, tile }));
   const surfaces: Spot[] = seen.map((tile) => ({ at: tile.center, tile }));
-  // Eigene Bilder verraten nicht, was Wand oder Dach ist: gleichmäßig über die deckende Fläche.
-  for (let i = 0; seen.length === 0 && i < 900; i += 1) {
+  // Eigene Bilder verraten nicht, was Wand oder Dach ist, und der Fels einer Mine hat keine Kacheln: gleichmäßig über die deckende Fläche.
+  for (let i = 0; (rocky || seen.length === 0) && i < 900; i += 1) {
     const at: Point = [(rng() - 0.5) * width * 0.8, -rng() * anchorY];
     if (look(...at)[3] <= 240 || look(at[0], at[1] - 5)[3] <= 240) continue;
     surfaces.push({ at, tile: null });
@@ -151,10 +151,14 @@ function overlay(source: Source, tiles: readonly Tile[], level: WearLevel, seed:
   return surface;
 }
 
-export function paintWear(nation: NationId, type: BuildingId, level: WearLevel): Surface {
-  const { result: { surface }, tiles } = recordTiles(() => paintBuilding(nation, type, type === 'plantation' ? { part: 'base' } : {}));
+const mirror = ([x, y]: Point): Point => [-x, y];
+
+export function paintWear(nation: NationId, type: BuildingId, level: WearLevel, turned = false): Surface {
+  const { result: { surface }, tiles } = recordTiles(() => paintBuilding(nation, type, { turned, part: type === 'plantation' ? 'base' : 'whole' }));
   const { canvas, width, height, anchorX, anchorY } = surface;
-  return overlay({ image: canvas, width, height, anchorX, anchorY }, tiles, level, type.length * 57 + nation.length);
+  // Ein gedrehtes Haus merkt sich seine Kacheln so, wie sie vor dem Spiegeln lagen.
+  const placed = turned ? tiles.map((tile) => ({ ...tile, center: mirror(tile.center), points: tile.points.map(mirror) })) : tiles;
+  return overlay({ image: canvas, width, height, anchorX, anchorY }, placed, level, type.length * 57 + nation.length, type === 'mine');
 }
 
 /** Auflage für ein eigenes PNG, allein aus dessen Umriss. */

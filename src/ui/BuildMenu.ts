@@ -30,7 +30,7 @@ export function createBuildMenu(game: GameController, feedback: Feedback, naviga
     const button = el('button', 'hud-plan');
     button.type = 'button';
     const crest = el('span', 'hud-crest');
-    crest.append(icon(BUILD_ICONS[type] ?? 'building'));
+    crest.append(icon(BUILD_ICONS[type]));
     const name = el('strong', 'hud-plan-name');
     const purpose = el('span', 'hud-plan-purpose');
     const cost = el('span', 'hud-plan-cost');
@@ -75,12 +75,16 @@ export function createBuildMenu(game: GameController, feedback: Feedback, naviga
       },
     };
   };
-  const columns = BUILD_GROUPS.map(({ title, types }) => ({ title, cards: types.map(createCard) }));
+  const groups = BUILD_GROUPS.map(({ title, types, column }) => ({ title, column, cards: types.map(createCard) }));
+  const columns = [...new Set(groups.map(({ column }) => column))].map((column) => {
+    const stacked = groups.filter((group) => group.column === column);
+    return { stacked, cards: stacked.flatMap(({ cards }) => cards) };
+  });
   const items = columns.flatMap(({ cards }) => cards);
   const plans = el('div', 'hud-plans');
-  plans.append(...columns.map(({ title, cards }) => {
+  plans.append(...columns.map(({ stacked }) => {
     const group = el('section', 'hud-plan-group');
-    group.append(el('h3', 'hud-tier-title', title), ...cards.map(({ button }) => button));
+    group.append(...stacked.flatMap(({ title, cards }) => [el('h3', 'hud-tier-title', title), ...cards.map(({ button }) => button)]));
     return group;
   }));
   element.append(header, plans);
@@ -108,7 +112,7 @@ export function createBuildMenu(game: GameController, feedback: Feedback, naviga
 
   const due = createThrottle(0.25);
   const offs = [
-    game.on('nationChanged', refresh), game.on('stateReplaced', refresh), game.on('cityChanged', refresh), game.on('researchChanged', refresh),
+    game.on('stateReplaced', refresh), game.on('cityChanged', refresh), game.on('researchChanged', refresh),
   ];
   return {
     element,

@@ -1,5 +1,5 @@
-import type { BuildingState, CitizenState, ProfessionId, SimState } from '../core/contracts';
-import { knows } from '../core/realm';
+import type { BuildingState, CitizenState, ProfessionId, SimState, TechId } from '../core/contracts';
+import { isLastOutside } from '../citizens/fieldWork';
 import { BUILDINGS } from '../data/buildings';
 import { PROFESSIONS } from '../data/professions';
 import { TECHNOLOGIES } from '../data/technologies';
@@ -7,7 +7,7 @@ import { viewOfBuilding } from './cityView';
 import { trainingOrders } from './economyContent';
 import { TASK_LABELS, forBuilding } from './labels';
 import { availableByProfession, describeQueue, TRAINABLE } from './trainingContent';
-import { techOfProfession } from './unlockContent';
+import { missingTechForJob } from './unlockContent';
 
 export interface PostPerson { id: number; name: string; state: string }
 
@@ -19,6 +19,8 @@ export interface PostModel {
   successor: (PostPerson & { progress: number }) | null;
   /** Erklärt einen leeren Posten. */
   hint: string;
+  /** Diese Technologie fehlt noch, bevor jemand den Beruf lernen kann. */
+  locked: TechId | null;
 }
 
 /** Beruf, den der Posten verlangt. Null, wenn hier niemand eingeteilt werden kann. */
@@ -48,13 +50,19 @@ export function describePost(state: SimState, building: BuildingState): PostMode
   const profession = postOf(building);
   if (!profession) return null;
   const citizen = state.citizens.find(({ id }) => id === building.operatorId);
+  const { realm, city } = viewOfBuilding(state, building.id) ?? {};
+  const locked = realm ? missingTechForJob(realm, profession) : null;
+  const { name } = PROFESSIONS[profession];
+  const isNeededOutside = realm !== undefined && city !== undefined && isLastOutside(realm, city, state.citizens, profession);
   return {
     profession,
+    locked,
     holder: citizen ? { id: citizen.id, name: citizen.name, state: holderState(building, citizen) } : null,
     successor: successorOf(state, building.id),
-    hint: state.options.autoOperators
-      ? `Wer frei und ${PROFESSIONS[profession].name} ist, übernimmt von selbst. Du kannst auch jemanden auswählen.`
-      : 'Hier arbeitet niemand, bis du jemanden zuweist.',
+    hint: locked ? `${name}: erst nach der Forschung ${TECHNOLOGIES[locked].name}. Danach lernt jemand den Beruf in der Schule.`
+      : isNeededOutside ? `Dein einziger ${name} wird draußen gebraucht. Bilde hier noch einen aus.`
+      : state.options.autoOperators ? `Wer frei und ${name} ist, übernimmt von selbst. Du kannst auch jemanden auswählen.`
+        : 'Hier arbeitet niemand, bis du jemanden zuweist.',
   };
 }
 
@@ -66,12 +74,17 @@ export interface Candidate {
   isPosted: boolean;
 }
 
+/** Die Mine nimmt dem Dorf sonst unbemerkt den einzigen, der Baumaterial holt. */
+const LAST_MASON = 'ist frei, aber danach bricht niemand mehr Stein';
+
 /** Alle anderen mit dem passenden Beruf und alle, die ihn gerade lernen. Wer frei ist, steht vorn. */
 export function describeCandidates(state: SimState, building: BuildingState): Candidate[] {
   const profession = postOf(building);
   const { citizens = [], city } = viewOfBuilding(state, building.id) ?? {};
   const orders = trainingOrders(state);
   const ranked: (Candidate & { rank: number })[] = [];
+  const free = citizens.filter(({ id, profession: current }) => current === profession && !city?.buildings.some(({ operatorId }) => operatorId === id));
+  const isLastMason = profession === 'stonemason' && free.length === 1;
   for (const { id, name, profession: current, task } of citizens) {
     if (id === building.operatorId) continue;
     const order = orders.get(id);
@@ -82,7 +95,7 @@ export function describeCandidates(state: SimState, building: BuildingState): Ca
     if (current !== profession) continue;
     const post = city?.buildings.find(({ operatorId }) => operatorId === id);
     if (post) ranked.push({ id, name, doing: `arbeitet ${forBuilding(post)} und fehlt dann dort`, isPosted: true, rank: 2 });
-    else ranked.push({ id, name, doing: task === 'free' ? 'ist frei' : `ist frei, ${TASK_LABELS[task]}`, isPosted: false, rank: 0 });
+    else ranked.push({ id, name, doing: isLastMason ? LAST_MASON : task === 'free' ? 'ist frei' : `ist frei, ${TASK_LABELS[task]}`, isPosted: false, rank: 0 });
   }
   return ranked.sort((a, b) => a.rank - b.rank).map(({ id, name, doing, isPosted }) => ({ id, name, doing, isPosted }));
 }
@@ -102,8 +115,8 @@ export function describeTrainingOffer(state: SimState, building: BuildingState):
   if (!profession || !view) return null;
   const { cost, trainingSeconds, name } = PROFESSIONS[profession];
   const available = availableByProfession(view);
-  const tech = techOfProfession(profession);
-  if (tech && !knows(view.realm, tech)) {
+  const tech = missingTechForJob(view.realm, profession);
+  if (tech) {
     return { sources: [], terms: `Für den Beruf ${name} musst du erst ${TECHNOLOGIES[tech].name} erforschen.`, short: true };
   }
   const holder = state.citizens.find(({ id }) => id === building.operatorId);

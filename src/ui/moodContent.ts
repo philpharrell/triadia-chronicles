@@ -1,17 +1,19 @@
 /** Stimmung, Wünsche und nächste Schritte einer Stadt in einfachen Worten. */
 import type { BuildingId, MoraleCause, NationId, RealmState, TechId, Wish } from '../core/contracts';
 import { restorePrice } from '../core/realm';
+import { isLastOutside } from '../citizens/fieldWork';
 import { BUILDINGS } from '../data/buildings';
 import { NATIONS } from '../data/nations';
 import { CRIME_POPULATION, DECAY_MOTIVATION, GROWTH_MOTIVATION } from '../data/rules';
 import { TECHNOLOGIES } from '../data/technologies';
 import { describeStatus } from './buildingContent';
 import type { CityView } from './cityView';
-import { balanceOf, countWorkers, foodLasts } from './economyContent';
+import { countGatherers, foodLasts } from './economyContent';
 import { isFoodShort, isStorageSmall, planFood } from './foodContent';
 import { formatDuration } from './format';
-import { describeIdeas } from './ideas';
+import { describeIdeas, suggestResearch } from './ideas';
 import { asObject } from './labels';
+import { balanceOf } from './moneyContent';
 import { buildingForWish, finished, leadToBuilding, leadToMore, type Lead } from './leads';
 import { describeResearch } from './techContent';
 import { buildOrSave, missingTechFor } from './unlockContent';
@@ -53,6 +55,7 @@ const CAUSES: Readonly<Record<Exclude<MoraleCause, BuildingId>, (nation: NationI
   food: (_, good) => (good ? 'Genug zu essen' : 'Zu wenig Nahrung'),
   housing: (_, good) => (good ? 'Genug Wohnraum' : 'Zu wenig Wohnraum'),
   luxury: (nation) => NATIONS[nation].goods.luxury,
+  delicacy: () => 'Genussmittel der Nachbarn',
   crime: () => 'Kriminalität',
   wishes: () => 'Unerfüllte Wünsche',
   decay: () => 'Beschädigte Gebäude',
@@ -124,6 +127,9 @@ export const cityRestorePrice = ({ realm, city }: CityView): number => (
   city.buildings.reduce((sum, building) => sum + restorePrice(realm, building), 0)
 );
 
+/** Ab so vielen wartenden Baustellen lohnt ein weiterer Holzfäller oder Steinmetz. */
+const CROWDED_SITES = 2;
+
 /** Ohne sie geht das Baumaterial früh zur Neige. */
 const GATHERERS = [
   { good: 'stone', profession: 'stonemason', text: 'Niemand bricht Stein, und dein Vorrat reicht nicht lange.' },
@@ -154,7 +160,7 @@ export function describeNextSteps(view: CityView): NextStep[] {
     const { advice, lead, isUnderway } = planFood(view);
     add(`Nahrung wird knapp. ${advice}`, lead, !isUnderway);
   }
-  const balance = balanceOf(finance);
+  const balance = balanceOf(realm);
   if (balance < 0 && finance.gold < -balance * 3) {
     if (finance.researchSpending > 0) add('Dein Gold geht zur Neige. Gib weniger für Forschung aus.', { to: 'research' }, true);
     else add('Dein Gold geht zur Neige. Pausiere Gebäude, die du gerade nicht brauchst.', { to: 'hall' }, true);
@@ -162,7 +168,8 @@ export function describeNextSteps(view: CityView): NextStep[] {
   const vacant = buildings.find(({ status, operatorId, paused }) => status === 'waiting' && operatorId === null && !paused);
   const operator = vacant && BUILDINGS[vacant.type].operator;
   if (vacant && operator) {
-    add(`${BUILDINGS[vacant.type].names[city.nation]}: Teile einen ${asObject(operator)} ein.`, { to: 'building', id: vacant.id }, true);
+    const deed = isLastOutside(realm, city, citizens, operator) ? `Bilde dort noch einen ${asObject(operator)} aus` : `Teile einen ${asObject(operator)} ein`;
+    add(`${BUILDINGS[vacant.type].names[city.nation]}: ${deed}.`, { to: 'building', id: vacant.id }, true);
   }
   if (buildings.some(({ issue }) => issue === 'builder')) add('Eine Baustelle wartet. Bilde einen Baumeister aus.', { to: 'school' }, true);
   if (buildings.some(({ hp, maxHp, status }) => status !== 'site' && hp < maxHp * WORN)) {
@@ -175,12 +182,15 @@ export function describeNextSteps(view: CityView): NextStep[] {
     else if (!station && (lead.to !== 'research' || !isPlanned(realm, lead.tech))) add(`Kriminelle machen sich breit. ${policeAdvice(view)}`, lead, true);
   }
   for (const { good, profession, text } of GATHERERS) {
-    if (countWorkers(view, profession) > 0) continue;
-    const isMissing = buildings.some(({ type, status, delivered }) => (
+    const short = buildings.filter(({ type, status, delivered }) => (
       status === 'site' && BUILDINGS[type].cost[good] - delivered[good] > city.storage.stock[good]
-    ));
-    add(`${isMissing ? `Einer Baustelle fehlt ${NATIONS[city.nation].goods[good]}.` : text} Bilde in der Schule einen ${asObject(profession)} aus.`,
-      { to: 'school' }, isMissing);
+    )).length;
+    const count = countGatherers(view, profession);
+    // Einer genügt am Anfang. Warten mehrere Baustellen, kommt er nicht mehr hinterher.
+    if (count > 0 && (short < CROWDED_SITES || count >= short)) continue;
+    const name = NATIONS[city.nation].goods[good];
+    const need = short === 0 ? text : short === 1 ? `Einer Baustelle fehlt ${name}.` : `${short} Baustellen fehlt ${name}.`;
+    add(`${need} Bilde in der Schule ${count > 0 ? 'noch ' : ''}einen ${asObject(profession)} aus.`, { to: 'school' }, short > 0);
   }
   // Woran schon gebaut oder geforscht wird, braucht keinen Klick mehr.
   const wish = describeWishes(view).find(({ wish: wanted }) => {
@@ -193,7 +203,9 @@ export function describeNextSteps(view: CityView): NextStep[] {
   const isLabPlanned = buildings.some(({ type, status }) => type === 'laboratory' && status === 'site');
   if (research.isHalted && vacant?.type !== 'laboratory' && !(isLabPlanned && realm.research.queue.length > 0)) {
     const lead: Lead = isLabPlanned ? { to: 'research' } : research.action?.lead ?? { to: 'research' };
-    add(`${research.text.replace(/\.$/, '')}. ${research.help}`, lead);
+    const tip = realm.research.halt === 'noTarget' ? suggestResearch(view) : null;
+    if (tip) add(`${research.text} ${tip.text}`, tip.lead);
+    else add(`${research.text.replace(/\.$/, '')}. ${research.help}`, lead);
   }
   if (isStorageSmall(view) && !buildings.some(({ type, status }) => type === 'warehouse' && status === 'site')) {
     const lead = leadToMore(view, 'warehouse');

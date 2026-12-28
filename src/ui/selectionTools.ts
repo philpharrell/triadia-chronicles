@@ -1,13 +1,13 @@
-import { NATION_IDS, type NationId, type Selection, type SimState, type TilePos } from '../core/contracts';
+import type { CrowdKind, Selection, SimState, TilePos } from '../core/contracts';
 import { selectedCitizens } from '../core/selection';
 import { wrap, wrapDelta } from '../core/torus';
 import type { CityView } from './cityView';
 import { describeSelection } from './inspectorContent';
 
 /** Mitte einer Gruppe, auch wenn sie über die Kartennaht verteilt steht. */
-export function groupCentre(state: SimState, ids: readonly number[]): TilePos | null {
-  const { map } = state;
-  const members = state.citizens.filter(({ id }) => ids.includes(id));
+export function groupCentre({ map, citizens, units }: SimState, kind: CrowdKind, ids: readonly number[]): TilePos | null {
+  const crowd: readonly (TilePos & { id: number })[] = kind === 'unit' ? units : citizens;
+  const members = crowd.filter(({ id }) => ids.includes(id));
   const [first] = members;
   if (!first) return null;
   let dx = 0;
@@ -22,7 +22,8 @@ export function groupCentre(state: SimState, ids: readonly number[]): TilePos | 
 /** Ort der Auswahl für die Kamera, null wenn er gerade nicht bekannt ist. */
 export function selectionPlace(state: SimState, selection: Selection | null): TilePos | null {
   if (!selection) return null;
-  if (selection.kind === 'citizens') return groupCentre(state, selection.ids);
+  if (selection.kind === 'citizens') return groupCentre(state, 'citizen', selection.ids);
+  if (selection.kind === 'units') return groupCentre(state, 'unit', selection.ids);
   return describeSelection(state, selection)?.place ?? null;
 }
 
@@ -32,8 +33,4 @@ export function neighbourCitizen({ citizens }: Pick<CityView, 'citizens'>, selec
   const index = citizens.findIndex(({ id }) => id === current);
   const next = index === -1 ? (step === 1 ? 0 : citizens.length - 1) : (index + step + citizens.length) % citizens.length;
   return citizens[next]?.id ?? null;
-}
-
-export function nextNation(nation: NationId): NationId {
-  return NATION_IDS[(NATION_IDS.indexOf(nation) + 1) % NATION_IDS.length] ?? nation;
 }

@@ -1,4 +1,4 @@
-import type { MoraleCause, SettlementState } from '../core/contracts';
+import { NATION_IDS, type MoraleCause, type SettlementState } from '../core/contracts';
 import { CRIME_POPULATION } from '../data/rules';
 import { BUILDINGS } from '../data/buildings';
 import { WISH_GRACE_SECONDS } from './wishes';
@@ -9,6 +9,9 @@ const FOOD = { none: 5, scarce: -8, famine: -25 } as const;
 export const START_MOTIVATION = BASE + FOOD.none;
 const CROWDED = -6;
 const LUXURY = 10;
+/** Fremde Genussmittel sind etwas Besonderes: das erste Volk zählt viel, jedes weitere etwas dazu. */
+const DELICACY = 18;
+const MORE_DELICACIES = 6;
 /** Je Wunsch nach der Schonfrist. Mehr als drei wiegen nicht schwerer, sonst wäre eine große Stadt schnell verloren. */
 const WISH = -5;
 const MAX_WISHES = 3;
@@ -45,13 +48,15 @@ function damageShare({ buildings }: SettlementState): number {
 
 /** Größte Wirkung zuerst, ohne Nullen. Jede Art von Vergnügen zählt nur einmal. */
 export function causesOf(city: SettlementState, residents: number, now: number): { cause: MoraleCause; points: number }[] {
-  const { morale, population, storage, buildings } = city;
+  const { morale, nation, population, storage, buildings } = city;
   const causes = new Map<MoraleCause, number>([['base', BASE], ['food', FOOD[population.hunger]]]);
   if (residents > population.limit) causes.set('housing', CROWDED);
   for (const { type, status } of buildings) {
     if (status === 'active' && BUILDINGS[type].comfort > 0) causes.set(type, BUILDINGS[type].comfort);
   }
   if (storage.stock.luxury >= 1) causes.set('luxury', LUXURY);
+  const treats = NATION_IDS.filter((id) => id !== nation && storage.delicacies[id] > 0).length;
+  if (treats > 0) causes.set('delicacy', DELICACY + (treats - 1) * MORE_DELICACIES);
   const pressing = morale.wishes.filter(({ since }) => now - since >= WISH_GRACE_SECONDS).length;
   causes.set('wishes', WISH * Math.min(MAX_WISHES, pressing));
   causes.set('crime', Math.round((CRIME * morale.crime) / 100));
