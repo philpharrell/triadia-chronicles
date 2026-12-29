@@ -3,18 +3,20 @@ import {
   type AnimalState, type BuildingState, type CitizenState, type CriminalState, type PointTarget, type ResourceNode, type RubbleState,
   type SimState, type TerrainCode, type TilePos,
 } from '../core/contracts';
-import { buildingById, citiesOf, cityById, cityOfBuilding } from '../core/realm';
+import { isMarked } from '../core/clearing';
+import { buildingById, citiesOf, cityById, cityOfBuilding, playerRealm } from '../core/realm';
 import { tileIndex } from '../core/torus';
 import { BUILDINGS } from '../data/buildings';
 import { NATIONS } from '../data/nations';
 import { PROFESSIONS } from '../data/professions';
 import { buildingRows, describeStatus, type Row } from './buildingContent';
 import { playerNation } from './cityView';
-import { trainingOrders } from './economyContent';
+import { markedNote } from './clearingContent';
 import { fogAt } from './fogView';
 import { describeForeignBuilding, describeForeignCitizen, foreignCity } from './foreignContent';
 import { formatPercent, formatTile } from './format';
 import { ANIMAL_ACTIVITY, ANIMAL_LABELS, CRIMINAL_ACTIVITY, NODE_LABELS, TASK_LABELS, TERRAIN_LABELS } from './labels';
+import { describeTraining } from './trainingContent';
 import { describeUnit } from './unitContent';
 
 export interface InspectorModel {
@@ -75,7 +77,7 @@ function describeNode(state: SimState, node: ResourceNode): InspectorModel {
   return {
     title: NODE_LABELS[node.kind],
     subtitle: 'Rohstoff',
-    description: '',
+    description: isMarked(state, playerRealm(state), node.id) ? markedNote(node) : '',
     rows: [
       { label: 'Liefert', value: good },
       { label: 'Vorrat', value: `${Math.ceil(node.amount)} von ${Math.ceil(node.maxAmount)}` },
@@ -128,7 +130,7 @@ function describeAnimal(state: SimState, animal: AnimalState): InspectorModel {
 
 function describeCitizen(state: SimState, citizen: CitizenState): InspectorModel {
   const nation = NATIONS[citizen.nation];
-  const training = trainingOrders(state).get(citizen.id);
+  const training = describeTraining(state, citizen.id);
   const rows: Row[] = [
     { label: 'Tätigkeit', value: TASK_LABELS[citizen.task] },
     { label: 'Trägt', value: citizen.carrying ? nation.goods[citizen.carrying] : 'nichts' },
@@ -140,15 +142,15 @@ function describeCitizen(state: SimState, citizen: CitizenState): InspectorModel
     rows.push({ label: 'Betreibt', value: BUILDINGS[workplace.type].names[workplace.nation], target: { kind: 'building', id: workplace.id } });
   }
   if (citizen.order) rows.push({ label: 'Befehl', value: `zu ${formatTile(citizen.order.x, citizen.order.y)}` });
-  if (training) rows.push({ label: 'Neuer Beruf', value: PROFESSIONS[training.target].name });
+  if (training) rows.push({ label: 'Neuer Beruf', value: training.target });
   const post = buildingById(state, training?.postId ?? null);
   if (post) rows.push({ label: 'Übernimmt dann', value: BUILDINGS[post.type].names[post.nation], target: { kind: 'building', id: post.id } });
   return {
     title: citizen.name,
-    subtitle: PROFESSIONS[citizen.profession].name,
-    description: PROFESSIONS[citizen.profession].task,
+    subtitle: training ? `${PROFESSIONS[citizen.profession].name}, ${training.becomes}` : PROFESSIONS[citizen.profession].name,
+    description: training ? `${training.state[0]?.toUpperCase() ?? ''}${training.state.slice(1)}. ${training.duty}` : PROFESSIONS[citizen.profession].task,
     rows,
-    meter: training ? { label: training.arrived ? 'Ausbildung' : 'Auf dem Weg zur Schule', value: training.progress } : null,
+    meter: training ? { label: training.label, value: training.progress } : null,
     place: citizen,
   };
 }

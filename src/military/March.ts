@@ -10,6 +10,8 @@ import { isFlying, paceOf } from './soldier';
 
 /** Höchstzahl an Wegsuchen je Schritt. Wer leer ausgeht, sucht im nächsten Schritt. */
 export const MAX_ROUTES_PER_TICK = 10;
+/** So weit sucht eine Einheit den Ausgang, wenn auf ihr gebaut wurde. */
+const EXIT_RADIUS = 12;
 
 export class March {
   readonly nav: Navigator;
@@ -39,9 +41,18 @@ export class March {
 
   /** Eigene Kachel oder, wenn dort gebaut wurde, der nächste Ausgang. -1, wenn es keinen gibt. */
   startOf({ unit }: Soldier): number {
-    const { paths } = this.nav;
     const here = this.tileOf(unit);
-    return paths.isWalkable(here) ? here : paths.nearestWalkable(unit);
+    return this.nav.paths.isWalkable(here) ? here : this.exitFrom(here);
+  }
+
+  /** Nächster Ausgang aus dem Gebäude, von dem aus man auch zum Rathaus kommt. Sonst irgendeiner. */
+  private exitFrom(tile: number): number {
+    const { cities, map } = this.state;
+    const { paths, regions } = this.nav;
+    const id = map.buildingAt[tile];
+    const hall = cities.find(({ buildings }) => buildings.some((b) => b.id === id))?.buildings.find(({ type }) => type === 'townHall');
+    const near = hall ? regions.nearest(tile, regions.label(this.tileOf(hall.door)), EXIT_RADIUS) : -1;
+    return near === -1 ? paths.nearestWalkable(this.centerOf(tile)) : near;
   }
 
   /** Nächste Kachel im Umkreis, zu der die Einheit gelangt, oder -1. */
@@ -72,7 +83,7 @@ export class March {
   leaveBuilding(soldier: Soldier, dt: number): boolean {
     const { paths } = this.nav;
     if (this.canStand(soldier, this.tileOf(soldier.unit))) return false;
-    const exit = paths.nearestWalkable(soldier.unit);
+    const exit = this.exitFrom(this.tileOf(soldier.unit));
     if (exit === -1) return true;
     if (soldier.path[0] !== exit) this.nav.follow(soldier, [exit], -1);
     travel(this.state, paths, soldier, dt);

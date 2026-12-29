@@ -56,7 +56,7 @@ export class NatureLayer {
   private readonly shadows: SpritePool;
   private readonly glow: SpritePool;
   private readonly placed: Placed[] = [];
-  private readonly covered: View = { left: 0, top: 0, right: 0, bottom: 0, zoom: 0 };
+  private readonly covered: View = { left: 0, top: 0, right: 0, bottom: 0, zoom: 0, density: 1 };
   private detailed = false;
   private incomplete = true;
   private age = 0;

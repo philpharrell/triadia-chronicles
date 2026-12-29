@@ -23,7 +23,7 @@ describe('Baustelle', () => {
     let steps = 0;
     while (city.construct(site, STEP)) steps += 1;
     expect(site.construction).toBeCloseTo(8 / 12);
-    expect(steps).toBeLessThanOrEqual(Math.ceil((25 * 8) / 12 / STEP) + 1);
+    expect(steps).toBeLessThanOrEqual(Math.ceil((BUILDINGS.smallHouse.buildSeconds * 8) / 12 / STEP) + 1);
     city.deliver(site, 'stone', 4);
     while (city.construct(site, STEP)) steps += 1;
     expect(site.construction).toBe(1);

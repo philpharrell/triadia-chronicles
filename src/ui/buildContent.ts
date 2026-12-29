@@ -6,6 +6,7 @@ import { FOUNDING_SUPPLIES, OUTPOST_SLOTS } from '../data/rules';
 import { TECHNOLOGIES } from '../data/technologies';
 import type { CityView } from './cityView';
 import { amountOf } from './economyContent';
+import { formatSpan } from './format';
 import type { IconName } from './icons';
 import { REFUSALS } from './messages';
 import { missingTechFor } from './unlockContent';
@@ -88,7 +89,7 @@ export function describeBuildOption(view: CityView, type: BuildingId): BuildOpti
   const blocked = maxPerCity !== null && built >= maxPerCity ? 'cityLimit' : missing.gold > 0 ? 'gold' : null;
   // Holz und Stein dürfen fehlen: Die Baustelle wartet dann auf Nachschub.
   const later = [missing.wood > 0 ? `${missing.wood} Holz` : '', missing.stone > 0 ? `${missing.stone} Stein` : ''].filter(Boolean);
-  let note = `Bauzeit ${buildSeconds} s`;
+  let note = `Bauzeit ${formatSpan(buildSeconds)}`;
   if (locked) note = `Forschung: ${TECHNOLOGIES[locked].name}`;
   else if (blocked === 'cityLimit') note = REFUSALS.cityLimit;
   else if (blocked === 'gold') note = `Es fehlen ${missing.gold} Gold`;
@@ -98,7 +99,7 @@ export function describeBuildOption(view: CityView, type: BuildingId): BuildOpti
   if (operator) facts.push(`Hier arbeitet: ${PROFESSIONS[operator].name}`);
   facts.push(`Kostet ${cost.gold} Gold, ${cost.wood} Holz und ${cost.stone} Stein, danach ${upkeep} Gold Unterhalt.`);
   if (built > 0) facts.push(`Schon in ${city.name}: ${built}`);
-  if (!note.startsWith('Bauzeit')) facts.push(`Bauzeit ${buildSeconds} s`);
+  if (!note.startsWith('Bauzeit')) facts.push(`Bauzeit ${formatSpan(buildSeconds)}`);
   facts.push(locked ? `Dafür musst du erst ${TECHNOLOGIES[locked].name} erforschen.` : note);
   return {
     name: names[city.nation], purpose: purposeOf(type, city.nation), blocked, locked, note, facts,

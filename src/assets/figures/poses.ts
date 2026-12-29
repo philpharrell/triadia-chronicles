@@ -1,14 +1,27 @@
-export const CITIZEN_CLIPS = { idle: { from: 0, count: 2 }, walk: { from: 2, count: 8 }, work: { from: 10, count: 6 } } as const;
-export const CITIZEN_COLUMNS = 16;
+export const CITIZEN_CLIPS = { idle: { from: 0, count: 4 }, walk: { from: 4, count: 10 }, work: { from: 14, count: 6 } } as const;
+export const CITIZEN_COLUMNS = 20;
 
 /** Früheres Bogenformat, eigene PNGs in dieser Aufteilung funktionieren weiter und werden auf die neue Größe gebracht. */
-export const OLD_SHEET = { columns: 14, width: 34, height: 44, foot: 7, work: 4, grow: 1.15 } as const;
+export const OLD_SHEET = { columns: 14, width: 34, height: 44, foot: 7, walk: 8, work: 4, grow: 1.15 } as const;
+
+const OLD_CLIPS = { idle: [0, 2], walk: [2, OLD_SHEET.walk], work: [10, OLD_SHEET.work] } as const;
 
 /** Bild eines Bogens für Bewegung und Takt. `beat` zählt Einzelbilder. */
 export function citizenFrame(columns: number, clip: keyof typeof CITIZEN_CLIPS, beat: number): number {
+  if (columns === OLD_SHEET.columns) return OLD_CLIPS[clip][0] + (Math.floor(beat) % OLD_CLIPS[clip][1]);
   const { from, count } = CITIZEN_CLIPS[clip];
-  const frames = clip === 'work' && columns === OLD_SHEET.columns ? OLD_SHEET.work : count;
-  return from + (Math.floor(beat) % frames);
+  return from + (Math.floor(beat) % count);
+}
+
+/** Bild im Schritt, `phase` läuft je Schrittzyklus von 0 bis 1. */
+export const walkFrame = (columns: number, phase: number): number =>
+  citizenFrame(columns, 'walk', phase * (columns === OLD_SHEET.columns ? OLD_CLIPS.walk[1] : CITIZEN_CLIPS.walk.count));
+
+/** Ruhe: ein- und ausatmen (0, 1), ab und zu blinzeln (2) oder sich umsehen (3). */
+const REST = [0, 0, 1, 1, 0, 0, 1, 2, 0, 0, 1, 1, 0, 3, 3, 3, 3, 1, 0, 0, 1, 1, 2, 0] as const;
+export function restFrame(columns: number, beat: number): number {
+  if (columns === OLD_SHEET.columns) return Math.floor(beat / 2) % OLD_CLIPS.idle[1];
+  return CITIZEN_CLIPS.idle.from + (REST[Math.floor(beat) % REST.length] ?? 0);
 }
 
 /** Arbeitsbewegung eines Berufs. */
@@ -72,10 +85,11 @@ const LEFT: Partial<Record<Motion, readonly (readonly [number, number, number])[
 };
 
 export function poseOf(column: number, motion: Motion, stance: Stance = 'normal'): Pose {
-  const { idle, walk, work } = CITIZEN_CLIPS;
+  const { walk, work } = CITIZEN_CLIPS;
   const rest = { swing: 0, lift: 0, bob: 0, lean: 0, hand: null, tilt: 0.06, both: false, crouch: stance === 'sneak' ? 1.5 : 0 } as const;
-  if (stance === 'sneak' && column < walk.from) return { ...rest, bob: column * 0.4, lean: 2.2, hand: [2.4, -2.4], tilt: 0.5, both: true };
-  if (column < walk.from) return { ...rest, bob: (column - idle.from) * 0.5 };
+  const breath = column === 1 ? 1 : 0;
+  if (stance === 'sneak' && column < walk.from) return { ...rest, bob: breath * 0.4, lean: 2.2, hand: [2.4, -2.4], tilt: 0.5, both: true };
+  if (column < walk.from) return { ...rest, bob: breath * 0.45, tilt: 0.06 + breath * 0.02 };
   if (column < work.from) {
     const phase = ((column - walk.from) / walk.count) * Math.PI * 2;
     const run = { swing: Math.sin(phase) * 1.35, lift: Math.cos(phase) * 1.5, bob: Math.abs(Math.cos(phase)) * 1.7 };

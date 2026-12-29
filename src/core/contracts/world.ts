@@ -106,6 +106,8 @@ export interface SettlementState {
   readonly morale: MoraleState;
   /** Steuern und Unterhalt dieser Stadt je Finanzzyklus beim jetzigen Stand. */
   readonly budget: { taxIncome: number; upkeep: number };
+  /** Bäume und Felsen (Knoten-Ids), die als Nächstes ganz verschwinden sollen, zum Beispiel für einen Bauplatz. */
+  clearing: number[];
   /** Spielzeit in Sekunden, bis zu der die Stadt als angegriffen gilt. */
   alarmUntil: number;
 }

@@ -4,12 +4,14 @@ import { citiesOf, playerRealm } from '../../core/realm';
 import { ANIMAL_CLIPS } from '../../assets/figures/animals';
 import { STATURE } from '../../assets/figures/bodies';
 import { lookOf } from '../../assets/figures/costume';
-import { citizenFrame } from '../../assets/figures/poses';
+import { citizenFrame, restFrame, walkFrame } from '../../assets/figures/poses';
 import type { CarriedGood } from '../../assets/figures/goods';
 import type { SpriteKey } from '../../assets/spriteRegistry';
 import { SpritePool } from '../SpritePool';
 import type { Sprite2D } from '../TextureStore';
 import { forEachImage } from '../view';
+import type { Sharp } from './closeup';
+import { closeUp } from './closeup';
 import type { Gait } from './gait';
 import { drawFigure, Gaits } from './gait';
 import type { Frame, Layers } from './scene';
@@ -97,7 +99,7 @@ export class CreatureLayer {
     const shake = Math.sin(pain * 22) * 1.5 * pain;
     forEachImage(state.map, position.x, position.y, view, MARGIN, (x, y) => {
       this.shadow(frame, SHADOW_SIZE[animal.kind] ?? 0.6, x, y, alpha);
-      const sprite = this.figure(art, column, gait.facing, x + shake, y, alpha, hovered, jump);
+      const sprite = this.figure(art, column, gait.facing, x + shake, y, alpha, hovered, closeUp(frame, `animal/${animal.kind}`, art, column, gait.facing), jump);
       if (sprite && pain > 0.25) sprite.tint = HIT_TINT;
       if (raiding) this.crumbs(frame, animal.id, MOUTH[animal.kind] ?? 10, gait.facing, x, y, alpha);
     });
@@ -134,15 +136,15 @@ export class CreatureLayer {
     const size = art.own ? 1 : sizeOf(citizen.id);
     const beat = time * (state.clock.speed > 0 ? 1 : 0) + citizen.id * 0.37;
     const column = citizen.moving
-      ? citizenFrame(art.columns, 'walk', gait.phase * 8)
-      : citizen.activity === 'work' ? citizenFrame(art.columns, 'work', beat * WORK_BEAT) : citizenFrame(art.columns, 'idle', beat * 1.4);
+      ? walkFrame(art.columns, gait.phase)
+      : citizen.activity === 'work' ? citizenFrame(art.columns, 'work', beat * WORK_BEAT) : restFrame(art.columns, beat * 3);
     const position = entityAt(state, citizen, frame.alpha, this.spot);
     const hovered = frame.hover?.kind === 'citizen' && frame.hover.id === citizen.id;
     const good = goodOf(citizen);
     const load = good ? store.get(`goods/${citizen.nation}/${good}`) : null;
     forEachImage(state.map, position.x, position.y, view, MARGIN, (x, y) => {
       this.shadow(frame, shadow, x, y, alpha);
-      this.figure(art, column, gait.facing, x, y, alpha, hovered, 0, size);
+      this.figure(art, column, gait.facing, x, y, alpha, hovered, closeUp(frame, chasing ? `chase/${citizen.nation}` : citizenKey(citizen), art, column, gait.facing), 0, size);
       if (load) this.load(load, citizen.nation, gait, citizen.moving, x, y, alpha);
     });
   }
@@ -174,14 +176,14 @@ export class CreatureLayer {
     const beat = time * (state.clock.speed > 0 ? 1 : 0) + id * 0.37;
     const busy = !moving && (activity === 'steal' || activity === 'vandalize');
     const column = moving
-      ? citizenFrame(art.columns, 'walk', gait.phase * 8)
-      : busy ? citizenFrame(art.columns, 'work', beat * (activity === 'vandalize' ? PRY_BEAT : WORK_BEAT)) : citizenFrame(art.columns, 'idle', beat * 2);
+      ? walkFrame(art.columns, gait.phase)
+      : busy ? citizenFrame(art.columns, 'work', beat * (activity === 'vandalize' ? PRY_BEAT : WORK_BEAT)) : restFrame(art.columns, beat * 4);
     const position = entityAt(state, criminal, frame.alpha, this.spot);
     const hovered = frame.hover?.kind === 'criminal' && frame.hover.id === id;
     const load = loot ? store.get(`goods/${criminal.nation}/${loot}`) : null;
     forEachImage(state.map, position.x, position.y, view, MARGIN, (x, y) => {
       this.shadow(frame, shadow, x, y, alpha);
-      this.figure(art, column, gait.facing, x, y, alpha, hovered);
+      this.figure(art, column, gait.facing, x, y, alpha, hovered, closeUp(frame, `criminal/${criminal.nation}`, art, column, gait.facing));
       if (load) this.load(load, criminal.nation, gait, moving, x, y, alpha);
       if (activity === 'vandalize' && busy) this.crumbs(frame, id, 8, gait.facing, x, y - 12, alpha);
       if (activity === 'flee' && moving) this.trail(frame, criminal, x, y, alpha);
@@ -199,8 +201,8 @@ export class CreatureLayer {
     }
   }
 
-  private figure(art: Sprite2D, column: number, facing: number, x: number, y: number, alpha: number, hovered: boolean, lift = 0, size = 1): Sprite | null {
-    return drawFigure(this.pool, art, column, facing, { x, y: y - lift, depth: y, alpha, hovered, size });
+  private figure(art: Sprite2D, column: number, facing: number, x: number, y: number, alpha: number, hovered: boolean, sharp: Sharp | null, lift = 0, size = 1): Sprite | null {
+    return drawFigure(this.pool, art, column, facing, { x, y: y - lift, depth: y, alpha, hovered, size }, sharp);
   }
 
   private shadow({ store }: Frame, size: number, x: number, y: number, alpha: number): void {

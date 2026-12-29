@@ -5,8 +5,9 @@ import { PROFESSIONS } from '../data/professions';
 import { TECHNOLOGIES } from '../data/technologies';
 import { viewOfBuilding } from './cityView';
 import { trainingOrders } from './economyContent';
+import { formatSpan } from './format';
 import { TASK_LABELS, forBuilding } from './labels';
-import { availableByProfession, describeQueue, TRAINABLE } from './trainingContent';
+import { availableByProfession, describeTraining, TRAINABLE } from './trainingContent';
 import { missingTechForJob } from './unlockContent';
 
 export interface PostPerson { id: number; name: string; state: string }
@@ -38,10 +39,9 @@ function holderState(building: BuildingState, citizen: CitizenState): string {
 function successorOf(state: SimState, buildingId: number): PostModel['successor'] {
   for (const school of viewOfBuilding(state, buildingId)?.city.buildings ?? []) {
     const order = school.queue.find(({ postId }) => postId === buildingId);
-    const entry = order && describeQueue(state, school.id).find(({ citizenId }) => citizenId === order.citizenId);
-    if (!entry) continue;
-    const doing = entry.isLearning ? `lernt noch, ${entry.state}` : entry.state === 'wartet' ? 'wartet in der Schule' : 'unterwegs zur Schule';
-    return { id: entry.citizenId, name: entry.name, state: doing, progress: entry.progress };
+    const pupil = order && state.citizens.find(({ id }) => id === order.citizenId);
+    const training = pupil && describeTraining(state, pupil.id);
+    if (training) return { id: pupil.id, name: pupil.name, state: `${training.becomes}, ${training.state}`, progress: training.progress };
   }
   return null;
 }
@@ -121,7 +121,7 @@ export function describeTrainingOffer(state: SimState, building: BuildingState):
   }
   const holder = state.citizens.find(({ id }) => id === building.operatorId);
   const missing = Math.ceil(cost - view.realm.finance.gold);
-  const terms = `Kostet ${cost} Gold und dauert ${trainingSeconds} s in der Schule.`;
+  const terms = `Kostet ${cost} Gold und dauert ${formatSpan(trainingSeconds)} in der Schule.`;
   return {
     sources: TRAINABLE.filter((id) => id !== profession)
       .map((id) => ({ profession: id, name: PROFESSIONS[id].name, count: available.get(id) ?? 0 }))

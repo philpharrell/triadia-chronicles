@@ -6,6 +6,7 @@ import { createBar, el, part, setAttr, setHidden, setText } from './dom';
 import type { Feedback } from './Feedback';
 import { formatPercent } from './format';
 import type { Navigate } from './leads';
+import { createFunctionPart } from './FunctionPart';
 import { createMarketPanel } from './MarketPanel';
 import { MONEY_TITLE, moneyRows } from './moneyContent';
 import { isMuster, isOutpost } from './musterContent';
@@ -58,12 +59,13 @@ export function createBuildingPanel(game: GameController, feedback: Feedback, na
   const market = createMarketPanel(game, feedback);
   const muster = createMusterPanel(game, feedback, navigate);
   const outpost = createOutpostPanel(game, feedback);
+  const task = createFunctionPart(game);
   const people = createRowList(game);
   const money = createRowList(game);
   const peoplePart = part('Bevölkerung', 'hud-part-people', people.element);
   const moneyPart = part(MONEY_TITLE, 'hud-part-money', money.element);
   element.append(
-    operator.post, operator.choice, about, bedsPart, factsPart, storage.stock, storage.converter,
+    operator.post, operator.choice, task.element, about, bedsPart, factsPart, storage.stock, storage.converter,
     school.queue, school.training, market.goods, market.rule, market.partners, muster.queue, muster.recruits, outpost.element,
     peoplePart, moneyPart,
   );
@@ -89,11 +91,13 @@ export function createBuildingPanel(game: GameController, feedback: Feedback, na
     const drills = ready && isMuster(type);
     const guards = ready && isOutpost(type);
     const hasPost = operator.show(building);
+    const hasTask = task.show(building);
     // Die Auswahl eines Betreibers braucht den Platz der übrigen Angaben.
     const { isChoosing } = operator;
     setAttr(element, 'data-menu', hall ? 'hall' : stores ? 'store' : teaches ? 'school' : trades ? 'market' : drills ? 'muster' : hasPost ? 'post' : 'plain');
     setHidden(operator.post, !hasPost);
     setHidden(operator.choice, !isChoosing);
+    setHidden(task.element, !hasTask || isChoosing);
     setHidden(about, stores || teaches || trades || drills || isChoosing);
     setHidden(factsPart, hall || teaches || trades || drills || isChoosing);
     setHidden(bedsPart, !ready || building.beds.length === 0 || isChoosing);

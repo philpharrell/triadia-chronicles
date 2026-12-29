@@ -8,6 +8,7 @@ import { Navigator } from '../citizens/navigation';
 import { Places } from '../citizens/places';
 import type { SharedServices } from '../citizens/services';
 import { CityEconomy } from './CityEconomy';
+import { setClearing } from './clearing';
 import { CrimeSystem } from './crime/CrimeSystem';
 import { sendExpedition } from './expedition';
 import { changeRule } from './market';
@@ -92,6 +93,10 @@ export function createEconomy(context: SimContext, city: CityService, military: 
     command(ids, target) {
       refresh();
       return citizens.command(ids, target);
+    },
+    setClearing(realmId, nodeIds, wanted) {
+      refresh();
+      return setClearing(shared, realmId, nodeIds, wanted);
     },
     train(cityId, who, target) {
       refresh();

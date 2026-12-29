@@ -65,7 +65,7 @@ describe('Einheiten auswählen', () => {
   };
   const around = (radius: number) => {
     const { x, y } = tileToWorld(at.x, at.y);
-    return { left: x - radius, right: x + radius, top: y - radius, bottom: y + radius, zoom: 1 };
+    return { left: x - radius, right: x + radius, top: y - radius, bottom: y + radius, zoom: 1, density: 1 };
   };
   const clear = (): void => {
     state.units.length = 0;

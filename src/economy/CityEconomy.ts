@@ -9,6 +9,7 @@ import { isOpen, Town } from '../citizens/town';
 import { Announcer } from './Announcer';
 import type { BerryPatch } from './BerryPatch';
 import { createBerryPatch } from './BerryPatch';
+import { ClearingWatch } from './clearing';
 import { Muster } from './Muster';
 import { PlantationSystem } from './plantations';
 import { PopulationSystem } from './PopulationSystem';
@@ -24,6 +25,7 @@ export class CityEconomy {
   private readonly services: Services;
   private readonly population: PopulationSystem;
   private readonly muster: Muster;
+  private readonly clearing: ClearingWatch;
 
   constructor(
     shared: SharedServices,
@@ -47,6 +49,7 @@ export class CityEconomy {
     this.muster = new Muster(this.home, citizens);
     this.staffing = new Staffing(this.home, this.home.school);
     this.plantations = new PlantationSystem(context, settlement, announcer, (building, count) => wildlife.raid(building, count));
+    this.clearing = new ClearingWatch(state, settlement, announcer);
     this.population = new PopulationSystem(settlement, () => this.home.workers.length, announcer, () => this.welcome());
   }
 
@@ -59,6 +62,7 @@ export class CityEconomy {
     this.muster.tick(dt);
     this.plantations.tick(dt);
     this.berries.tick(dt);
+    this.clearing.tick();
   }
 
   has(building: BuildingState): boolean { return this.services.town.has(building); }

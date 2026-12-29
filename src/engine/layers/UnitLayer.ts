@@ -3,7 +3,7 @@ import { atWar, playerRealm } from '../../core/realm';
 import { NATIONS } from '../../data/nations';
 import { BAR_WIDTH } from '../../assets/effectsWar';
 import { rgb } from '../../assets/kit/color';
-import { citizenFrame } from '../../assets/figures/poses';
+import { citizenFrame, restFrame, walkFrame } from '../../assets/figures/poses';
 import { unitSize } from '../../assets/figures/unitSizes';
 import type { SpriteKey } from '../../assets/spriteRegistry';
 import { SpritePool } from '../SpritePool';
@@ -11,6 +11,7 @@ import type { StrikeBook } from '../strikeBook';
 import type { UnitPlace } from '../unitPlace';
 import { newPlace, placeOf } from '../unitPlace';
 import { forEachImage } from '../view';
+import { closeUp } from './closeup';
 import { drawFigure, Gaits } from './gait';
 import type { Frame, Layers } from './scene';
 import { creatureAlpha } from './scene';
@@ -102,7 +103,7 @@ export class UnitLayer {
         mark.tint = side.tint;
         mark.alpha = alpha * 0.94;
       }
-      if (art) drawFigure(this.pool, art, column, gait.facing, { x: footX, y: footY, depth: y + place.over, alpha, hovered });
+      if (art) drawFigure(this.pool, art, column, gait.facing, { x: footX, y: footY, depth: y + place.over, alpha, hovered }, closeUp(frame, unitKey(unit), art, column, gait.facing));
       this.badge(frame, unit, footX, footY - top - 5, alpha, bar);
     });
   }
@@ -116,8 +117,8 @@ export class UnitLayer {
       if (step) return citizenFrame(columns, 'work', step[1]);
     }
     if (flies) return citizenFrame(columns, 'walk', beat * FLAP);
-    if (moving) return citizenFrame(columns, 'walk', phase * 8);
-    return busy ? citizenFrame(columns, 'work', 0) : citizenFrame(columns, 'idle', beat * 1.4);
+    if (moving) return walkFrame(columns, phase);
+    return busy ? citizenFrame(columns, 'work', 0) : restFrame(columns, beat * 3);
   }
 
   /** Lebensbalken und Stern. Der Stern bleibt auch ohne Balken stehen. */
@@ -152,7 +153,7 @@ export class UnitLayer {
       forEachImage(state.map, tileX, tileY, view, MARGIN, (x, y) => {
         const footX = x + dx;
         const footY = y + dy;
-        if (art) drawFigure(this.pool, art, citizenFrame(art.columns, 'idle', 0), facing, { x: footX, y: footY + age * 3, depth: y + over, alpha: (1 - age) ** 1.4 });
+        if (art) drawFigure(this.pool, art, restFrame(art.columns, 0), facing, { x: footX, y: footY + age * 3, depth: y + over, alpha: (1 - age) ** 1.4 });
         for (let i = 0; i < 4; i += 1) {
           const angle = i * 1.7 + 0.4;
           const cloud = this.above.effect(store.effect('puff'), footX + Math.cos(angle) * (6 + age * 13), footY - 5 - age * 11 + Math.sin(angle) * 5, 0.42 + age * 0.4);

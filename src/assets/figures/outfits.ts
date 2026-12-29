@@ -3,7 +3,7 @@ import type { Motion } from './poses';
 
 export type Tool = 'none' | 'axe' | 'pick' | 'hammer' | 'spear' | 'hoe' | 'staff' | 'book' | 'club' | 'mug' | 'paper' | 'flag' | 'spyglass' | 'purse' | 'crowbar' | 'bow' | 'dipper'
   | 'sword' | 'longsword' | 'maul' | 'crossbow' | 'torch' | 'bomb' | 'claws' | 'axes' | 'rod' | 'orb' | 'potion' | 'flame';
-export type Hat = 'cap' | 'pointed' | 'straw' | 'hood' | 'helmet' | 'top' | 'band' | 'mitre' | 'kettle' | 'crested' | 'wizard' | 'spikes';
+export type Hat = 'cap' | 'pointed' | 'straw' | 'hood' | 'helmet' | 'top' | 'band' | 'mitre' | 'kettle' | 'crested' | 'wizard' | 'spikes' | 'blossom';
 /** Was zusätzlich am Körper getragen wird. */
 export type Gear = 'none' | 'frame' | 'apron' | 'quiver' | 'basket' | 'cloak' | 'pack' | 'satchel' | 'shield' | 'honey' | 'powder' | 'still' | 'ember';
 

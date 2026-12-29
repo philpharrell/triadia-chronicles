@@ -197,6 +197,8 @@ export interface GameController {
   select(selection: Selection | null): void;
   /** Schickt die ausgewählten Einheiten oder Bürger, ohne Auswahl den nächstgelegenen Bürger. */
   command(target: PointTarget): void;
+  /** Bäume und Felsen zum Fällen und Abbauen vormerken oder doch stehen lassen. */
+  setClearing(nodeIds: readonly number[], wanted: boolean): CommandResult;
   /** Aktuelle Bauvorschau oder null. */
   readonly placement: PlacementCheck | null;
   startPlacement(type: BuildingId): void;

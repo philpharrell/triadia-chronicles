@@ -1,8 +1,9 @@
 import { PLAYER } from './helpers';
 /** Ein gemütlicher Anfänger als Skript: überlegt alle paar Sekunden und tut dann höchstens eine Sache. */
 import type {
-  BuildingId, BuildingState, NationId, ProfessionId, SettlementState, SimEvent, TechId, UnitState,
+  BuildingId, BuildingState, NationId, PlacementCheck, ProfessionId, SettlementState, SimEvent, TechId, UnitState,
 } from '../core/contracts';
+import { ringTiles } from '../city/ground';
 import { knows, playerRealm } from '../core/realm';
 import { BUILDINGS } from '../data/buildings';
 import { CURRENT_PHASE, PROFESSIONS } from '../data/professions';
@@ -56,6 +57,8 @@ export class CityPlayer {
   maxResidents = 45;
   /** So viele Truppen hält er sich. */
   maxTroops = 6;
+  /** Er baut Wand an Wand statt mit einem Weg zwischen den Häusern. */
+  dense = false;
   private nextThought = THINK_SECONDS;
   private housedLast = false;
   /** Dafür fand sich kein Platz mehr, er verzichtet darauf. */
@@ -229,12 +232,18 @@ export class CityPlayer {
           const x = Math.floor(center.x) + dx;
           const y = Math.floor(center.y) + dy;
           const check = this.sim.city.checkPlacement(type, x, y);
-          if (check.cityId === id && check.problems.length === 0) return this.sim.city.place(PLAYER, type, x, y).ok;
+          if (check.cityId === id && check.problems.length === 0 && (this.dense || this.hasPath(check))) return this.sim.city.place(PLAYER, type, x, y).ok;
         }
       }
     }
     this.noRoom.add(type);
     return false;
+  }
+
+  /** Rund um den Platz steht nichts, dort bleibt ein Weg. */
+  private hasPath(place: PlacementCheck): boolean {
+    const { map } = this.sim.state;
+    return ringTiles(map, place).every((tile) => map.buildingAt[tile] === -1);
   }
 
   learn(...techs: readonly TechId[]): void {

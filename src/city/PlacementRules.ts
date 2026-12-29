@@ -12,7 +12,7 @@ import { isNearCity, ownerOf } from './territory';
 
 /** Reihenfolge der Meldungen: Was am Platz selbst liegt, steht vor Stadtlimit und Gold. */
 const PROBLEM_ORDER: readonly PlacementProblem[] = [
-  'outsideTerritory', 'nearCity', 'unexplored', 'water', 'building', 'tooClose', 'nodes', 'rubble',
+  'outsideTerritory', 'nearCity', 'unexplored', 'water', 'building', 'doorway', 'nodes', 'rubble',
   'unreachable', 'doorBlocked', 'cityLimit', 'supplies', 'gold',
 ];
 
@@ -96,17 +96,17 @@ export class PlacementRules {
     const isFoggy = realm === playerRealm(this.state);
     const footprint = footprintTiles(map, place.x, place.y, size, 0);
     const rubbleTiles = new Set(rubble.map((entry) => tileIndex(map, entry.x, entry.y)));
+    // Wand an Wand ist erlaubt, nur vor einer Tür muss Platz bleiben.
+    const doorTiles = new Set(cities.flatMap(({ buildings }) => buildings.map((b) => tileIndex(map, b.door.x, b.door.y))));
     const found = new Set<PlacementProblem>();
 
     const tiles = footprint.map((tile) => {
       const pos = tilePos(map, tile);
-      const problems = this.tileProblems(tile, pos, rubbleTiles, isFoggy);
+      const problems = this.tileProblems(tile, rubbleTiles, doorTiles, isFoggy);
       if (!founding && (!city || ownerOf(map, cities, { x: pos.x + 0.5, y: pos.y + 0.5 }) !== city)) problems.unshift('outsideTerritory');
       for (const problem of problems) found.add(problem);
       return { ...pos, ok: problems.length === 0 };
     });
-    // Wer auf einem Gebäude steht, ist ihm auch zu nah. Eine Meldung genügt.
-    if (found.has('building')) found.delete('tooClose');
     if (founding) {
       // Ein Dorf im Nebel verrät die Vorschau nicht.
       if (!found.has('unexplored') && isNearCity(map, cities, middle)) found.add('nearCity');
@@ -149,27 +149,29 @@ export class PlacementRules {
     };
   }
 
-  private tileProblems(tile: number, pos: TilePos, rubbleTiles: ReadonlySet<number>, isFoggy: boolean): PlacementProblem[] {
+  private tileProblems(
+    tile: number, rubbleTiles: ReadonlySet<number>, doorTiles: ReadonlySet<number>, isFoggy: boolean,
+  ): PlacementProblem[] {
     const { map, fog } = this.state;
     // Was der Nebel verdeckt, darf die Vorschau nicht verraten.
     if (isFoggy && fog.enabled && fog.values[tile] === Fog.Hidden) return ['unexplored'];
     const problems: PlacementProblem[] = [];
     if (map.terrain[tile] === Terrain.Water) problems.push('water');
     if (map.buildingAt[tile] !== -1) problems.push('building');
-    else if (footprintTiles(map, pos.x, pos.y, 1, 1).some((near) => map.buildingAt[near] !== -1)) problems.push('tooClose');
+    if (doorTiles.has(tile)) problems.push('doorway');
     if (map.nodeAt[tile] !== -1) problems.push('nodes');
     if (rubbleTiles.has(tile)) problems.push('rubble');
     return problems;
   }
 
   /**
-   * Eine Tür, die vom Rathaus aus erreichbar bleibt, oder null. Auch null, wenn der Bau eine vorhandene Tür
-   * oder einen Bürger abschneiden würde.
+   * Eine Tür, die vom Rathaus aus erreichbar bleibt, oder null. Auch null, wenn der Bau eine vorhandene Tür,
+   * einen Bürger oder eine Einheit abschneiden würde.
    */
   private findDoor(
     city: SettlementState, place: Footprint, footprint: readonly number[], open: readonly DoorOption[],
   ): DoorOption | null {
-    const { map, cities, citizens } = this.state;
+    const { map, cities, citizens, units } = this.state;
     const hall = city.buildings.find((b) => b.type === 'townHall');
     if (!hall) return null;
     const start = tileIndex(map, hall.door.x, hall.door.y);
@@ -189,7 +191,7 @@ export class PlacementRules {
     };
     const covered = new Set(footprint);
     if (!cities.every(({ buildings }) => buildings.every((b) => staysConnected(b.door)))) return null;
-    if (!citizens.every((c) => c.inside !== null || covered.has(tileOf(c)) || staysConnected(c))) return null;
+    if (![...citizens, ...units].every((one) => one.inside !== null || covered.has(tileOf(one)) || staysConnected(one))) return null;
     return best(inReach.filter((door) => after.tiles[tileOf(door)] === 1));
   }
 

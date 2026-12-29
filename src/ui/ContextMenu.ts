@@ -1,23 +1,31 @@
 import type { GameController, PointerInfo } from '../core/contracts';
+import { isMarked } from '../core/clearing';
 import { foreignRealm } from '../core/orders';
 import { buildingById } from '../core/realm';
 import { nearestCitizen, targetPosition } from '../core/selection';
 import { torusDistance } from '../core/torus';
 import { isPausable } from './buildingContent';
+import { activeView, viewOfBuilding } from './cityView';
+import { clearableNode, toggleClearing } from './ClearingAction';
+import { clearLabel } from './clearingContent';
 import { el, type HudPart } from './dom';
 import type { Feedback } from './Feedback';
+import { functionLink } from './functionContent';
 import { describeCommand, describeHover, isTaught } from './hoverContent';
+import type { HudAction } from './hotkeys';
 import { icon, type IconName } from './icons';
+import type { Navigate } from './leads';
 import { REFUSALS } from './messages';
 import { placeAtPointer } from './placement';
+import { createKeyCaps } from './Tooltip';
 
 /** Ab dieser Kamerabewegung in Kacheln passt das Menü nicht mehr zu seinem Ort. */
 const CAMERA_TOLERANCE = 0.25;
 const ZOOM_TOLERANCE = 0.02;
 
-interface Entry { icon: IconName; label: string; run(): void }
+interface Entry { icon: IconName; label: string; key?: HudAction | undefined; run(): void }
 
-export interface ContextMenuHooks { onOpen(): void; openBuildMenu(): void }
+export interface ContextMenuHooks { onOpen(): void; openBuildMenu(): void; navigate: Navigate }
 
 export interface ContextMenu extends HudPart {
   readonly isOpen: boolean;
@@ -61,6 +69,16 @@ export function createContextMenu(game: GameController, feedback: Feedback, hook
       { icon: target.kind, label: isBuilding ? 'Gebäudemenü öffnen' : 'Auswählen', run: () => game.select(target) },
     ];
     const building = isBuilding ? buildingById(game.state, target.id) : null;
+    const link = building && functionLink(viewOfBuilding(game.state, building.id) ?? activeView(game), building);
+    if (building && link) {
+      entries.push({
+        icon: link.icon, label: link.label, key: link.action ?? undefined,
+        run() {
+          game.select(target);
+          hooks.navigate(link.lead);
+        },
+      });
+    }
     if (building && isPausable(building)) {
       const { id, paused } = building;
       entries.push({
@@ -69,6 +87,18 @@ export function createContextMenu(game: GameController, feedback: Feedback, hook
         run() {
           const result = game.setPaused(id, !paused);
           if (!result.ok) feedback.atPointer({ x, y }, REFUSALS[result.reason]);
+        },
+      });
+    }
+    const node = target.kind === 'node' ? clearableNode(game, target.id) : null;
+    if (node) {
+      const marked = isMarked(game.state, game.realm, node.id);
+      entries.push({
+        icon: marked ? 'close' : node.good === 'wood' ? 'fell' : 'quarry',
+        label: clearLabel(node, marked),
+        run() {
+          const { ok, text } = toggleClearing(game, node);
+          if (text) feedback.atPointer({ x, y }, text, ok ? 'info' : 'warn');
         },
       });
     }
@@ -92,6 +122,7 @@ export function createContextMenu(game: GameController, feedback: Feedback, hook
       item.tabIndex = -1;
       item.setAttribute('role', 'menuitem');
       item.append(icon(entry.icon), el('span', '', entry.label));
+      if (entry.key) item.append(createKeyCaps(entry.key));
       item.addEventListener('click', () => {
         close();
         entry.run();

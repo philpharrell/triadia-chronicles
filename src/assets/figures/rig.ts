@@ -3,7 +3,7 @@ import type { Build } from './bodies';
 import type { Costume, Look } from './costume';
 import type { Outfit } from './outfits';
 import type { Pose } from './poses';
-import type { Figure } from './skeleton';
+import type { Brush, Figure } from './skeleton';
 
 /** Alles, was die Maler eines Volks über ein Einzelbild wissen müssen. */
 export interface Rig {
@@ -18,6 +18,10 @@ export interface Rig {
   hip: number;
   chest: readonly [number, number];
   head: readonly [number, number];
+  /** Pinsel im Mittelpunkt des Kopfs, der sich mit ihm dreht. */
+  skull: Brush;
+  /** Augen gerade zu. */
+  blink: boolean;
   /** Flügelschlag, -1 bis 1. */
   flutter: number;
 }

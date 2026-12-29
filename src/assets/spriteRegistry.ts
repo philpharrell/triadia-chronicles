@@ -13,6 +13,7 @@ import { ANIMAL_CELL, ANIMAL_COLUMNS, paintAnimalSheet } from './figures/animals
 import type { Steps } from './figures/citizens';
 import { CITIZEN_CELL, CITIZEN_GROW, paintChaseSheet, paintCitizenSheet } from './figures/citizens';
 import type { Look } from './figures/costume';
+import { paintNear } from './figures/near';
 import { paintUnitSheet, unitLayout } from './figures/units';
 import type { CarriedGood } from './figures/goods';
 import { paintGood } from './figures/goods';
@@ -63,7 +64,9 @@ export type SpriteKey =
   | `criminal/${NationId}`
   /** Zweiter Teil: Schlüssel in UNITS. */
   | `unit/${NationId}/${string}`
-  | `goods/${NationId}/${CarriedGood}`;
+  | `goods/${NationId}/${CarriedGood}`
+  /** Feiner Streifen einer Figur für nahe Ansichten, siehe figures/near.ts. Es gibt dafür keine eigenen Dateien. */
+  | `near/${string}`;
 
 export interface SpriteArt {
   image: HTMLCanvasElement | HTMLImageElement;
@@ -125,7 +128,7 @@ export function paintSprite(key: SpriteKey, later?: Steps): SpriteArt {
     case 'node': return still(paintNode(first as NodeKind, Number(second)));
     case 'decor': return still(paintDecor(first as DecorKind));
     case 'goods': return still(paintGood(second as CarriedGood, first as NationId));
-    case 'animal': return sheet(paintAnimalSheet(first as AnimalKind), ANIMAL_CELL, ANIMAL_COLUMNS);
+    case 'animal': return sheet(paintAnimalSheet(first as AnimalKind, later), ANIMAL_CELL, ANIMAL_COLUMNS);
     case 'citizen': {
       const [profession, look = 0] = second.split('-');
       return sheet(paintCitizenSheet(first as NationId, profession as ProfessionId, Number(look) as Look, later), CITIZEN_CELL, CITIZEN_COLUMNS);
@@ -133,6 +136,7 @@ export function paintSprite(key: SpriteKey, later?: Steps): SpriteArt {
     case 'chase': return sheet(paintChaseSheet(first as NationId, later), CITIZEN_CELL, CITIZEN_COLUMNS);
     case 'unit': return { image: paintUnitSheet(second, later), ...unitLayout(second), emitters: [], crops: [] };
     case 'criminal': return sheet(paintCriminalSheet(first as NationId, later), CITIZEN_CELL, CITIZEN_COLUMNS);
+    case 'near': return paintNear(first, second, later);
     default: return {
       image: paintTerrain(first as TerrainTexture), columns: 1, rows: 1, scale: TERRAIN_PIXELS / 512, anchor: [0, 0], emitters: [], crops: [],
     };

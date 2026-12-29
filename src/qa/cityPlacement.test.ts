@@ -26,12 +26,9 @@ function expectedProblems({ state, home: settlement, realm: { finance } }: CityW
       if (map.buildingAt[tile] !== -1) found.add('building');
       if (map.nodeAt[tile] !== -1) found.add('nodes');
       if (rubble.some((r) => at(map, r.x, r.y) === tile)) found.add('rubble');
-      for (let dy = -1; dy <= 1; dy += 1) {
-        for (let dx = -1; dx <= 1; dx += 1) if (map.buildingAt[at(map, x + dx, y + dy)] !== -1) found.add('tooClose');
-      }
+      if (state.cities.some(({ buildings }) => buildings.some((b) => at(map, b.door.x, b.door.y) === tile))) found.add('doorway');
     }
   }
-  if (found.has('building')) found.delete('tooClose');
   if (finance.gold < cost.gold) found.add('gold');
   return found;
 }
@@ -143,6 +140,22 @@ describe('Bauplatzprüfung', () => {
     const tongue = world.home.buildings.at(-1);
     expect(city.demolish(tongue?.id ?? -1)).toEqual({ ok: true });
     expect(city.checkPlacement('watchtower', 21, 20).problems).toEqual([]);
+  });
+
+  it('lässt Häuser Wand an Wand stehen, aber nie vor einer Tür', () => {
+    const world = worldOn(flatMap(60, 60));
+    const { city, state, home } = world;
+    const { size } = BUILDINGS.smallHouse;
+    const { x, y } = findSpot(world, 'smallHouse');
+    expect(city.place(PLAYER, 'smallHouse', x, y, 'left')).toEqual({ ok: true });
+    const first = home.buildings.at(-1);
+    // Rechts daneben ist frei, unten liegt die Tür.
+    expect(city.checkPlacement('smallHouse', x + size, y, { facing: 'left' }).problems).toEqual([]);
+    expect(city.checkPlacement('smallHouse', x, y + size).problems).toContain('doorway');
+    expect(city.place(PLAYER, 'smallHouse', x + size, y, 'left')).toEqual({ ok: true });
+    const second = home.buildings.at(-1);
+    const reach = walkFrom(state.map, home.buildings[0]?.door ?? home.center);
+    for (const house of [first, second]) expect(house && reach.has(at(state.map, house.door.x, house.door.y))).toBe(true);
   });
 
   it('meldet Gold und Stadtlimit und zieht den Preis genau einmal ab', () => {

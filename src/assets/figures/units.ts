@@ -1,23 +1,24 @@
+import type { NationId } from '../../core/contracts';
 import { unitDef } from '../../data/units';
-import { createCanvas, createSurface, finish } from '../kit/surface';
 import type { Ctx } from '../kit/surface';
-import { blastBeetle, nectarHealer, skyDrake } from './azurierBeasts';
+import { blastBeetle, nectarHealer, saddleHeight, skyDrake } from './azurierBeasts';
 import type { BeastPose } from './beastKit';
 import { beastPose } from './beastKit';
-import type { Cell, Steps } from './citizens';
-import { CITIZEN_GROW, drawCitizen, paintFigureSheet } from './citizens';
+import type { Cell, Part, Steps } from './citizens';
+import { CITIZEN_GROW, drawCitizen, paintCells, paintFigureSheet } from './citizens';
 import type { Look } from './costume';
 import { broodGuard, saboteurBeetle, spitter } from './khitariBeasts';
 import { cannon, catapult } from './machines';
 import type { Outfit } from './outfits';
 import { CITIZEN_COLUMNS } from './poses';
+import type { BodyPoint } from './skeleton';
 import { DIRECTIONS, Figure } from './skeleton';
 import { BULK, UNIT_GROW } from './unitSizes';
 
 /** Soldaten brauchen Platz für Klingen und Stäbe. */
-export const SOLDIER_CELL: Cell = { width: 72, height: 80, foot: 17, scale: 2.75 };
+export const SOLDIER_CELL: Cell = { width: 72, height: 80, foot: 17, scale: 2.5 };
 /** Kreaturen und Maschinen, in Weltpixeln der Karte gemalt. */
-export const BEAST_CELL: Cell = { width: 100, height: 105, foot: 30, scale: 2.2 };
+export const BEAST_CELL: Cell = { width: 100, height: 105, foot: 30, scale: 2 };
 
 const NIGHT = { hat: 'hood', mask: '#221c2a' } as const;
 
@@ -52,10 +53,13 @@ const BEASTS: Record<string, Painter> = {
 const CREW: Record<string, number> = { sylvarisCatapult: 29, sylvarisCannon: 27 };
 const PUSHER: Outfit = { cloth: '#5f8f3c', trim: '#e2b93b', hat: 'band', hatColor: '#c2553a', tool: 'none', gear: 'none', motion: 'thrust' };
 
+/** Die Heilerin sitzt im weiten Kleid auf dem Sattel ihres Käfers. */
+const HEALER: Outfit = { cloth: '#fff3dc', trim: '#f0a3c2', hat: 'blossom', hatColor: '#ee8bb2', tool: 'rod', gear: 'none', motion: 'cast', robe: true, glow: '#ffa8cc' };
+
 /** Für jede Einheit aus src/data/units.ts muss hier eine Figur stehen. */
 export const UNIT_FIGURES: readonly string[] = [...Object.keys(SOLDIERS), ...Object.keys(BEASTS)];
 
-const unitCell = (unitId: string): Cell => (unitId in BEASTS ? BEAST_CELL : SOLDIER_CELL);
+export const unitCell = (unitId: string): Cell => (unitId in BEASTS ? BEAST_CELL : SOLDIER_CELL);
 
 /** Aufteilung eines Einheitenbogens. `width` ist die Bildbreite eines eigenen PNGs, sonst gilt die gemalte Größe. */
 export function unitLayout(unitId: string, width?: number): { columns: number; rows: number; scale: number; anchor: readonly [number, number] } {
@@ -65,39 +69,31 @@ export function unitLayout(unitId: string, width?: number): { columns: number; r
 }
 
 /** Bogen einer Einheit in derselben Aufteilung wie bei Bürgern: stehen, gehen, kämpfen. */
-export function paintUnitSheet(unitId: string, later?: Steps): HTMLCanvasElement {
+export function paintUnitSheet(unitId: string, later?: Steps, part?: Part): HTMLCanvasElement {
   const soldier = SOLDIERS[unitId];
-  if (soldier) return paintFigureSheet(unitDef(unitId).nation, soldier, soldier.look, 'normal', later, SOLDIER_CELL, BULK[unitId] ?? 1);
+  if (soldier) return paintFigureSheet(unitDef(unitId).nation, soldier, soldier.look, 'normal', later, part, SOLDIER_CELL, BULK[unitId] ?? 1);
   const beast = BEASTS[unitId];
   if (!beast) throw new Error(`Für die Einheit ${unitId} fehlt eine Figur.`);
-  const { width, height, foot, scale } = BEAST_CELL;
-  const sheet = createCanvas(width * scale * CITIZEN_COLUMNS, height * scale * DIRECTIONS);
-  const paintRow = (row: number): void => {
-    for (let column = 0; column < CITIZEN_COLUMNS; column += 1) {
-      const cell = createSurface(width, height, width / 2, height - foot, scale);
-      const figure = new Figure(cell.ctx, row);
-      const behind = CREW[unitId];
-      // Vom Betrachter weg steht die Bedienung vor der Maschine, sonst dahinter.
-      const crew = (): void => {
-        if (behind === undefined) return;
-        const [x, y] = figure.screen([-behind, 0, 0]);
-        cell.ctx.save();
-        cell.ctx.translate(x, y);
-        cell.ctx.scale(1.16, 1.16);
-        drawCitizen(cell.ctx, 'sylvaris', PUSHER, 0, row, column, 'normal');
-        cell.ctx.restore();
-      };
-      if (figure.toward(-1, 0) <= 0) crew();
-      beast(figure, cell.ctx, beastPose(column), column);
-      figure.paint();
-      if (figure.toward(-1, 0) > 0) crew();
-      finish(cell, { rim: 0.34, outline: 0.46 });
-      sheet.ctx.drawImage(cell.canvas, column * width * scale, row * height * scale);
-    }
-  };
-  for (let row = 0; row < DIRECTIONS; row += 1) {
-    if (later) later.push(() => paintRow(row));
-    else paintRow(row);
-  }
-  return sheet.canvas;
+  return paintCells(BEAST_CELL, CITIZEN_COLUMNS, later, part, (ctx, row, column) => {
+    const figure = new Figure(ctx, row);
+    const pose = beastPose(column);
+    /** Eine Person an einer Stelle der Kreatur oder Maschine. */
+    const person = (at: BodyPoint, size: number, nation: NationId, outfit: Outfit, look: Look, step: number): void => {
+      const [x, y] = figure.screen(at);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(size, size);
+      drawCitizen(ctx, nation, outfit, look, row, step, 'normal');
+      ctx.restore();
+    };
+    const behind = CREW[unitId];
+    const crew = (): void => { if (behind !== undefined) person([-behind, 0, 0], 1.16, 'sylvaris', PUSHER, 0, column); };
+    // Vom Betrachter weg steht die Bedienung vor der Maschine, sonst dahinter.
+    if (figure.toward(-1, 0) <= 0) crew();
+    beast(figure, ctx, pose, column);
+    figure.paint();
+    if (figure.toward(-1, 0) > 0) crew();
+    // Im Sattel geht man nicht, die Heilerin wippt nur mit.
+    if (unitId === 'azurierNectarHealer') person([-1.6, 0, saddleHeight(pose) - 1], 1, 'azurier', HEALER, 2, pose.moving ? 0 : column);
+  });
 }

@@ -1,7 +1,9 @@
 import type { GameController, PlacementCheck } from '../core/contracts';
+import { clearableUnder, isMarked } from '../core/clearing';
 import { citiesOf } from '../core/realm';
 import { BUILDINGS } from '../data/buildings';
 import { ENTRANCE, FOUNDING_PRICE, placementHint } from './buildContent';
+import { clearingAnswer, clearingHint } from './clearingContent';
 import { el, iconButton, setAttr, setHidden, setText, setTip, setTipFacts, textButton, type HudPart } from './dom';
 import type { Feedback } from './Feedback';
 import { isMac } from './hotkeys';
@@ -46,7 +48,8 @@ export function createPlacementHint(root: HTMLElement, game: GameController, fee
     if (!check) return;
     const isFounding = check.founderId !== null;
     setText(title, isFounding ? 'Neue Stadt gründen' : BUILDINGS[check.type].names[check.nation]);
-    setText(hint, placementHint(check, touch.matches));
+    const nodes = clearableUnder(game.state, check);
+    setText(hint, nodes.length > 0 ? clearingHint(game.state, nodes, touch.matches) : placementHint(check, touch.matches));
     setText(price, `Nimmt mit: ${FOUNDING_PRICE}`);
     setHidden(price, !isFounding);
     setText(entrance, ENTRANCE[check.facing]);
@@ -75,7 +78,11 @@ export function createPlacementHint(root: HTMLElement, game: GameController, fee
     window.setTimeout(() => {
       const [problem] = game.placement?.problems ?? [];
       const built = countBuildings() > started.buildings;
-      if (problem && !built) feedback.atPointer({ x, y }, REFUSALS[problem]);
+      if (!problem || built || !game.placement) return;
+      const nodes = clearableUnder(game.state, game.placement);
+      if (nodes.length === 0) feedback.atPointer({ x, y }, REFUSALS[problem]);
+      else if (nodes.every(({ id }) => isMarked(game.state, game.realm, id))) feedback.atPointer({ x, y }, clearingAnswer(game.state, nodes), 'info');
+      else feedback.atPointer({ x, y }, REFUSALS.outOfReach);
     }, 0);
   }, { signal, capture: true });
 

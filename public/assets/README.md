@@ -109,15 +109,15 @@ Ein Bogen mit gleich großen Feldern: Bewegungsphasen nebeneinander, Blickrichtu
 
 | | Spalten | Feldgröße | Ganzer Bogen | Füße über dem unteren Feldrand |
 | --- | --- | --- | --- | --- |
-| Bürger | 16 | 144 × 168 px | 2304 × 840 px | 36 px |
-| Soldat | 16 | 198 × 220 px | 3168 × 1100 px | 47 px |
-| Kreatur oder Maschine | 16 | 220 × 231 px | 3520 × 1155 px | 66 px |
+| Bürger | 20 | 120 × 140 px | 2400 × 700 px | 30 px |
+| Soldat | 20 | 180 × 200 px | 3600 × 1000 px | 43 px |
+| Kreatur oder Maschine | 20 | 200 × 210 px | 4000 × 1050 px | 60 px |
 | Tier | 12 | 144 × 138 px | 1728 × 690 px | 33 px |
 
 - **Zeilen (5):** zum Betrachter, schräg vorn rechts, nach rechts, schräg hinten rechts, vom Betrachter weg. Die linken Richtungen spiegelt das Spiel.
-- **Spalten Bürger:** 1 bis 2 stehen, 3 bis 10 gehen, 11 bis 16 arbeiten. Der Schlag trifft in Spalte 15.
+- **Spalten Bürger:** 1 bis 4 stehen (3 blinzelt, 4 schaut zur Seite), 5 bis 14 gehen, 15 bis 20 arbeiten. Der Schlag trifft in Spalte 19.
 - **`chase` und `criminal`:** gleicher Bogen wie bei Bürgern. Kriminelle schleichen in den Gehspalten und hebeln in den Arbeitsspalten. Fehlt `chase`, gilt dein Bild des Polizisten.
-- **Spalten Einheiten:** wie bei Bürgern, die Spalten 11 bis 16 zeigen den Kampf. In Spalte 15 trifft die Klinge oder verlässt das Geschoss die Waffe.
+- **Spalten Einheiten:** wie bei Bürgern, die Spalten 15 bis 20 zeigen den Kampf. In Spalte 19 trifft die Klinge oder verlässt das Geschoss die Waffe.
 - **Einheiten ohne Beiwerk:** Bodenmarke, Schatten, Lebensbalken, Stern und Geschosse zeichnet das Spiel. Der Flugdrache steht im Feld mit den Füßen auf der Fußlinie, das Spiel hebt ihn in die Luft. Er schlägt in den Gehspalten mit den Flügeln.
 - **Spalten Tier:** 1 bis 4 stehen und Kopf zum Grasen senken, 5 bis 12 laufen.
 
@@ -126,7 +126,7 @@ Ein Bogen mit gleich großen Feldern: Bewegungsphasen nebeneinander, Blickrichtu
 
 Ältere Bürgerbogen mit 14 Spalten und 1428 × 660 px funktionieren weiter. Das Spiel erkennt sie am Seitenverhältnis und zeigt sie etwas größer.
 
-Vielfache dieser Größe sind erlaubt. Für ein einzelnes Standbild genügt eine JSON-Datei mit `"columns": 1, "rows": 1` und passendem `scale` und `anchor`.
+Vielfache dieser Größe sind erlaubt. Die gemalten Figuren zeichnet das Spiel beim Heranzoomen feiner nach. Eigene Bilder bleiben, wie sie sind, deshalb lohnt sich für sie die doppelte Größe. Für ein einzelnes Standbild genügt eine JSON-Datei mit `"columns": 1, "rows": 1` und passendem `scale` und `anchor`.
 
 ### Rohstoffe, Bodenschmuck, Waren
 

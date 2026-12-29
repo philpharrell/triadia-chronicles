@@ -7,7 +7,7 @@ import type { BuildingState, Facing, SettlementState, TilePos } from './world';
 export type BuildGood = 'wood' | 'stone';
 
 export type PlacementProblem =
-  | 'outsideTerritory' | 'unexplored' | 'water' | 'building' | 'tooClose' | 'nodes' | 'rubble'
+  | 'outsideTerritory' | 'unexplored' | 'water' | 'building' | 'doorway' | 'nodes' | 'rubble'
   | 'unreachable' | 'cityLimit' | 'gold'
   /** Die gewählte Eingangsseite ist versperrt. Andersherum gedreht kann es gehen. */
   | 'doorBlocked'
@@ -38,7 +38,7 @@ export type Refusal =
   | 'notFound' | 'notAllowed' | 'lastSchool' | 'noSchool' | 'noCandidate' | 'sameProfession'
   | 'alreadyTraining' | 'alreadyOperator' | 'nothingToConvert' | 'storageFull'
   | 'unknownTech' | 'alreadyKnown' | 'notFounder' | 'intact' | 'lastCity'
-  | 'notOwn' | 'weapons' | 'noEmbassy' | 'sameStance' | 'atWar' | 'offerPending' | 'outpostFull' | 'defeated';
+  | 'notOwn' | 'weapons' | 'noEmbassy' | 'sameStance' | 'atWar' | 'offerPending' | 'outpostFull' | 'defeated' | 'outOfReach';
 export type CommandResult = { ok: true } | { ok: false; reason: Refusal };
 
 export interface PopulationState {
@@ -92,7 +92,9 @@ export type SimEvent = { at: TilePos | null } & (
   | { kind: 'tradeDone'; good: GoodId; amount: number; gold: number }
   | {
     kind: 'builderMissing' | 'animalsEating' | 'foodScarce' | 'foodGone' | 'goldGone' | 'motivationLow'
-      | 'crimeRising' | 'criminalCaught' | 'noResearchBudget' | 'noResearchTarget';
+      | 'crimeRising' | 'criminalCaught' | 'noResearchBudget' | 'noResearchTarget'
+      /** Alle vorgemerkten Bäume und Felsen einer Stadt sind weg. */
+      | 'clearingDone';
   }
 );
 
@@ -140,12 +142,17 @@ export type Trainee = { ids: readonly number[] } | { from: ProfessionId };
 /** Bürger, Berufe, Lager, Plantagen und Wildtiere. Eigentum von src/economy und src/citizens. */
 export interface EconomyService extends SimSystem {
   /**
-   * Laufbefehl oder passende Arbeit: Holzfäller am Baum, Steinmetz an Felsen und Schutt, Jäger auf Tiere,
+   * Laufbefehl oder passende Arbeit: Holzfäller am Baum (er fällt genau diesen ganz), Steinmetz an Felsen und Schutt, Jäger auf Tiere,
    * Baumeister auf Baustellen, Betreiber zu ihrem Gebäude, Polizisten auf Kriminelle. Alle anderen gehen nur hin.
    * Das Rathaus einer anderen eigenen Stadt als Ziel bedeutet Umzug: Dort angekommen, gehören sie zu dieser Stadt.
    * Liefert, wie viele Bürger das Ziel erreichen können und losgehen.
    */
   command(ids: readonly number[], target: PointTarget): number;
+  /**
+   * Merkt Bäume und Felsen vor: Holzfäller und Steinmetze holen sie zuerst und ganz, auch wenn das Lager voll ist.
+   * Mit `wanted` false bleibt alles stehen.
+   */
+  setClearing(realmId: number, nodeIds: readonly number[], wanted: boolean): CommandResult;
   /** Ausbildung und Umschulung sind derselbe Vorgang. Kosten werden beim Einreihen fällig. */
   train(cityId: number, who: Trainee, target: ProfessionId): CommandResult;
   /** Erstattet das Gold, solange die Ausbildung noch nicht begonnen hat. */

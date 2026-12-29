@@ -7,7 +7,7 @@ import { unitDef, unitsOf } from '../data/units';
 import { garrisonOf, isUnpaid, outpostSlots } from '../military/stats';
 import type { CityView } from './cityView';
 import { amountOf } from './economyContent';
-import { formatPercent } from './format';
+import { formatPercent, formatSpan } from './format';
 import { asObject } from './labels';
 import { describeTraits, ROLE_TEXT, summarizeUnits } from './unitContent';
 import { missingTechFor } from './unlockContent';
@@ -49,7 +49,7 @@ export function describeRecruits(view: CityView, type: BuildingId): RecruitOffer
     const facts = [
       ROLE_TEXT[role],
       describeTraits(unit).map(({ label, value }) => `${label}: ${value}`).join(', '),
-      `Kostet ${price} und dauert ${trainingSeconds} s. Danach ${upkeep} Gold Sold je Spielminute.`,
+      `Kostet ${price} und dauert ${formatSpan(trainingSeconds)}. Danach ${upkeep} Gold Sold je Spielminute.`,
     ];
     const short = { gold: realm.finance.gold < cost.gold, weapons: weapons < cost.weapons };
     if (locked) facts.push(`Dafür musst du erst ${TECHNOLOGIES[locked].name} erforschen.`);

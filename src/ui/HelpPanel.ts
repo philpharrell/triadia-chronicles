@@ -17,6 +17,7 @@ const MOUSE: Group = {
     ['Außenposten besetzen', 'Fernkämpfer wählen, Rechtsklick darauf'],
     ['Gebäude setzen', 'Klick, mit Umschalt gleich weiterbauen'],
     ['Bauen abbrechen', 'Rechtsklick'],
+    ['Baum oder Felsen wegräumen', 'anklicken, dann „Baum fällen“'],
     ['Kontextmenü', 'Rechtsklick ohne Auswahl'],
     ['Karte bewegen', 'mit rechts oder Mausrad gedrückt ziehen'],
     ['Zoomen', 'Mausrad drehen'],
@@ -43,6 +44,7 @@ const TOUCH: Group = {
 };
 /** Kurze Antworten auf Fragen, die beim ersten Spielen aufkommen. */
 const TOPICS: readonly (readonly [title: string, text: string])[] = [
+  ['Berufe', 'Jeder neue Bürger ist Träger. In der Schule lernt er einen anderen Beruf. Ein Gelehrter braucht dafür viel länger als ein Wirt.'],
   ['Gold', 'Einmal je Spielminute zahlen deine Bürger Steuern, und Gebäude und Truppen kosten Gold. Ein Klick auf das Gold oben zeigt die Rechnung.'],
   ['Handel', 'Auf dem Marktplatz stellst du je Ware ein, ob du kaufst oder verkaufst. Dein Händler läuft dann selbst los.'],
   ['Nachbarn', 'Sie greifen nie von sich aus an. Krieg gibt es nur, wenn du ihn erklärst. Beenden kannst du ihn mit einer besetzten Botschaft.'],

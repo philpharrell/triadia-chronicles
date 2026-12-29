@@ -98,7 +98,7 @@ export function createOperatorPanel(
   const vacancy = el('p', 'hud-vacancy', 'Niemand eingeteilt');
   const hint = el('p', 'hud-hint');
   const successor = createPerson('hud-successor');
-  const caption = el('span', 'hud-hint', 'Übernimmt nach der Schule:');
+  const caption = el('span', 'hud-hint', 'Lernt und übernimmt dann:');
   successor.element.prepend(caption);
   const bar = createBar();
   let successorId = -1;

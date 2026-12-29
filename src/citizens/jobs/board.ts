@@ -2,6 +2,7 @@
 import type { BuildingState, GoodId, PointTarget, ProfessionId, ResourceNode } from '../../core/contracts';
 import { torusDistance } from '../../core/torus';
 import { BUILDINGS } from '../../data/buildings';
+import { setClearing } from '../../economy/clearing';
 import { ClaimKind } from '../claims';
 import type { Order } from '../orders';
 import { NODE_REACH } from '../orders';
@@ -14,7 +15,7 @@ import { AttendSchool } from './attendSchool';
 import { buildAt, findSite } from './build';
 import { attack, defendCity, isMilitia } from './defend';
 import { findDelivery } from './deliver';
-import { clearRubble, findNode, findRubble, gatherNode } from './gather';
+import { clearRubble, findMarked, findNode, findRubble, gatherNode } from './gather';
 import { findHarvest } from './harvest';
 import { Haul, UnloadFirst } from './haul';
 import { findPrey, huntAnimal } from './hunt';
@@ -28,12 +29,14 @@ type Finder = (services: Services, worker: Worker) => Job | null;
 
 const findGood = (good: GoodId): Finder => (services, worker) => findNode(services, worker, good, worker.citizen);
 
+const findChosen = (good: GoodId): Finder => (services, worker) => findMarked(services, worker, good);
+
 /** Arbeiten je Beruf, die wichtigste zuerst. Ein eigener Posten geht immer vor. */
 const DUTIES: Partial<Record<ProfessionId, readonly Finder[]>> = {
   carrier: [findDelivery, findHarvest, findRubble, findGood('food')],
   builder: [findSite],
-  woodcutter: [findGood('wood')],
-  stonemason: [findRubble, findGood('stone')],
+  woodcutter: [findChosen('wood'), findGood('wood')],
+  stonemason: [findChosen('stone'), findRubble, findGood('stone')],
   hunter: [defendCity, findPrey],
   scout: [findUnknown],
   policeman: [patrol],
@@ -79,7 +82,10 @@ export class JobBoard {
     switch (target.kind) {
       case 'node': {
         const node = state.map.nodes.get(target.id);
-        return node && GATHERED_BY[profession] === node.good ? this.gather(worker, node, tile) : null;
+        if (!node || GATHERED_BY[profession] !== node.good) return null;
+        // Bäume wachsen nach, deshalb fällt er genau diesen ganz. Vom Felsen holt er, was ins Lager passt.
+        if (node.good === 'wood') setClearing(services, services.realm.id, [node.id], true);
+        return this.gather(worker, node, tile);
       }
       case 'rubble': {
         const rubble = state.rubble.find((entry) => entry.id === target.id);

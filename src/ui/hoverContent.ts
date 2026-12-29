@@ -2,6 +2,7 @@ import {
   Fog, Terrain,
   type BuildingState, type CitizenState, type GoodId, type PointTarget, type Selection, type SettlementState, type SimState, type TerrainCode,
 } from '../core/contracts';
+import { isMarked } from '../core/clearing';
 import { foreignRealm } from '../core/orders';
 import { buildingById, cityById, cityOfBuilding, playerRealm } from '../core/realm';
 import { isOwnCitizen, selectedCitizens, selectedUnits } from '../core/selection';
@@ -12,6 +13,7 @@ import { PROFESSIONS } from '../data/professions';
 import { MEAT, SNAP_RADIUS } from '../data/rules';
 import { buildingRows, describeStatus } from './buildingContent';
 import { playerNation } from './cityView';
+import { markedNote } from './clearingContent';
 import { trainingOrders } from './economyContent';
 import { fogAt, isBuildingKnown } from './fogView';
 import { foreignCity, foreignFacts } from './foreignContent';
@@ -19,6 +21,7 @@ import { formatPercent } from './format';
 import { lootOf } from './inspectorContent';
 import { ANIMAL_ACTIVITY, ANIMAL_LABELS, CRIMINAL_ACTIVITY, NODE_LABELS, TASK_LABELS, TERRAIN_LABELS } from './labels';
 import { postOf } from './operatorContent';
+import { describeTraining } from './trainingContent';
 import { describeStar, describeUnitCommand } from './unitContent';
 import { unitDef } from '../data/units';
 
@@ -58,7 +61,9 @@ function describe(state: SimState, target: PointTarget): Omit<HoverText, 'action
       if (!node) return null;
       if (fogAt(state, node) === Fog.Hidden) return UNKNOWN;
       const good = NATIONS[playerNation(state)].goods[node.good];
-      return { title: NODE_LABELS[node.kind], facts: [`${good}: ${Math.ceil(node.amount)} von ${Math.ceil(node.maxAmount)}`] };
+      const facts = [`${good}: ${Math.ceil(node.amount)} von ${Math.ceil(node.maxAmount)}`];
+      if (isMarked(state, playerRealm(state), node.id)) facts.push(markedNote(node));
+      return { title: NODE_LABELS[node.kind], facts };
     }
     case 'building': {
       const building = buildingById(state, target.id);
@@ -88,7 +93,8 @@ function describe(state: SimState, target: PointTarget): Omit<HoverText, 'action
       const foreign = foreignCity(state, citizen.cityId);
       if (foreign && fogAt(state, citizen) !== Fog.Visible) return null;
       if (foreign) return { title: citizen.name, facts: [PROFESSIONS[citizen.profession].name, `Wohnt in ${foreign.name}`] };
-      const facts = [`${PROFESSIONS[citizen.profession].name}, ${TASK_LABELS[citizen.task]}`];
+      const training = describeTraining(state, citizen.id);
+      const facts = [`${PROFESSIONS[citizen.profession].name}, ${training ? `${training.becomes}, ${training.state}` : TASK_LABELS[citizen.task]}`];
       if (citizen.carrying) facts.push(`Trägt ${NATIONS[citizen.nation].goods[citizen.carrying]}`);
       return { title: citizen.name, facts };
     }
@@ -140,7 +146,7 @@ function workFor(state: SimState, citizen: Commanded, target: PointTarget): stri
     case 'node': {
       const node = state.map.nodes.get(target.id);
       if (!node) return null;
-      if (profession === 'woodcutter' && node.good === 'wood') return gathering(state, citizen, 'wood', 1, 'Holz schlagen');
+      if (profession === 'woodcutter' && node.good === 'wood') return 'diesen Baum fällen';
       return profession === 'stonemason' && node.good === 'stone' ? gathering(state, citizen, 'stone', 1, 'Stein brechen') : null;
     }
     case 'rubble': return profession === 'stonemason' ? gathering(state, citizen, 'stone', 1, 'Bauschutt verwerten') : null;

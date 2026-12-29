@@ -7,6 +7,7 @@ import type { Feedback } from './Feedback';
 import type { HudAction } from './hotkeys';
 import type { IconName } from './icons';
 import { describeResearch } from './techContent';
+import { createKeyCaps } from './Tooltip';
 
 /** Klappbare Bereiche. Die Karte ist nur im kompakten Layout klappbar. */
 export type ToolPanelId = 'build' | 'research' | 'overview' | 'neighbours' | 'map' | 'nation' | 'log' | 'settings' | 'help';
@@ -67,6 +68,11 @@ export function createToolbar(
     else feedback.hide();
   }, () => game.newWorld());
 
+  // Die Taste steht klein am Knopf, damit niemand sie erst suchen muss.
+  for (const button of [...Object.values(panels), fog]) {
+    const { tipAction } = button.dataset;
+    if (tipAction) button.append(createKeyCaps(tipAction as HudAction));
+  }
   dock.append(panels.map, build, panels.research, panels.overview, panels.neighbours, panels.log, fog, panels.nation, world, panels.settings, panels.help);
   zoom.append(
     home,

@@ -21,6 +21,9 @@ const createWorld = (seed: number, nation: NationId): Simulation => (
   new Simulation(seed, nation, { neighbors: NATION_IDS.filter((id) => id !== nation), size: CONFIG.sharedMap })
 );
 
+/** Danach stehen Völker anders zueinander. */
+const DIPLOMATIC: ReadonlySet<SimEvent['kind']> = new Set(['stanceChanged', 'offerReceived', 'offerDeclined', 'realmDefeated']);
+
 /** Verbindet Simulation, Darstellung und HUD und treibt die Hauptschleife. */
 export class GameEngine implements GameController {
   private readonly bus = new EventBus<GameEvents>();
@@ -104,6 +107,10 @@ export class GameEngine implements GameController {
   }
 
   command(target: PointTarget): void { this.order(target, false); }
+
+  setClearing(nodeIds: readonly number[], wanted: boolean): CommandResult {
+    return this.simulation.economy.setClearing(this.realm.id, nodeIds, wanted);
+  }
 
   hasRoom(type: BuildingId): boolean { return this.simulation.city.hasRoom(this.city.id, type); }
 
@@ -267,20 +274,15 @@ export class GameEngine implements GameController {
   }
 
   private announce(event: SimEvent): void {
-    if (event.kind === 'cityLost' && event.own) this.leaveLostCity();
+    if (event.kind === 'cityLost' && event.own && !cityById(this.state, this.shown.id)) {
+      this.showCity(citiesOf(this.state, this.realm.id)[0]?.id ?? null);
+    }
     this.bus.emit('simEvent', { event });
     if (event.kind === 'researchFinished') this.bus.emit('researchChanged', { realm: this.realm });
     if (event.kind === 'cityFounded' || event.kind === 'cityLost') {
       this.bus.emit('citiesChanged', { cities: citiesOf(this.state, this.realm.id) });
     }
-    if (event.kind === 'stanceChanged' || event.kind === 'offerReceived' || event.kind === 'offerDeclined' || event.kind === 'realmDefeated') {
-      this.bus.emit('diplomacyChanged', { state: this.state });
-    }
-  }
-
-  private leaveLostCity(): void {
-    if (cityById(this.state, this.shown.id)) return;
-    this.showCity(citiesOf(this.state, this.realm.id)[0]?.id ?? null);
+    if (DIPLOMATIC.has(event.kind)) this.bus.emit('diplomacyChanged', { state: this.state });
   }
 
   private checkEnd(): void {
@@ -310,10 +312,7 @@ export class GameEngine implements GameController {
 
   /** Umschalt ergänzt die Gruppe oder nimmt bereits Gewählte wieder heraus. Bürger und Einheiten mischen sich nicht. */
   private selectCrowd(kind: CrowdKind, ids: readonly number[], additive: boolean): void {
-    if (!additive) {
-      this.select(groupSelection(kind, ids));
-      return;
-    }
+    if (!additive) return this.select(groupSelection(kind, ids));
     if (ids.length === 0) return;
     const before = selectedCrowd(this.current, kind).filter((id) => (kind === 'unit' ? isOwnUnit : isOwnCitizen)(this.state, id));
     const allChosen = ids.every((id) => before.includes(id));

@@ -4,8 +4,8 @@ import { CURRENT_PHASE, PROFESSIONS } from '../data/professions';
 import { TECHNOLOGIES } from '../data/technologies';
 import type { CityView } from './cityView';
 import { trainingOrders } from './economyContent';
-import { formatPercent } from './format';
-import { forBuilding } from './labels';
+import { formatPercent, formatSpan } from './format';
+import { asObject, forBuilding } from './labels';
 import { missingTechForJob } from './unlockContent';
 
 /** Berufe, die es im jetzigen Entwicklungsstand gibt, in Katalogreihenfolge. */
@@ -56,11 +56,41 @@ export function describeJob(view: CityView, who: Trainee, target: ProfessionId):
   else if (gold < cost) facts.push(`Dir fehlen ${Math.ceil(cost - gold)} Gold.`);
   return {
     name,
-    price: locked ? `erst nach der Forschung ${TECHNOLOGIES[locked].name}` : `${cost === 0 ? 'kostenlos' : `${cost} Gold`}, ${trainingSeconds} s`,
+    price: locked ? `erst nach der Forschung ${TECHNOLOGIES[locked].name}` : `${cost === 0 ? 'kostenlos' : `${cost} Gold`}, ${formatSpan(trainingSeconds)}`,
     count: String(countProfessions(view).get(target) ?? 0),
     dim: locked !== null || learners === 0 || gold < cost,
     locked,
     facts,
+  };
+}
+
+/** Was ein Bürger gerade lernt. */
+export interface TrainingView {
+  /** Beruf nach dem Abschluss. */
+  target: string;
+  /** „wird Gelehrter“ */
+  becomes: string;
+  /** Aufgabe im neuen Beruf. */
+  duty: string;
+  /** Beschriftung des Balkens: „Ausbildung zum Gelehrten“. */
+  label: string;
+  /** „noch etwa 40 s“, „unterwegs zur Schule“ oder „wartet auf einen Platz“. */
+  state: string;
+  progress: number;
+  postId: number | null;
+}
+
+/** Null für alle, die nicht zur Schule gehen. */
+export function describeTraining(state: SimState, citizenId: number): TrainingView | null {
+  const order = trainingOrders(state).get(citizenId);
+  if (!order) return null;
+  const { target, progress, arrived, postId } = order;
+  const { name, task, trainingSeconds } = PROFESSIONS[target];
+  const school = state.cities.flatMap(({ buildings }) => buildings).find(({ queue }) => queue.includes(order));
+  const isLearning = arrived && school?.queue.find((entry) => entry.arrived) === order;
+  return {
+    target: name, becomes: `wird ${name}`, duty: `Danach: ${task}`, label: `Ausbildung zum ${asObject(target)}`, progress, postId,
+    state: isLearning ? `noch etwa ${formatSpan(trainingSeconds * (1 - progress))}` : arrived ? 'wartet auf einen Platz' : 'unterwegs zur Schule',
   };
 }
 

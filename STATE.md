@@ -2,8 +2,8 @@
 
 - **Projekt:** Triadia: Chronicles of Three Tribes
 - **Aktuelle Phase:** Phase 0 bis 4 umgesetzt. Phase 5 nach Phils „Weiter“.
-- **Letzter Build-Check:** `npx tsc --noEmit` und `npm run build` fehlerfrei, `npm test` alle 1114 Tests bestanden, verteilt auf zwei Läufe (28.12.2026)
-- **QA-Berichte:** `docs/qa/phase-4.md`, `docs/qa/voelker.md`, `docs/qa/phase-3.md`, `docs/qa/phase-2-nachbesserung.md`, `docs/qa/phase-2.md`, `docs/qa/phase-1.md`
+- **Letzter Build-Check:** `npx tsc --noEmit` und `npm run build` fehlerfrei, `npm test` alle 1139 Tests bestanden, verteilt auf drei Läufe (29.12.2026)
+- **QA-Berichte:** `docs/qa/phase-4-nachbesserung.md`, `docs/qa/phase-4.md`, `docs/qa/voelker.md`, `docs/qa/phase-3.md`, `docs/qa/phase-2-nachbesserung.md`, `docs/qa/phase-2.md`, `docs/qa/phase-1.md`
 - **Spielregeln der Simulation:** `SPEC.md`, Abschnitte „Phase 2“, „Phase 3“, „Völker“ und „Phase 4“
 
 ## Fertig
@@ -52,6 +52,10 @@
 - **Militär:** Mine, Waffenschmiede, Kaserne, zwei Außenposten, Farm oder Werkstatt, Magierturm; 24 Einheiten, Sterne, Heilung, Saboteure, Patrouille, Fokusfeuer, Sieg und Niederlage
 - **Volksboni vollständig:** `ranged` gilt auch für Fernkämpferinnen, `carrierSpeed` auch für Händler
 - **Nach Phils Test zu Phase 3:** Gebäude drehen (R), Gold je Spielminute in Alltagsworten, Gesperrtes zeigt die fehlende Forschung, Zeiten neu abgestimmt, Volk wechseln heißt neues Spiel
+- **Nachbesserung vom 29.12.2026:** Figuren, Einheiten und Tiere neu gemalt und aus der Nähe feiner (`src/assets/figures/`, `near.ts`), einzelne Bäume und Felsen wegräumen (`src/core/clearing.ts`, `src/economy/clearing.ts`), jedes Funktionsgebäude öffnet seine Aufgabe (`src/ui/functionContent.ts`), Zielberuf bei Schülern, Bauen Wand an Wand, längere und deutlich verschiedene Bau- und Ausbildungszeiten
+
+## Phils Entscheidungen
+- Genau ein Betreiber je Gebäude, keine Ausbaustufen des Rathauses. Nichts über den ursprünglichen Plan hinaus, ohne Phil vorher zu fragen.
 
 ## Module
 | Ordner | Inhalt | Zuständig |
@@ -74,11 +78,11 @@ Vollständige Gegner-KI, Hauptmenü mit Völkerwahl, Einführung, Kampagne, Endl
 - **Auf echten Geräten prüfen:** Safari auf dem Mac, Trackpad und Maus, danach iPhone.
 - **Spielbalance:** Kosten, Bauzeiten, Hunger, Überfälle und Nachwachsen sind erste Werte. Die Nahrung ist nach Messungen in 24 Welten eingestellt, siehe QA-Bericht zur Nachbesserung. Sie stehen in `src/data/` und als Konstanten am Anfang der Fachmodule.
 - **Mehrere Baustellen:** Material geht zuerst an die älteste Baustelle, neuere können warten.
-- **Forschungszeiten:** In der Simulation steht das Wirtshaus nach etwa 10 Minuten, der Marktplatz nach 17, die ersten Truppen nach 35 bis 40, der ganze Baum nach 78 bis 85. Gemessen ohne Handel und Krieg. Phil will die Zeiten später von einem anderen Modell gegenprüfen lassen.
+- **Forschungszeiten:** In der Simulation kommt die erste Technologie nach etwa 4 Minuten, das Wirtshaus nach 10, der Marktplatz nach 17 bis 18, die ersten Truppen nach 34 bis 36, der ganze Baum nach 75 bis 80. Gemessen ohne Handel und Krieg. Phil will die Zeiten später von einem anderen Modell gegenprüfen lassen.
 - **Eingänge nach hinten:** erst in Phase 6 und nur, wenn Phil sie noch möchte.
 
 ## Nächster Schritt
 Phase 5 (Gegner-KI, Hauptmenü mit Völkerwahl, Einführung, Kampagne, Endlosspiel, Speichern), sobald Phil „Weiter“ sagt.
 
 ## Test-Checkliste
-Die Testlisten stehen am Ende von `docs/qa/phase-4.md` und `docs/qa/voelker.md`, ältere Listen in den Berichten daneben.
+Die Testlisten stehen am Ende von `docs/qa/phase-4-nachbesserung.md`, `docs/qa/phase-4.md` und `docs/qa/voelker.md`, ältere Listen in den Berichten daneben.

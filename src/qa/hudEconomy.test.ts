@@ -210,7 +210,7 @@ describe('Wirkung des Rechtsklicks', () => {
     return citizen.task;
   }
 
-  it.each([['wood', 'woodcutter', 'Holz schlagen', 'chop'], ['stone', 'stonemason', 'Stein brechen', 'mine']] as const)(
+  it.each([['wood', 'woodcutter', 'diesen Baum fällen', 'chop'], ['stone', 'stonemason', 'Stein brechen', 'mine']] as const)(
     '%s: verspricht genau die Arbeit, die folgt', (good, profession, text, task) => {
       state.fog.enabled = false;
       const scout = carrier(1);
@@ -224,8 +224,9 @@ describe('Wirkung des Rechtsklicks', () => {
       expect(describeCommand(state, target, [as(profession)])).toBe(text);
       expect(taskAfter(profession, target)).toBe(task);
       city.storage.stock[good] = city.storage.capacityPerGood;
-      expect(describeCommand(state, target, [as(profession)])).toBe('nur hingehen, das Lager ist voll');
-      expect(taskAfter(profession, target)).toBe('order');
+      // Einen Baum fällt er auch bei vollem Lager: Der Spieler will diesen Platz frei haben.
+      expect(describeCommand(state, target, [as(profession)])).toBe(good === 'wood' ? text : 'nur hingehen, das Lager ist voll');
+      if (good === 'stone') expect(taskAfter(profession, target)).toBe('order');
       state.fog.enabled = true;
     });
 

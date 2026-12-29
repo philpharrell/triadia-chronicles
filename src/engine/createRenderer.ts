@@ -58,7 +58,7 @@ class WorldRenderer implements GameRenderer {
   private readonly hover = new HoverTracker();
   private readonly input: InputController;
   private readonly observer: ResizeObserver;
-  private readonly view: View = { left: 0, top: 0, right: 0, bottom: 0, zoom: 1 };
+  private readonly view: View = { left: 0, top: 0, right: 0, bottom: 0, zoom: 1, density: 1 };
   private readonly frame: Frame;
   private ground: GroundMesh;
   private sized = false;
@@ -153,6 +153,7 @@ class WorldRenderer implements GameRenderer {
     const { frame, camera, view, app } = this;
     camera.update(dt);
     camera.view(view);
+    view.density = app.renderer.resolution;
     frame.alpha = alpha;
     frame.dt = dt;
     frame.time += dt;
@@ -238,7 +239,7 @@ class WorldRenderer implements GameRenderer {
     const clamp = (value: number, max: number): number => Math.min(max, Math.max(0, value));
     const a = this.camera.toWorld(clamp(Math.min(from.x, to.x), width), clamp(Math.min(from.y, to.y), height));
     const b = this.camera.toWorld(clamp(Math.max(from.x, to.x), width), clamp(Math.max(from.y, to.y), height));
-    return crowdIn(this.frame, { left: a.x, top: a.y, right: b.x, bottom: b.y, zoom: this.camera.zoom });
+    return crowdIn(this.frame, { left: a.x, top: a.y, right: b.x, bottom: b.y, zoom: this.camera.zoom, density: 1 });
   }
 
   /** Größe und Pixeldichte nachführen, auch nach Drehung oder Wechsel auf einen anderen Bildschirm. */

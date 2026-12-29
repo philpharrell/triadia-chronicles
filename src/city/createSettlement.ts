@@ -39,6 +39,7 @@ export function createSettlement({ id, realmId, nation, name, center, buildings,
     territory: BUILDINGS.townHall.territory,
     outposts: [],
     trade: createTradeRules(),
+    clearing: [],
     alarmUntil: 0,
     storage: {
       stock: { wood: 0, stone: 0, food: 0, iron: 0, weapons: 0, special: 0, luxury: 0, ...stock },

@@ -23,6 +23,9 @@
 .hud-nations .hud-question .hud-btn { margin-bottom: 0; }
 
 /* Gesperrte Berufe nennen die fehlende Forschung ganz. */
+.hud .hud-job[data-locked="true"] { grid-template-columns: minmax(0, 1fr) auto; column-gap: 1px; }
+.hud .hud-job[data-locked="true"] strong { grid-area: 1 / 1; letter-spacing: -0.02em; }
+.hud .hud-job[data-locked="true"] > .hud-icon { grid-area: 1 / 2; align-self: center; }
 .hud .hud-job[data-locked="true"] small { grid-column: 1 / -1; align-items: flex-start; white-space: normal; line-height: 1.2; }
 
 /* Lange Namen und Forschungen brechen um, statt abgeschnitten zu werden. */

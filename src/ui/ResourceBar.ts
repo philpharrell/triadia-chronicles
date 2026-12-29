@@ -7,6 +7,8 @@ import { icon } from './icons';
 export interface ResourceBar extends HudPart {
   /** Markiert den Eintrag, dessen Karte offen ist. */
   mark(open: ResourceId | null): void;
+  /** Öffnet die Karte zu einem Vorrat wie ein Klick auf den Eintrag. */
+  open(id: ResourceId): void;
 }
 
 /** Ab hier sind die Zahlen dreistellig, dann entfällt die Kapazität neben „voll“. */
@@ -71,6 +73,10 @@ export function createResourceBar(game: GameController, onPick: (id: ResourceId,
   const offs = [game.on('stateReplaced', refresh), game.on('cityChanged', refresh)];
   return {
     element,
+    open(id) {
+      const button = buttons.get(id);
+      if (button) onPick(id, button);
+    },
     mark(open) {
       for (const [id, button] of buttons) setAttr(button, 'aria-expanded', String(id === open));
     },

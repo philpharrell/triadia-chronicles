@@ -7,6 +7,7 @@ import { BUILD_ICONS } from './buildContent';
 import { demolishNote, describeStatus, isPausable, needsAttention } from './buildingContent';
 import { createBuildingPanel } from './BuildingPanel';
 import { createCityActions } from './CityActions';
+import { createClearingAction } from './ClearingAction';
 import { confirmTwice } from './confirm';
 import {
   createBar, createThrottle, el, iconButton, setAttr, setHidden, setPressed, setText, setTip, setTipFacts, textButton,
@@ -14,6 +15,7 @@ import {
 } from './dom';
 import { trainingOrders } from './economyContent';
 import type { Feedback } from './Feedback';
+import { createFunctionButton } from './FunctionPart';
 import { formatPercent } from './format';
 import { createGroupList } from './GroupList';
 import { icon } from './icons';
@@ -69,7 +71,7 @@ export function createInspector(game: GameController, feedback: Feedback, naviga
   };
   const ownCitizens = (): number[] => selectedCitizens(game.selection).filter((id) => isOwnCitizen(game.state, id));
 
-  const pause = textButton('pause', 'Pausieren', 'hud-quiet', () => {
+  const pause = textButton('pause', 'Pausieren', 'hud-quiet hud-pause', () => {
     const target = chosenBuilding();
     if (target && feedback.accept(game.setPaused(target.id, !target.paused), pause)) refresh();
   });
@@ -85,7 +87,7 @@ export function createInspector(game: GameController, feedback: Feedback, naviga
     if (target) feedback.accept(game.demolish(target.id), demolish);
   });
 
-  const restore = textButton('restore', '', 'hud-quiet', () => {
+  const restore = textButton('restore', '', 'hud-quiet hud-restore', () => {
     const target = chosenBuilding();
     if (target && feedback.accept(game.restore(target.id), restore)) refresh();
   });
@@ -100,7 +102,7 @@ export function createInspector(game: GameController, feedback: Feedback, naviga
     if (id !== undefined && feedback.accept(game.cancelTraining(id), quit)) refresh();
   });
   setTip(quit, 'Vor Beginn gibt es das Gold zurück');
-  const centre = textButton('target', 'Zentrieren', 'hud-wide', () => {
+  const centre = textButton('target', 'Zentrieren', 'hud-wide hud-centre', () => {
     const place = selectionPlace(game.state, game.selection);
     if (place) game.camera.focus({ x: place.x, y: place.y });
   });
@@ -108,8 +110,10 @@ export function createInspector(game: GameController, feedback: Feedback, naviga
   const release = textButton('close', 'Auswahl aufheben', 'hud-quiet', () => game.select(null));
   setTip(release, 'Gruppe loslassen', 'cancel');
   const units = createUnitActions(game, navigate, () => refresh());
+  const task = createFunctionButton(game, navigate);
+  const clearing = createClearingAction(game, feedback, () => refresh());
   const actions = el('div', 'hud-inspector-actions');
-  actions.append(centre, ...units.buttons, ...city.buttons, retrain, quit, release, restore, pause, demolish);
+  actions.append(task.button, centre, clearing.button, ...units.buttons, ...city.buttons, retrain, quit, release, restore, pause, demolish);
   const close = iconButton('close', 'Auswahl aufheben', () => game.select(null), 'cancel');
   close.classList.add('hud-close');
   element.append(header, body, group.element, jobs.element, building.element, actions, close);
@@ -163,6 +167,8 @@ export function createInspector(game: GameController, feedback: Feedback, naviga
     const target = chosenBuilding();
     city.show();
     units.show();
+    clearing.show();
+    task.show(target);
     setHidden(title, city.isRenaming);
     subtitle.classList.toggle('is-warn', target !== null && needsAttention(target));
     if (target) {

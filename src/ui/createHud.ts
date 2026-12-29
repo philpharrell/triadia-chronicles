@@ -83,6 +83,10 @@ export function createHud(host: HTMLElement, game: GameController): Hud {
     game.select({ kind: 'citizen', id });
     game.camera.focus({ x: citizen.x, y: citizen.y });
   };
+  const selectTroops = (): void => {
+    const own = game.state.units.filter(({ realmId }) => realmId === game.realm.id);
+    if (own.length > 0) game.select(groupSelection('unit', own.map(({ id }) => id)));
+  };
   /** Führt von einem Hinweis zu dem, was hilft. */
   function navigate(lead: Lead): void {
     switch (lead.to) {
@@ -94,6 +98,8 @@ export function createHud(host: HTMLElement, game: GameController): Hud {
       case 'building': openBuilding(lead.id); break;
       case 'citizen': openCitizen(lead.id); break;
       case 'overview': case 'neighbours': setPanel(lead.to); break;
+      case 'troops': selectTroops(); break;
+      case 'resource': resources.open(lead.id); break;
       case 'wish': navigate(leadToBuilding(activeView(game), buildingForWish(lead.wish))); break;
       case 'school': case 'hall': {
         const type = lead.to === 'hall' ? 'townHall' : 'school';
@@ -129,7 +135,7 @@ export function createHud(host: HTMLElement, game: GameController): Hud {
   const nations = createNationSwitcher(game, closePanel);
   const settings = createSettingsPanel(game, closePanel);
   const toolbar = createToolbar(game, feedback, togglePanel);
-  const menu = createContextMenu(game, feedback, { onOpen: () => tooltips.hide(), openBuildMenu });
+  const menu = createContextMenu(game, feedback, { onOpen: () => tooltips.hide(), openBuildMenu, navigate });
   const tooltips = createTooltips(root, game, () => menu.isOpen || feedback.isOpen);
   const end = createEndScreen(game);
   const parts = [
@@ -214,10 +220,7 @@ export function createHud(host: HTMLElement, game: GameController): Hud {
       nextCitizen: () => stepCitizen(1),
       previousCitizen: () => stepCitizen(-1),
       allCitizens: () => game.select(groupSelection('citizen', activeView(game).citizens.map(({ id }) => id))),
-      allUnits: () => {
-        const own = game.state.units.filter(({ realmId }) => realmId === game.realm.id);
-        if (own.length > 0) game.select(groupSelection('unit', own.map(({ id }) => id)));
-      },
+      allUnits: selectTroops,
       patrol: () => game.startPatrol(),
       halt: () => game.stopUnits(),
       turn: () => game.turnPlacement(),

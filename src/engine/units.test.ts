@@ -26,7 +26,7 @@ describe('Figuren der Einheiten', () => {
     for (const id of ['azurierArcher', 'sylvarisCatapult']) {
       const painted = unitLayout(id);
       const cell = id === 'azurierArcher' ? 72 : 100;
-      expect(unitLayout(id, 16 * cell * 4).scale / painted.scale).toBeCloseTo(4 / (id === 'azurierArcher' ? 2.75 : 2.2));
+      expect(unitLayout(id, 20 * cell * 4).scale / painted.scale).toBeCloseTo(4 / (id === 'azurierArcher' ? 2.5 : 2));
     }
   });
 });

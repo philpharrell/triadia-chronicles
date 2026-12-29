@@ -1,6 +1,7 @@
 /** Baumodus: Vorschau unter dem Zeiger, gewählte Eingangsseite und das Setzen per Klick. */
 import { BUILDINGS } from '../data/buildings';
 import type { Simulation } from '../sim/Simulation';
+import { clearableUnder } from './clearing';
 import type { BuildingId, Facing, PlacementCheck, PointerInfo, TilePos } from './contracts';
 
 type Plan = Pick<PlacementCheck, 'type' | 'founderId'>;
@@ -43,10 +44,12 @@ export class PlacementMode {
     this.move(before, info.at);
     const check = this.current;
     if (!check || (info.touch && (check.x !== before.x || check.y !== before.y))) return;
-    // Die Ablehnung zeigt das HUD anhand der roten Vorschau.
+    const { city, economy, state } = this.simulation();
+    // Stehen nur Bäume oder Felsen im Weg, räumt der Klick sie weg. Jede andere Ablehnung zeigt das HUD anhand der roten Vorschau.
+    const nodes = clearableUnder(state, check);
+    if (nodes.length > 0) economy.setClearing(this.realmId(), nodes.map(({ id }) => id), true);
     if (check.problems.length > 0) return;
     const { type, x, y, founderId, facing } = check;
-    const { city, economy } = this.simulation();
     const result = founderId === null
       ? city.place(this.realmId(), type, x, y, facing)
       : economy.sendFounder(founderId, x, y, facing);

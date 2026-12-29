@@ -20,6 +20,8 @@ export interface Costume {
   /** Hemd, Tunika oder Weste und die kräftige Erkennungsfarbe des Berufs. */
   body: string | Rgb;
   accent: string;
+  /** Hemd unter Weste und Schürze. */
+  shirt: string;
   thigh: string;
   shin: string;
   shoe: string;
@@ -33,9 +35,10 @@ const ORDER = Object.values(OUTFITS).map(({ cloth }) => cloth);
 
 const BLUE = ['#5fa8e0', '#74b8ea', '#4f97d2'] as const;
 const WHITE_TO_BROWN = ['#dfe4ea', '#c8743a', '#6b4030'] as const;
+const LINEN = ['#ece0c6', '#e2d2b2', '#dfe2dc'] as const;
 const NATURAL = ['#eab48a', '#a8714c', '#f6d0ac', '#875638', '#d59c6e'] as const;
 const TRESSES = ['#a8481f', '#2a1c1c', '#c9702c', '#33211e', '#e6b455'] as const;
-const AMBER = ['#f2b03c', '#e59a2e', '#f8c552'] as const;
+const AMBER = ['#ea9434', '#d9802a', '#f0a848'] as const;
 
 /** Kleidung samt Rüstung: Armschienen tragen die Farbe des Panzers. */
 export function costumeOf(nation: NationId, outfit: Outfit, look: Look): Costume {
@@ -49,8 +52,8 @@ function clothesOf(nation: NationId, outfit: Outfit, look: Look): Costume {
   if (nation === 'azurier') {
     const skin = BLUE[look];
     return {
-      skin, hair: WHITE_TO_BROWN[look], body: cloth, accent: cloth, robe,
-      thigh: robe ? cloth : '#48586c', shin: robe ? cloth : '#48586c', shoe: '#74442a', upperArm: cloth, forearm: robe ? cloth : skin,
+      skin, hair: WHITE_TO_BROWN[look], body: cloth, accent: cloth, robe, shirt: outfit.mask ? cloth : LINEN[look],
+      thigh: robe ? cloth : '#4b5c70', shin: robe ? cloth : '#4b5c70', shoe: '#7c4a2c', upperArm: robe || outfit.mask ? cloth : outfit.armor ? cloth : LINEN[look], forearm: robe ? cloth : skin,
     };
   }
   if (nation === 'sylvaris') {
@@ -58,13 +61,13 @@ function clothesOf(nation: NationId, outfit: Outfit, look: Look): Costume {
     const skin = NATURAL[tone] ?? NATURAL[0];
     const { primary } = NATIONS.sylvaris.colors;
     return {
-      skin, hair: TRESSES[tone] ?? TRESSES[0], body: robe ? cloth : mix(primary, cloth, outfit.mask ? 0.9 : 0.12), accent: cloth, robe,
+      skin, hair: TRESSES[tone] ?? TRESSES[0], body: robe ? cloth : mix(primary, cloth, outfit.mask ? 0.9 : 0.12), accent: cloth, robe, shirt: '#efe2c4',
       thigh: outfit.mask ? '#3f3c4e' : robe ? cloth : '#4f7a3e', shin: outfit.mask ? '#3f3c4e' : robe ? cloth : '#4f7a3e', shoe: '#6d4228', upperArm: robe ? cloth : skin, forearm: '#80502f',
     };
   }
   const skin = AMBER[look];
   return {
-    skin, hair: '#5b3a1e', body: robe ? cloth : mix('#75513a', cloth, outfit.mask ? 0.9 : 0.25), accent: cloth, robe,
-    thigh: robe ? cloth : '#d18a30', shin: '#bd7428', shoe: '#7e4420', upperArm: '#dc9632', forearm: '#d18a30',
+    skin, hair: '#5b3a1e', body: robe ? cloth : mix('#75513a', cloth, outfit.mask ? 0.9 : 0.25), accent: cloth, robe, shirt: '#efe2c4',
+    thigh: robe ? cloth : '#c9702a', shin: '#bd6526', shoe: '#8a4a20', upperArm: robe ? cloth : '#cf762c', forearm: '#c9702a',
   };
 }

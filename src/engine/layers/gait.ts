@@ -4,6 +4,7 @@ import { CONFIG } from '../../core/Config';
 import { torusDistance } from '../../core/torus';
 import type { SpritePool } from '../SpritePool';
 import type { Sprite2D } from '../TextureStore';
+import type { Sharp } from './closeup';
 import type { Frame } from './scene';
 
 /** Laufende Phase, stabile Blickrichtung und die letzte Verletzung je Lebewesen. */
@@ -54,10 +55,10 @@ export function facingOf({ dirX, dirY }: Pick<MovingEntity, 'dirX' | 'dirY'>, pr
 
 export interface Stand { x: number; y: number; depth: number; alpha: number; hovered?: boolean; size?: number }
 
-/** Eine Figur aus ihrem Bogen, nach links gespiegelt. */
-export function drawFigure(pool: SpritePool, art: Sprite2D, column: number, facing: number, { x, y, depth, alpha, hovered = false, size = 1 }: Stand): Sprite | null {
+/** Eine Figur aus ihrem Bogen oder, wenn vorhanden, aus der scharfen Fassung. Nach links wird gespiegelt. */
+export function drawFigure(pool: SpritePool, art: Sprite2D, column: number, facing: number, { x, y, depth, alpha, hovered = false, size = 1 }: Stand, sharp: Sharp | null = null): Sprite | null {
   const row = Math.min(art.rows - 1, Math.abs(facing));
-  const sprite = pool.frame(art, row * art.columns + (column % art.columns), x, y, size, depth);
+  const sprite = sharp ? pool.frame(sharp.art, sharp.index, x, y, size, depth) : pool.frame(art, row * art.columns + (column % art.columns), x, y, size, depth);
   if (!sprite) return null;
   if (facing < 0) sprite.scale.x = -sprite.scale.x;
   sprite.alpha = alpha;

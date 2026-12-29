@@ -10,7 +10,7 @@ const GAP = 12;
 /** Kurze Antwort genau dort, wo gerade geklickt wurde. */
 export interface Feedback extends HudPart {
   readonly isOpen: boolean;
-  atPointer(spot: Spot, text: string): void;
+  atPointer(spot: Spot, text: string, tone?: Tone): void;
   atControl(control: HTMLElement, text: string, tone?: Tone): void;
   /** Zeigt eine Ablehnung am Bedienelement. Liefert, ob der Befehl angenommen wurde. */
   accept(result: CommandResult, control: HTMLElement): boolean;
@@ -58,8 +58,8 @@ export function createFeedback(root: HTMLElement): Feedback {
   return {
     element,
     get isOpen() { return left > 0; },
-    atPointer({ x, y }, message) {
-      show({ left: x, right: x, top: y, bottom: y }, message, 'warn');
+    atPointer({ x, y }, message, tone = 'warn') {
+      show({ left: x, right: x, top: y, bottom: y }, message, tone);
       anchor = null;
     },
     atControl,

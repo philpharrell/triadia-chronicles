@@ -8,6 +8,8 @@ export interface View {
   right: number;
   bottom: number;
   zoom: number;
+  /** Bildschirmpixel je CSS-Pixel, auf Retina-Bildschirmen 2. */
+  density: number;
 }
 
 export type ImageVisitor = (x: number, y: number) => void;

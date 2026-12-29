@@ -16,7 +16,7 @@ export const REFUSALS: Readonly<Record<Refusal, string>> = {
   unexplored: 'Dieses Gebiet ist noch unerforscht.',
   water: 'Auf Wasser kannst du nicht bauen.',
   building: 'Hier steht schon ein Gebäude.',
-  tooClose: 'Zu dicht am Nachbarn: Eine Kachel muss frei bleiben.',
+  doorway: 'Hier ist der Eingang des Nachbarn. Er muss frei bleiben.',
   nodes: 'Bäume, Felsen oder Sträucher stehen im Weg.',
   rubble: 'Hier liegt noch Bauschutt.',
   unreachable: 'Die Tür wäre vom Rathaus aus nicht zu erreichen.',
@@ -49,6 +49,7 @@ export const REFUSALS: Readonly<Record<Refusal, string>> = {
   offerPending: 'Dein Angebot ist schon dort. Warte auf die Antwort.',
   outpostFull: 'Hier ist kein Platz mehr für weitere Schützen.',
   defeated: 'Dieses Volk ist schon besiegt.',
+  outOfReach: 'Dorthin kommt keiner deiner Arbeiter.',
 };
 
 export type Tone = 'info' | 'warn';
@@ -144,6 +145,8 @@ export function describeEvent(event: SimEvent, realm: RealmState, realms: readon
       return { text: `${event.name} gehört jetzt zum Dorf`, detail: 'Ein Träger mehr', tone: 'info' };
     case 'builderMissing':
       return { text: 'Einer Baustelle fehlt ein Baumeister', detail: 'Bilde in der Schule einen aus.', tone: 'warn', leads: { to: 'school' } };
+    case 'clearingDone':
+      return { text: 'Der Platz ist frei', detail: 'Alles Vorgemerkte ist weggeräumt.', tone: 'info' };
     case 'animalsEating':
       return { text: 'Tiere fressen deine Plantagen auf!', detail: 'Ein Jäger in der Nähe hält sie fern.', tone: 'warn' };
     case 'foodScarce':

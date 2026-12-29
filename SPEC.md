@@ -41,7 +41,9 @@ Kein laufender Server (`npm run dev`, `vite preview`). Geprüft wird mit `npx ts
 
 **Gebäude im Baumenü:** kleines Wohnhaus, Schule, Lagerhaus, Spezial-Plantage, Spähturm. Weitere Gebäude ab Phase 3, siehe unten.
 
-**Bauplatz:** Alle Kacheln liegen im Hoheitsgebiet, sind erkundet, kein Wasser und frei von Gebäuden, Rohstoffen und Bauschutt. Zu anderen Gebäuden bleibt eine Kachel frei, Türen bleiben zugänglich, die neue Tür ist vom Rathaus aus zu Fuß erreichbar. Gold wird sofort fällig.
+**Bauplatz:** Alle Kacheln liegen im Hoheitsgebiet, sind erkundet, kein Wasser und frei von Gebäuden, Rohstoffen und Bauschutt. Gebäude dürfen Wand an Wand stehen. Die Kachel vor jeder Tür bleibt frei, alle Türen, Bürger und Truppen bleiben zu Fuß erreichbar, auch die neue Tür vom Rathaus aus. Gold wird sofort fällig.
+
+**Wegräumen:** Der Spieler kann einzelne Bäume und Felsen im Stadtgebiet vormerken: über „Baum fällen“ oder „Felsen abbauen“ im Menü, oder indem er im Bau-Modus auf einen Platz klickt, dem nur Bäume oder Felsen im Weg stehen. Holzfäller und Steinmetze erledigen Vorgemerktes zuerst und bis zum letzten Stück. Ist das Lager voll, räumen sie trotzdem weiter, der Rohstoff geht dann verloren.
 
 **Baustelle:** Träger holen Holz und Stein aus dem Lager (bis zu 2 je Gang). Ein Baumeister baut, höchstens bis zum Anteil des gelieferten Materials. Ohne Baumeister geschieht nichts. Mehrere Baumeister bauen schneller.
 
