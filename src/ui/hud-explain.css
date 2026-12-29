@@ -75,3 +75,34 @@
 @media (hover: hover) {
   .hud-setting:hover, .hud-candidate:hover { background: rgba(94, 64, 36, 0.1); }
 }
+
+/* Was ein Gebäude kann: Der farbige Knopf öffnet es, die Taste steht daneben. */
+.hud .hud-function .hud-keys kbd, .hud .hud-menu-item .hud-keys kbd { box-shadow: none; }
+.hud-menu-item .hud-keys { margin-left: auto; padding-left: 10px; }
+.hud-part-function .hud-hint { margin-top: 6px; }
+.hud .hud-inspector[data-kind="building"] .hud-centre {
+  padding: 0; min-width: 40px; background: transparent; color: inherit; box-shadow: inset 0 0 0 1.5px rgba(94, 64, 36, 0.45);
+}
+.hud-inspector[data-kind="building"] .hud-centre > span { display: none; }
+.hud-dock .hud-btn { position: relative; }
+.hud .hud-dock .hud-btn:not(.hud-build-button) .hud-keys { position: absolute; right: 2px; bottom: 1px; }
+.hud .hud-dock .hud-btn:not(.hud-build-button) kbd {
+  min-width: 13px; padding: 0 2px; font: 700 10px/13px system-ui, sans-serif; border-radius: 4px; box-shadow: none; background: rgba(255, 253, 246, 0.82);
+}
+@media not all and (pointer: coarse) {
+  @media (min-width: 900px) {
+    /* Mit „Restaurieren“ wird die Zeile eng: Der Pause genügt ihr Zeichen, der Name des Gebäudes bleibt ganz. */
+    .hud .hud-function:not([hidden]) ~ .hud-restore:not([hidden]) ~ .hud-pause { padding: 0; min-width: 40px; }
+    .hud-function:not([hidden]) ~ .hud-restore:not([hidden]) ~ .hud-pause > span { display: none; }
+    @container (max-width: 860px) {
+      /* Zustand und Unterhalt rutschen in eine zweite Zeile. */
+      .hud .hud-building:has(> .hud-part-function:not([hidden])) { flex-wrap: wrap; align-content: flex-start; }
+      .hud .hud-building .hud-part-function { flex: 1 1 260px; }
+      .hud .hud-building .hud-part-function:not([hidden]) ~ .hud-part { flex: 1 1 40%; }
+      .hud .hud-part-function:not([hidden]) ~ .hud-about > p { display: none; }
+    }
+  }
+}
+@media (pointer: coarse), (max-width: 899.98px) {
+  .hud :is(.hud-dock, .hud-function, .hud-menu-item) .hud-keys { display: none; }
+}

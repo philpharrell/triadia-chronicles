@@ -1,6 +1,7 @@
 /** Betreiberposten: Wer eingeteilt ist, behält seinen Posten, bis er abgelöst, abgezogen oder umgeschult wird. */
 import type { BuildingState } from '../core/contracts';
 import { torusDistance } from '../core/torus';
+import { isLastOutside } from './fieldWork';
 import { operatorOf } from './jobs/board';
 import { PostJob } from './jobs/operate';
 import type { Services } from './services';
@@ -50,10 +51,13 @@ export class Posts {
     this.timer -= dt;
     if (this.timer > 0) return;
     this.timer = POST_CHECK_SECONDS;
+    const { state, realm } = this.services;
+    // Die Einstellung gehört dem Spieler, Nachbarn teilen immer von selbst ein.
+    const isAutomatic = state.options.autoOperators || realm.controller === 'neighbor';
     for (const building of this.services.town.buildings) {
       if (operatorOf(building) === null) continue;
       this.checkHolder(building);
-      if (building.operatorId === null && this.services.state.options.autoOperators && isOpen(building)) this.fill(building);
+      if (building.operatorId === null && isAutomatic && isOpen(building)) this.fill(building);
     }
     for (const id of this.dismissed.keys()) if (!this.services.town.find(id)) this.dismissed.delete(id);
   }
@@ -135,7 +139,8 @@ export class Posts {
 
   /** Die Automatik nimmt nur Wartende und Erkundende und verdrängt niemanden. */
   private fill(building: BuildingState): void {
-    const { nav } = this.services;
+    const { nav, realm, settlement, state } = this.services;
+    if (isLastOutside(realm, settlement, state.citizens, operatorOf(building))) return;
     const door = nav.tileOf(building.door);
     const free = this.crew.workers.filter((worker) => (
       worker.citizen.profession === operatorOf(building) && worker.training === null && worker.load === 0

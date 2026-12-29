@@ -1,5 +1,7 @@
 export const CONFIG = {
   map: { width: 72, height: 72 },
+  /** Größere Karte mit Platz für die Nachbarvölker und weitere eigene Städte. */
+  sharedMap: { width: 96, height: 96 },
   /** Feste Simulationsschritte pro Sekunde. */
   tickRate: 10,
   /** Höchstens so viele Schritte je Frame, danach wird Rückstand verworfen. */

@@ -1,5 +1,6 @@
 /** Eine Stadt aus Sicht ihrer Bürger: wer hier lebt, wer welchen Posten hat und was zu tun ist. */
 import { School } from '../economy/School';
+import { TradeDesk } from '../economy/TradeDesk';
 import { JobBoard } from './jobs/board';
 import type { PostCrew } from './Posts';
 import { Posts } from './Posts';
@@ -19,11 +20,13 @@ export class Home implements PostCrew {
   readonly board: JobBoard;
   readonly posts: Posts;
   readonly school: School;
+  readonly desk: TradeDesk;
 
   constructor(readonly services: Services, private readonly census: Census) {
     this.board = new JobBoard(services);
     this.posts = new Posts(services, this);
     this.school = new School(services.context, this);
+    this.desk = new TradeDesk(services);
   }
 
   /** Nur Bürger dieser Stadt. */

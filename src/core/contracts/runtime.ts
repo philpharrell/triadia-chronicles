@@ -1,9 +1,9 @@
 /** Laufzeitverträge zwischen Simulation, Darstellung und HUD. */
-import type { BuildingId, NationId, ProfessionId, TechId } from './catalog';
+import type { BuildingId, GoodId, NationId, ProfessionId, TechId, UnitRole } from './catalog';
 import type {
   CommandResult, PlacementCheck, RubbleState, SimEvent, SimOptions, Trainee,
 } from './simulation';
-import type { RealmState } from './society';
+import type { DiplomacyOffer, DiplomacyRelation, DiplomaticStance, RealmState, TradeRule, UnitState } from './society';
 import type { AnimalState, CitizenState, CriminalState, MapData, SettlementState, TilePos } from './world';
 
 export type GameSpeed = 0 | 1 | 2 | 4;
@@ -46,9 +46,31 @@ export interface SimState {
   readonly animals: AnimalState[];
   readonly citizens: CitizenState[];
   readonly criminals: CriminalState[];
+  readonly units: UnitState[];
+  /** Angriffe und Heilungen der letzten Sekunden, nur für die Darstellung. */
+  readonly strikes: StrikeState[];
+  readonly relations: DiplomacyRelation[];
+  /** Offene Angebote, älteste zuerst. */
+  readonly offers: DiplomacyOffer[];
   readonly rubble: RubbleState[];
   readonly options: SimOptions;
   readonly clock: SimClock;
+}
+
+/** Ein Hieb, Schuss, Zauber oder eine Heilung von A nach B. */
+export interface StrikeState {
+  id: number;
+  /** Schlagende Einheit, null bei Bürgern und Tempeln. */
+  unitId: number | null;
+  role: UnitRole | 'citizen';
+  nation: NationId;
+  from: TilePos;
+  to: TilePos;
+  /** Flächenschaden in Kacheln. */
+  splash: number;
+  /** Spielzeit von Abschuss und Einschlag. */
+  startedAt: number;
+  hitsAt: number;
 }
 
 export interface SimContext {
@@ -67,10 +89,13 @@ export type PointTarget =
   | { kind: 'animal'; id: number }
   | { kind: 'citizen'; id: number }
   | { kind: 'criminal'; id: number }
+  | { kind: 'unit'; id: number }
   | { kind: 'rubble'; id: number };
 
-/** `citizens` steht für eine Gruppe aus mindestens zwei Bürgern. */
-export type Selection = PointTarget | { kind: 'citizens'; ids: readonly number[] };
+/** Einheit oder Bürger, die sich gemeinsam auswählen lassen. */
+export type CrowdKind = 'citizen' | 'unit';
+/** `citizens` und `units` stehen für Gruppen ab zwei. Gemischte Gruppen gibt es nicht. */
+export type Selection = PointTarget | { kind: 'citizens'; ids: readonly number[] } | { kind: 'units'; ids: readonly number[] };
 
 export interface CameraView {
   /** Bildmitte in Kachelkoordinaten, auf den Torus gewickelt. */
@@ -106,10 +131,10 @@ export interface RendererOptions {
   state: SimState;
   /** Linksklick oder Tippen. `additive`: Umschalt gehalten. */
   onSelect(info: PointerInfo, additive: boolean): void;
-  /** Auswahlrahmen losgelassen, auch leer. Enthält sichtbare Bürger im Rahmen. */
-  onBoxSelect(citizenIds: readonly number[], additive: boolean): void;
-  /** Doppelklick auf einen Bürger: alle Bürger gleichen Berufs auf dem Bildschirm. */
-  onSelectAlike(citizenIds: readonly number[]): void;
+  /** Auswahlrahmen losgelassen, auch leer. Enthält der Rahmen eigene Einheiten, zählen nur sie, sonst eigene Bürger. */
+  onBoxSelect(kind: CrowdKind, ids: readonly number[], additive: boolean): void;
+  /** Doppelklick: alle eigenen Bürger gleichen Berufs oder Einheiten gleicher Art auf dem Bildschirm. */
+  onSelectAlike(kind: CrowdKind, ids: readonly number[]): void;
   /** Rechtsklick (auch Ctrl-Klick auf dem Mac). x und y in CSS-Pixeln des Fensters. */
   onContext(info: PointerInfo): void;
   /** Zeiger über der Welt, null beim Verlassen, Ziehen oder bei Touch. */
@@ -128,7 +153,6 @@ export interface PointerInfo {
 export interface GameEvents {
   stateReplaced: { state: SimState };
   speedChanged: { speed: GameSpeed };
-  nationChanged: { nation: NationId };
   selectionChanged: { selection: Selection | null };
   /** Andere Stadt im HUD oder neuer Name. */
   cityChanged: { city: SettlementState };
@@ -144,6 +168,12 @@ export interface GameEvents {
   placementChanged: { check: PlacementCheck | null };
   simEvent: { event: SimEvent };
   optionsChanged: { options: SimOptions };
+  /** Verhältnis oder Angebote geändert. */
+  diplomacyChanged: { state: SimState };
+  /** Der nächste Klick setzt das Ziel einer Patrouille. */
+  patrolChanged: { active: boolean };
+  /** Alle Nachbarn besiegt oder letzte eigene Stadt verloren. Das Spiel ist dann angehalten. */
+  gameOver: { won: boolean };
   notice: { text: string; at: TilePos | null; tone: 'info' | 'warn' };
 }
 
@@ -161,11 +191,14 @@ export interface GameController {
   renameCity(cityId: number, name: string): CommandResult;
   on<K extends keyof GameEvents>(event: K, handler: (payload: GameEvents[K]) => void): () => void;
   setSpeed(speed: GameSpeed): void;
-  setNation(nation: NationId): void;
+  /** Beginnt auf derselben Karte neu, mit diesem Volk. */
+  startAs(nation: NationId): void;
   setFogEnabled(enabled: boolean): void;
   select(selection: Selection | null): void;
-  /** Schickt die ausgewählten Bürger, ohne Auswahl den nächstgelegenen Bürger. */
+  /** Schickt die ausgewählten Einheiten oder Bürger, ohne Auswahl den nächstgelegenen Bürger. */
   command(target: PointTarget): void;
+  /** Bäume und Felsen zum Fällen und Abbauen vormerken oder doch stehen lassen. */
+  setClearing(nodeIds: readonly number[], wanted: boolean): CommandResult;
   /** Aktuelle Bauvorschau oder null. */
   readonly placement: PlacementCheck | null;
   startPlacement(type: BuildingId): void;
@@ -173,6 +206,8 @@ export interface GameController {
   hasRoom(type: BuildingId): boolean;
   /** Platzwahl für eine neue Stadt. Der Klick schickt den Stadtgründer los. */
   startFounding(founderId: number): void;
+  /** Dreht das Haus in der Vorschau auf die andere Eingangsseite. Gilt auch für die nächsten Gebäude. */
+  turnPlacement(): void;
   cancelPlacement(): void;
   demolish(buildingId: number): CommandResult;
   setPaused(buildingId: number, paused: boolean): CommandResult;
@@ -190,6 +225,18 @@ export interface GameController {
   research(tech: TechId, first?: boolean): CommandResult;
   cancelResearch(tech: TechId): CommandResult;
   setResearchBudget(gold: number): void;
+  setTradeRule(cityId: number, good: GoodId, change: Partial<TradeRule>): CommandResult;
+  recruit(buildingId: number, unitId: string): CommandResult;
+  cancelRecruit(buildingId: number, orderId: number): CommandResult;
+  vacate(buildingId: number): CommandResult;
+  /** Hält die ausgewählten Einheiten an. */
+  stopUnits(): void;
+  /** Wartet auf einen Klick und schickt die ausgewählten Einheiten auf Patrouille. */
+  startPatrol(): void;
+  cancelPatrol(): void;
+  /** Krieg erklären oder ein Angebot schicken. */
+  propose(realmId: number, stance: DiplomaticStance): CommandResult;
+  answerOffer(offerId: number, accept: boolean): CommandResult;
   /** Neue Zufallswelt. */
   newWorld(): void;
 }

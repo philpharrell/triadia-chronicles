@@ -1,13 +1,19 @@
 import type { BuildingState, PointTarget } from '../core/contracts';
 import { BUILDINGS } from '../data/buildings';
 import { NATIONS } from '../data/nations';
-import { FINANCE_CYCLE_SECONDS, FOOD_PER_SPECIAL, GROWTH_MOTIVATION, MEAL_SECONDS } from '../data/rules';
+import { FOOD_PER_SPECIAL, GROWTH_MOTIVATION, MEAL_SECONDS } from '../data/rules';
 import type { CityView } from './cityView';
-import { balanceOf, foodLasts } from './economyContent';
-import { formatDuration, formatPercent, formatSigned } from './format';
+import { foodLasts } from './economyContent';
+import { formatDuration, formatPercent } from './format';
 
 /** Zeile aus Bezeichnung und Wert. Mit `target` wird der Wert zum Sprung dorthin. */
-export interface Row { label: string; value: string; target?: PointTarget }
+export interface Row {
+  label: string;
+  value: string;
+  target?: PointTarget;
+  /** Ergebnis der Zeilen darüber. */
+  isSum?: boolean;
+}
 
 /** Ab diesem Wert ist ein Beet reif. */
 const RIPE = 1;
@@ -87,17 +93,6 @@ export function populationRows(view: CityView): Row[] {
     { label: 'Zuwachs', value: growthText(view) },
     { label: 'Verbrauch', value: `${eaten.toLocaleString('de-DE', { maximumFractionDigits: 1 })} je min` },
     { label: 'Nahrung für', value: storage.stock.food > 0 ? formatDuration(foodLasts(view)) : 'nichts da' },
-  ];
-}
-
-/** Kasse des ganzen Reichs. */
-export function financeRows({ realm: { finance } }: CityView): Row[] {
-  return [
-    { label: 'Steuern', value: formatSigned(finance.taxIncome + finance.tradeIncome) },
-    { label: 'Unterhalt', value: formatSigned(-finance.upkeep) },
-    { label: 'Forschung', value: formatSigned(-finance.researchSpending) },
-    { label: 'Bilanz', value: formatSigned(balanceOf(finance)) },
-    { label: 'Fällig in', value: formatDuration((1 - finance.cycle) * FINANCE_CYCLE_SECONDS) },
   ];
 }
 

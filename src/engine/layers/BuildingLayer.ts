@@ -3,7 +3,6 @@ import type { BuildingState, NationId } from '../../core/contracts';
 import { SITE_STEPS, siteStep } from '../../assets/buildings/site';
 import type { PileCount } from '../../assets/buildings/debris';
 import type { PlotPart, PlotSize } from '../../assets/buildings/site';
-import { pileSpot } from '../../assets/buildings/siteLayout';
 import type { CropVariant } from '../../assets/buildings/crops';
 import type { SpriteKey } from '../../assets/spriteRegistry';
 import { backEdge, Curtain, frontEdge } from '../Curtain';
@@ -12,7 +11,8 @@ import type { Sprite2D } from '../TextureStore';
 import { forEachImage } from '../view';
 import type { Spot } from './Atmosphere';
 import { Atmosphere } from './Atmosphere';
-import { bedsOf, buildingKey, cropLook, isResting, pileCount, wearKeys } from './buildingArt';
+import type { Look } from './buildingArt';
+import { bedsOf, buildingKey, cropLook, isResting, pileAt, pileCount, plantationKey, siteKey, unlitKey, wearKeys } from './buildingArt';
 import { Collapse } from './Collapse';
 import type { Frame, Layers } from './scene';
 import { fogAlpha, fogTint } from './scene';
@@ -83,10 +83,10 @@ export class BuildingLayer {
   }
 
   /** Erste fertige Grafik der Liste. Die erste wird angefordert, die übrigen überbrücken nur die Wartezeit. */
-  private choose({ store }: Frame, building: BuildingState, keys: (nation: NationId) => readonly SpriteKey[]): Chosen | null {
+  private choose({ store }: Frame, building: BuildingState, keys: (look: Look) => readonly SpriteKey[]): Chosen | null {
     const before = this.shown.get(building.id);
     for (const nation of before === undefined || before === building.nation ? [building.nation] : [building.nation, before]) {
-      for (const [i, key] of keys(nation).entries()) {
+      for (const [i, key] of keys({ ...building, nation }).entries()) {
         const art = i === 0 ? store.get(key) : store.peek(key);
         if (!art) continue;
         this.shown.set(building.id, nation);
@@ -130,15 +130,15 @@ export class BuildingLayer {
 
   private house(frame: Frame, placed: Placed): void {
     const { building, x, y } = placed;
-    const { type } = building;
-    const chosen = this.choose(frame, building, (nation) =>
-      isResting(building) ? [`unlit/${nation}/${type}`, buildingKey({ nation, type })] : [buildingKey({ nation, type }), `unlit/${nation}/${type}`]);
+    const chosen = this.choose(frame, building, (look) =>
+      isResting(building) ? [unlitKey(look), buildingKey(look)] : [buildingKey(look), unlitKey(look)]);
     if (!chosen) return;
     const { art, nation } = chosen;
     placed.nation = nation;
     // Der Schatten gehört zum normalen Bild, auch wenn gerade das ruhende zu sehen ist.
-    frame.store.get(buildingKey({ nation, type }));
-    this.shadow(frame, buildingKey({ nation, type }), placed);
+    const key = buildingKey({ ...building, nation });
+    frame.store.get(key);
+    this.shadow(frame, key, placed);
     this.body(art, placed, y);
     this.wear(frame, placed, nation, y);
     for (const emitter of art.emitters) if (!isResting(building) || emitter.kind === 'banner') this.air.emit(frame, emitter, placed);
@@ -149,27 +149,26 @@ export class BuildingLayer {
   private site(frame: Frame, placed: Placed): void {
     const { store } = frame;
     const { building, x, y, tint, alpha } = placed;
-    const { type } = building;
     const step = siteStep(building.construction);
-    const steps = (nation: NationId): SpriteKey[] => {
+    const steps = (look: Look): SpriteKey[] => {
       const keys: SpriteKey[] = [];
-      for (let i = step; i >= 0; i -= 1) keys.push(`site/${nation}/${type}-${i as typeof step}`);
+      for (let i = step; i >= 0; i -= 1) keys.push(siteKey(look, i as typeof step));
       return keys;
     };
     const chosen = this.choose(frame, building, steps);
     if (!chosen) return;
     const { art, nation } = chosen;
     this.plot(frame, placed, art, nation);
-    const [key] = steps(nation);
-    if (key && step > 0) this.shadow(frame, key, placed);
+    const look = { ...building, nation };
+    if (step > 0) this.shadow(frame, siteKey(look, step), placed);
     this.body(art, placed, y);
     // Der nächste Abschnitt soll fertig gemalt sein, bevor er gebraucht wird.
-    store.get(step + 1 < SITE_STEPS ? `site/${nation}/${type}-${(step + 1) as typeof step}` : buildingKey({ nation, type }));
+    store.get(step + 1 < SITE_STEPS ? siteKey(look, (step + 1) as typeof step) : buildingKey(look));
     for (const good of ['wood', 'stone'] as const) {
       const count = pileCount(building, good);
       const pile = count > 0 ? store.get(`pile/${good}/${count as PileCount}`) : null;
       if (!pile) continue;
-      const spot = pileSpot(nation, type, good);
+      const spot = pileAt(look, good);
       const pileX = x + (spot.x - spot.y) * 32;
       const pileY = y + (spot.x + spot.y) * 16;
       const cast = store.shadow(`pile/${good}/${count as PileCount}`);
@@ -209,12 +208,13 @@ export class BuildingLayer {
     const { store } = frame;
     const { building, x, y, tint, alpha } = placed;
     const resting = isResting(building);
-    const chosen = this.choose(frame, building, (nation) =>
-      resting ? [`plantation/${nation}/unlit`, `plantation/${nation}/base`] : [`plantation/${nation}/base`, `plantation/${nation}/unlit`]);
+    const chosen = this.choose(frame, building, (look) =>
+      resting ? [plantationKey(look, 'unlit'), plantationKey(look, 'base')] : [plantationKey(look, 'base'), plantationKey(look, 'unlit')]);
     if (!chosen) return;
     const { art, nation } = chosen;
     placed.nation = nation;
-    const key = buildingKey({ nation, type: building.type });
+    const look = { ...building, nation };
+    const key = buildingKey(look);
     store.get(key);
     this.shadow(frame, key, placed);
     // Jede Pflanze steht auf ihrer eigenen Tiefe, damit auch Bürger zwischen den Reihen richtig verdeckt werden.
@@ -222,7 +222,7 @@ export class BuildingLayer {
     const behind = backEdge(edge);
     this.edges(art, placed, (across) => Math.max(-HUT_BEHIND, behind(across)));
     this.wear(frame, placed, nation, y - HUT_BEHIND);
-    const front = store.get(`plantation/${nation}/front`);
+    const front = store.get(plantationKey(look, 'front'));
     if (front) this.edges(front, placed, frontEdge(edge));
     let beds = this.beds.get(art);
     if (!beds) {
@@ -230,12 +230,12 @@ export class BuildingLayer {
       this.beds.set(art, beds);
     }
     art.crops.forEach((spot, i) => {
-      const look = cropLook(building.beds[beds[i] ?? 0] ?? 0);
-      if (!look) return;
-      const crop = store.get(`crop/${nation}/${look.stage}-${spot.variant as CropVariant}`);
+      const plant = cropLook(building.beds[beds[i] ?? 0] ?? 0);
+      if (!plant) return;
+      const crop = store.get(`crop/${nation}/${plant.stage}-${spot.variant as CropVariant}`);
       if (!crop) return;
       const cropY = y + (spot.x + spot.y) * 16;
-      const sprite = this.pool.frame(crop, 0, x + (spot.x - spot.y) * 32, cropY, spot.s * look.size, cropY);
+      const sprite = this.pool.frame(crop, 0, x + (spot.x - spot.y) * 32, cropY, spot.s * plant.size, cropY);
       if (!sprite) return;
       sprite.alpha = alpha;
       sprite.tint = tint;

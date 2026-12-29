@@ -29,3 +29,9 @@ export const CRIME_POPULATION = 18;
 export const RESTORE_SHARE = 0.5;
 /** Längere Städtenamen werden gekürzt. */
 export const CITY_NAME_LENGTH = 24;
+/** So lange wartet ein Angebot auf Antwort. */
+export const OFFER_SECONDS = 120;
+/** Größte Ladung eines Händlers je Weg. */
+export const TRADE_LOAD = 5;
+/** So viele Fernkämpfer stehen in einem Außenposten. */
+export const OUTPOST_SLOTS = { smallOutpost: 2, largeOutpost: 3 } as const;

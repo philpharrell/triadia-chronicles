@@ -5,6 +5,7 @@ import { ClaimKind } from '../claims';
 import type { Services } from '../services';
 import { buildingCenter } from '../town';
 import type { Job, JobResult, Worker } from '../worker';
+import { DefendJob, findFoe } from './defend';
 import { PostJob } from './operate';
 
 /** So weit sieht ein Polizist einen Kriminellen. */
@@ -74,9 +75,9 @@ export class ChaseJob implements Job {
   end(): void { this.worker.pace = 1; }
 }
 
-/** Von Gebäude zu Gebäude durch die Stadt, bei Verdacht sofort hinterher. */
+/** Von Gebäude zu Gebäude durch die Stadt, bei Verdacht sofort hinterher. Feinde gehen vor. */
 class Beat {
-  private chase: ChaseJob | null = null;
+  private pursuit: ChaseJob | DefendJob | null = null;
   /** Kachel des nächsten Halts oder -1. */
   private stop = -1;
   private looked = 0;
@@ -84,31 +85,31 @@ class Beat {
 
   constructor(private readonly services: Services, private readonly worker: Worker) {}
 
-  get task(): CitizenTask { return this.chase ? 'chase' : 'patrol'; }
+  get task(): CitizenTask { return this.pursuit?.task ?? 'patrol'; }
 
   walk(dt: number): void {
     const { services, worker } = this;
-    if (this.chase) {
-      if (this.chase.tick(dt) !== 'busy') this.endChase();
+    if (this.pursuit) {
+      if (this.pursuit.tick(dt) !== 'busy') this.endPursuit();
       return;
     }
     this.search -= dt;
     if (this.search <= 0) {
       this.search = SEARCH_SECONDS;
-      const criminal = nearestCriminal(services, worker);
-      if (criminal) {
-        this.chase = new ChaseJob(services, worker, criminal);
-        return;
-      }
+      const foe = findFoe(services, worker);
+      const criminal = foe ? null : nearestCriminal(services, worker);
+      if (foe) this.pursuit = new DefendJob(services, worker, foe);
+      else if (criminal) this.pursuit = new ChaseJob(services, worker, criminal);
+      if (this.pursuit) return;
     }
     this.stroll(dt);
   }
 
-  end(): void { if (this.chase) this.endChase(); }
+  end(): void { if (this.pursuit) this.endPursuit(); }
 
-  private endChase(): void {
-    this.chase?.end();
-    this.chase = null;
+  private endPursuit(): void {
+    this.pursuit?.end();
+    this.pursuit = null;
     this.stop = -1;
     this.services.claims.releaseAll(this.worker.citizen.id);
     this.services.nav.halt(this.worker);

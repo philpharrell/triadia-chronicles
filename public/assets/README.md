@@ -11,10 +11,13 @@ Triadia malt alle Grafiken selbst. Sobald hier ein PNG mit dem passenden Namen l
 | Grafik | Pfad | Beispiel |
 | --- | --- | --- |
 | Gebäude | `building/<volk>/<gebäude>.png` | `building/azurier/townHall.png` |
+| Dasselbe Gebäude, nach rechts gedreht | `building/<volk>/<gebäude>-right.png` | `building/azurier/townHall-right.png` |
 | Bürger eines Berufs | `citizen/<volk>/<beruf>.png` | `citizen/khitari/woodcutter.png` |
+| Einzelne Spielart eines häufigen Berufs | `citizen/<volk>/<beruf>-<1 oder 2>.png` | `citizen/khitari/carrier-2.png` |
 | Alle übrigen Bürger eines Volks | `citizen/<volk>.png` | `citizen/khitari.png` |
 | Polizist auf Verfolgung | `chase/<volk>.png` | `chase/azurier.png` |
 | Kriminelle | `criminal/<volk>.png` | `criminal/sylvaris.png` |
+| Soldaten, Kreaturen und Maschinen | `unit/<volk>/<einheit>.png` | `unit/sylvaris/sylvarisCatapult.png` |
 | Tiere | `animal/<tier>.png` | `animal/deer.png` |
 | Bäume, Felsen, Büsche | `node/<art>/<0 bis 3>.png` | `node/broadleaf/2.png` |
 | Bodenschmuck | `decor/<art>.png` | `decor/daisies.png` |
@@ -39,6 +42,9 @@ Groß- und Kleinschreibung zählt.
 - **Gebäude mit 2 × 2 Kacheln:** `smallHouse`, `largeHouse`, `school`, `laboratory`, `warehouse`, `tavern`, `embassy`, `police`, `luxuryFactory`, `mine`, `weaponsmith`, `largeOutpost`, `bank`, `mageTower`
 - **Gebäude mit 3 × 3 Kacheln:** `townHall`, `plantation`, `market`, `temple`, `barracks`, `theater`, `beastFarm`, `library`
 - **Berufe:** `carrier`, `builder`, `woodcutter`, `stonemason`, `hunter`, `scholar`, `planter`, `scout`, `trader`, `diplomat`, `policeman`, `innkeeper`, `newsboy`, `banker`, `priest`, `weaponsmith`, `cityFounder`
+- **Einheiten der Azurier:** `azurierArcher`, `azurierSwordsman`, `azurierHammerer`, `azurierSaboteur`, `azurierMage`, `azurierMasterMage`, `azurierBlastBeetle`, `azurierSkyDrake`, `azurierNectarHealer`
+- **Einheiten der Sylvaris:** `sylvarisCrossbow`, `sylvarisLongsword`, `sylvarisSaboteur`, `sylvarisAlchemist`, `sylvarisMasterAlchemist`, `sylvarisCatapult`, `sylvarisCannon`
+- **Einheiten der Khitari:** `khitariFireSpitter`, `khitariClawWarrior`, `khitariBerserker`, `khitariAcolyte`, `khitariSummoner`, `khitariSaboteurBeetle`, `khitariSpitter`, `khitariBroodGuard`
 - **Tiere:** `deer`, `boar`, `rabbit`
 - **Rohstoffe:** `broadleaf`, `conifer`, `birch`, `rock`, `berries`
 - **Bodenschmuck:** `tuft`, `tallGrass`, `daisies`, `poppies`, `bluebells`, `mushrooms`, `pebbles`, `fern`, `reeds`, `lily`, `stump`, `shrub`
@@ -68,6 +74,18 @@ Die Raute füllt die ganze Breite, ihre vordere Ecke berührt den unteren Bildra
 
 Bauabschnitte: 0 abgestecktes Feld, 1 Fundament, 2 bis 4 wachsende Mauern mit Gerüst, 5 Dach. Danach steht das fertige Gebäude.
 
+### Gedrehte Gebäude
+
+Gebäude lassen sich im Spiel drehen. Ein Bild ohne Zusatz zeigt die Tür vorn links, eines mit `-right` am Ende die Tür vorn rechts. Das gilt für alle Bilder, die zu einem Haus gehören:
+
+- `building/azurier/townHall-right.png`
+- `unlit/azurier/school-right.png`
+- `worn/azurier/tavern-2-right.png`
+- `site/azurier/smallHouse-3-right.png`
+- `plantation/azurier/base-right.png`, ebenso `unlit-right` und `front-right`
+
+Größe und JSON-Angaben bleiben gleich. Das Licht kommt auch im gedrehten Bild von links oben. Fehlt es, zeigt das Spiel dein normales Bild gespiegelt, samt Rauch, Lichtern und Ernte. Licht und Schrift sind dann seitenverkehrt, deshalb lohnt sich ein eigenes Bild. Ein `-right` braucht `plot` nicht, dessen Boden und Leine passen immer.
+
 ### Bauplatz
 
 Die gemalten Baustellen bestehen aus Teilen, damit Holz, Stein und Bürger richtig dazwischen stehen. Die Zahl im Namen ist die Kantenlänge in Kacheln, die Maße sind die eines Gebäudes dieser Größe.
@@ -91,17 +109,24 @@ Ein Bogen mit gleich großen Feldern: Bewegungsphasen nebeneinander, Blickrichtu
 
 | | Spalten | Feldgröße | Ganzer Bogen | Füße über dem unteren Feldrand |
 | --- | --- | --- | --- | --- |
-| Bürger | 16 | 144 × 168 px | 2304 × 840 px | 36 px |
+| Bürger | 20 | 120 × 140 px | 2400 × 700 px | 30 px |
+| Soldat | 20 | 180 × 200 px | 3600 × 1000 px | 43 px |
+| Kreatur oder Maschine | 20 | 200 × 210 px | 4000 × 1050 px | 60 px |
 | Tier | 12 | 144 × 138 px | 1728 × 690 px | 33 px |
 
 - **Zeilen (5):** zum Betrachter, schräg vorn rechts, nach rechts, schräg hinten rechts, vom Betrachter weg. Die linken Richtungen spiegelt das Spiel.
-- **Spalten Bürger:** 1 bis 2 stehen, 3 bis 10 gehen, 11 bis 16 arbeiten. Der Schlag trifft in Spalte 15.
+- **Spalten Bürger:** 1 bis 4 stehen (3 blinzelt, 4 schaut zur Seite), 5 bis 14 gehen, 15 bis 20 arbeiten. Der Schlag trifft in Spalte 19.
 - **`chase` und `criminal`:** gleicher Bogen wie bei Bürgern. Kriminelle schleichen in den Gehspalten und hebeln in den Arbeitsspalten. Fehlt `chase`, gilt dein Bild des Polizisten.
+- **Spalten Einheiten:** wie bei Bürgern, die Spalten 15 bis 20 zeigen den Kampf. In Spalte 19 trifft die Klinge oder verlässt das Geschoss die Waffe.
+- **Einheiten ohne Beiwerk:** Bodenmarke, Schatten, Lebensbalken, Stern und Geschosse zeichnet das Spiel. Der Flugdrache steht im Feld mit den Füßen auf der Fußlinie, das Spiel hebt ihn in die Luft. Er schlägt in den Gehspalten mit den Flügeln.
 - **Spalten Tier:** 1 bis 4 stehen und Kopf zum Grasen senken, 5 bis 12 laufen.
+
+- **Spielarten:** Träger gibt es in drei, Bauarbeiter, Holzfäller, Steinmetz, Jäger und Plantagenbauer in zwei Fassungen mit anderer Haut und anderem Haar. Ein Bild ohne Nummer gilt für alle Fassungen, eines mit `-1` oder `-2` nur für diese.
+- **Größe auf der Karte:** Das Spiel zeigt Bürger 18 % größer als im Bogen. Eigene Bilder brauchen deshalb keine andere Feldgröße.
 
 Ältere Bürgerbogen mit 14 Spalten und 1428 × 660 px funktionieren weiter. Das Spiel erkennt sie am Seitenverhältnis und zeigt sie etwas größer.
 
-Vielfache dieser Größe sind erlaubt. Für ein einzelnes Standbild genügt eine JSON-Datei mit `"columns": 1, "rows": 1` und passendem `scale` und `anchor`.
+Vielfache dieser Größe sind erlaubt. Die gemalten Figuren zeichnet das Spiel beim Heranzoomen feiner nach. Eigene Bilder bleiben, wie sie sind, deshalb lohnt sich für sie die doppelte Größe. Für ein einzelnes Standbild genügt eine JSON-Datei mit `"columns": 1, "rows": 1` und passendem `scale` und `anchor`.
 
 ### Rohstoffe, Bodenschmuck, Waren
 
@@ -170,3 +195,15 @@ Neben jedem PNG darf eine Datei mit demselben Namen und der Endung `.json` liege
 ```json
 { "columns": 1, "rows": 1, "scale": 4, "anchor": [0.5, 0.92] }
 ```
+
+## Große Bilder
+Sie liegen in `art/` und lassen sich unter demselben Namen überschreiben, ohne Code zu ändern. Am besten im Format 16:9 und unter 1 MB.
+
+| Datei | Verwendung |
+|---|---|
+| `bg-main-menu.jpeg` | Ladebildschirm, später Hauptmenü |
+| `art-tribes-overview.jpeg` | später Einleitung und Völkerwahl |
+| `art-azurier.jpeg`, `art-sylvaris.jpeg`, `art-khitari.jpeg` | Völkerkarte, später Kampagne |
+| `bg-evening-victory.jpeg` | später Sieg, Frieden und Endlosspiel |
+
+Fehlt eine Datei, erscheint an ihrer Stelle ein passender Farbverlauf.

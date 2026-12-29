@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { TAX_PER_CITIZEN } from '../city/finance';
 import type { BuildingId } from '../core/contracts';
 import { BUILDINGS } from '../data/buildings';
 import type { CityWorld } from './cityHelpers';
@@ -22,7 +23,7 @@ describe('Baustelle', () => {
     let steps = 0;
     while (city.construct(site, STEP)) steps += 1;
     expect(site.construction).toBeCloseTo(8 / 12);
-    expect(steps).toBeLessThanOrEqual(Math.ceil((25 * 8) / 12 / STEP) + 1);
+    expect(steps).toBeLessThanOrEqual(Math.ceil((BUILDINGS.smallHouse.buildSeconds * 8) / 12 / STEP) + 1);
     city.deliver(site, 'stone', 4);
     while (city.construct(site, STEP)) steps += 1;
     expect(site.construction).toBe(1);
@@ -169,16 +170,18 @@ describe('Betrieb', () => {
   it('nimmt pausierten Gebäuden Wirkung und Unterhalt, ohne Waren zu vernichten', () => {
     const world = meadow();
     const { city } = world;
-    expect([world.home.population.limit, world.home.storage.capacityPerGood, world.realm.finance.upkeep]).toEqual([6, 25, 5]);
+    const { school, smallHouse, warehouse } = BUILDINGS;
+    const before = school.upkeep + smallHouse.upkeep;
+    expect([world.home.population.limit, world.home.storage.capacityPerGood, world.realm.finance.upkeep]).toEqual([6, 25, before]);
     const store = placeSite(world, 'warehouse');
     expect(city.setPaused(store.id, true)).toEqual({ ok: false, reason: 'notAllowed' });
-    expect(world.realm.finance.upkeep).toBe(5);
+    expect(world.realm.finance.upkeep).toBe(before);
     finish(world, store);
-    expect([world.home.storage.capacityPerGood, world.realm.finance.upkeep]).toEqual([50, 7]);
+    expect([world.home.storage.capacityPerGood, world.realm.finance.upkeep]).toEqual([50, before + warehouse.upkeep]);
     world.home.storage.stock.wood = 48;
     expect(city.setPaused(store.id, true)).toEqual({ ok: true });
     expect(city.setPaused(idOf(world, 'smallHouse'), true)).toEqual({ ok: true });
-    expect([world.home.population.limit, world.home.storage.capacityPerGood, world.realm.finance.upkeep]).toEqual([3, 25, 3]);
+    expect([world.home.population.limit, world.home.storage.capacityPerGood, world.realm.finance.upkeep]).toEqual([3, 25, school.upkeep]);
     expect(store.status).toBe('paused');
     world.run(1);
     expect(world.home.storage.stock.wood).toBe(48);
@@ -194,12 +197,15 @@ describe('Betrieb', () => {
     world.run(59.9);
     expect(world.realm.finance.gold).toBe(300);
     world.run(0.1);
-    expect(world.realm.finance.gold).toBe(313);
+    // Sechs Bürger bei ausgeglichener Stimmung, abzüglich Schule und Wohnhaus.
+    const net = 6 * TAX_PER_CITIZEN - BUILDINGS.school.upkeep - BUILDINGS.smallHouse.upkeep;
+    expect(world.realm.finance.gold).toBe(300 + net);
     world.run(600);
-    expect(world.realm.finance.gold).toBe(443);
+    expect(world.realm.finance.gold).toBe(300 + 11 * net);
     expect(count(world, 'goldGone')).toBe(0);
-    world.state.citizens.length = 1;
-    world.realm.finance.gold = 3;
+    // Ganz ohne Bürger bleibt nur der Unterhalt. Das Gold reicht für eine Abrechnung und einen Rest.
+    world.state.citizens.length = 0;
+    world.realm.finance.gold = BUILDINGS.school.upkeep + BUILDINGS.smallHouse.upkeep + 1;
     world.run(120);
     expect(world.realm.finance.gold).toBe(0);
     expect(count(world, 'goldGone')).toBe(1);

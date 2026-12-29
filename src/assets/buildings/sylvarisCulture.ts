@@ -3,7 +3,7 @@ import type { Brush } from '../kit/brush';
 import { disc, foliage, openBook } from '../kit/civic';
 import { css, lit } from '../kit/color';
 import type { Shape, Vec3 } from '../kit/iso3d';
-import { paintSurface, project } from '../kit/iso3d';
+import { isTurned, paintSurface, project } from '../kit/iso3d';
 import { box, contactShadow, doorOn, flagPole, hanging, shrub, torch, windowOn } from '../kit/props';
 import type { Block, Profile } from '../kit/shapes';
 import { cylinder, facing, revolve } from '../kit/shapes';
@@ -15,7 +15,7 @@ const GOTHIC = { frame: SY.gold, shape: 'gothic' } as const;
 /** Heiliger Baum am Rand des Tempels. */
 function grove(b: Brush, x: number, y: number, s: number, color: string): void {
   const [px, py] = project([x, y, 0]);
-  dab(b.ground, px + 3, py + 1, 15 * s, 6 * s, 0, 'rgba(36,24,48,0.4)');
+  dab(b.ground, px + (isTurned() ? -3 : 3), py + 1, 15 * s, 6 * s, 0, 'rgba(36,24,48,0.4)');
   line(b.ctx, [[px, py], [px + 1, py - 22 * s]], '#4a2d26', 5 * s);
   line(b.ctx, [[px - 1, py], [px, py - 22 * s]], '#a87a55', 2.2 * s);
   foliage(b, px - 8 * s, py - 27 * s, 10 * s, 8 * s, color, 60);

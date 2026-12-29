@@ -2,36 +2,42 @@
 import type { BuildingState, GoodId, PointTarget, ProfessionId, ResourceNode } from '../../core/contracts';
 import { torusDistance } from '../../core/torus';
 import { BUILDINGS } from '../../data/buildings';
+import { setClearing } from '../../economy/clearing';
 import { ClaimKind } from '../claims';
 import type { Order } from '../orders';
 import { NODE_REACH } from '../orders';
 import type { Services } from '../services';
 import { isSite } from '../town';
 import type { Job, Worker } from '../worker';
+import { isWounded } from '../worker';
 import { tileCenter } from '../movement';
 import { AttendSchool } from './attendSchool';
 import { buildAt, findSite } from './build';
+import { attack, defendCity, isMilitia } from './defend';
 import { findDelivery } from './deliver';
-import { clearRubble, findNode, findRubble, gatherNode } from './gather';
+import { clearRubble, findMarked, findNode, findRubble, gatherNode } from './gather';
 import { findHarvest } from './harvest';
 import { Haul, UnloadFirst } from './haul';
 import { findPrey, huntAnimal } from './hunt';
 import { MoveOrder, Wait } from './idle';
 import { findDuty } from './duty';
 import { ChaseJob, patrol } from './police';
+import { RecoverJob } from './recover';
 import { findUnknown } from './scout';
 
 type Finder = (services: Services, worker: Worker) => Job | null;
 
 const findGood = (good: GoodId): Finder => (services, worker) => findNode(services, worker, good, worker.citizen);
 
+const findChosen = (good: GoodId): Finder => (services, worker) => findMarked(services, worker, good);
+
 /** Arbeiten je Beruf, die wichtigste zuerst. Ein eigener Posten geht immer vor. */
 const DUTIES: Partial<Record<ProfessionId, readonly Finder[]>> = {
   carrier: [findDelivery, findHarvest, findRubble, findGood('food')],
   builder: [findSite],
-  woodcutter: [findGood('wood')],
-  stonemason: [findRubble, findGood('stone')],
-  hunter: [findPrey],
+  woodcutter: [findChosen('wood'), findGood('wood')],
+  stonemason: [findChosen('stone'), findRubble, findGood('stone')],
+  hunter: [defendCity, findPrey],
   scout: [findUnknown],
   policeman: [patrol],
 };
@@ -43,8 +49,9 @@ export const operatorOf = (building: BuildingState): ProfessionId | null => BUIL
 export class JobBoard {
   constructor(private readonly services: Services) {}
 
-  /** Nächste Aufgabe: zuerst Ware wegbringen, dann Schule, dann Arbeit, sonst warten. */
+  /** Nächste Aufgabe: Verwundete erholen sich, sonst zuerst Ware wegbringen, dann Schule, dann Arbeit, sonst warten. */
   next(worker: Worker): Job {
+    if (isWounded(worker, this.services.state)) return new RecoverJob(this.services, worker);
     if (worker.load > 0) return new Haul(this.services, worker);
     if (worker.training) return new AttendSchool(this.services, worker, worker.training);
     return this.work(worker) ?? new Wait(this.services, worker);
@@ -75,7 +82,10 @@ export class JobBoard {
     switch (target.kind) {
       case 'node': {
         const node = state.map.nodes.get(target.id);
-        return node && GATHERED_BY[profession] === node.good ? this.gather(worker, node, tile) : null;
+        if (!node || GATHERED_BY[profession] !== node.good) return null;
+        // Bäume wachsen nach, deshalb fällt er genau diesen ganz. Vom Felsen holt er, was ins Lager passt.
+        if (node.good === 'wood') setClearing(services, services.realm.id, [node.id], true);
+        return this.gather(worker, node, tile);
       }
       case 'rubble': {
         const rubble = state.rubble.find((entry) => entry.id === target.id);
@@ -89,6 +99,10 @@ export class JobBoard {
       case 'criminal': {
         const criminal = state.criminals.find((entry) => entry.id === target.id);
         return criminal && profession === 'policeman' ? new ChaseJob(services, worker, criminal) : null;
+      }
+      case 'unit': {
+        const unit = state.units.find((entry) => entry.id === target.id);
+        return unit && isMilitia(services, worker) ? attack(services, worker, unit) : null;
       }
       case 'building': {
         const building = town.find(target.id);

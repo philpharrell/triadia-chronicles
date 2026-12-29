@@ -1,6 +1,6 @@
 /** Weltzustand. Alle Koordinaten sind Kachelkoordinaten auf dem Torus: x in [0,width), y in [0,height). */
 import type { BuildingId, GoodId, NationId, ProfessionId } from './catalog';
-import type { MoraleState, StorageState, TrainingOrder } from './society';
+import type { MoraleState, MusterOrder, StorageState, TradeRules, TrainingOrder } from './society';
 import type { PopulationState } from './simulation';
 
 export interface TilePos { x: number; y: number }
@@ -50,6 +50,9 @@ export type BuildingStatus = 'site' | 'active' | 'waiting' | 'paused';
 /** Größtes aktuelles Hindernis, für Symbol und Menü. */
 export type BuildingIssue = 'builder' | 'materials' | 'operator' | 'storageFull' | 'raided' | 'gold';
 
+/** Seite des Eingangs auf dem Bildschirm: `left` vorne links (Süden, y + size), `right` vorne rechts (Osten, x + size). */
+export type Facing = 'left' | 'right';
+
 export interface BuildingState {
   id: number;
   type: BuildingId;
@@ -65,6 +68,7 @@ export interface BuildingState {
   construction: number;
   /** Kachel vor dem Eingang, immer begehbar. */
   door: TilePos;
+  facing: Facing;
   status: BuildingStatus;
   issue: BuildingIssue | null;
   paused: boolean;
@@ -75,6 +79,8 @@ export interface BuildingState {
   operatorPresent: boolean;
   /** Nur Schule: Warteschlange, vorderster zuerst. Sonst leer. */
   queue: TrainingOrder[];
+  /** Nur Kaserne, Tierfarm und Magierturm: Rekruten, vorderster zuerst. Sonst leer. */
+  muster: MusterOrder[];
   /** Nur Plantage: 9 Beete (Zeile für Zeile, 3 × 3), 0 = leer, 1 = reif. Sonst leer. */
   beds: number[];
   /** Nur Plantage: Spielzeit in Sekunden, bis zu der sie als überfallen gilt. */
@@ -88,15 +94,22 @@ export interface SettlementState {
   name: string;
   nation: NationId;
   center: TilePos;
-  /** Radius des Hoheitsgebiets in Kacheln. */
   /** Radius in Kacheln, wächst mit der Einwohnerzahl. */
   territory: number;
+  /** Zusätzliche Gebiete um fertige Außenposten. */
+  outposts: { x: number; y: number; radius: number }[];
   buildings: BuildingState[];
   readonly storage: StorageState;
+  /** Regeln des Marktplatzes je Ware. */
+  readonly trade: TradeRules;
   readonly population: PopulationState;
   readonly morale: MoraleState;
   /** Steuern und Unterhalt dieser Stadt je Finanzzyklus beim jetzigen Stand. */
   readonly budget: { taxIncome: number; upkeep: number };
+  /** Bäume und Felsen (Knoten-Ids), die als Nächstes ganz verschwinden sollen, zum Beispiel für einen Bauplatz. */
+  clearing: number[];
+  /** Spielzeit in Sekunden, bis zu der die Stadt als angegriffen gilt. */
+  alarmUntil: number;
 }
 
 /** Bewegliches Objekt. Darstellung interpoliert torusrichtig von prev nach pos. */
@@ -139,7 +152,8 @@ export interface CitizenState extends MovingEntity {
 /** Was der Bürger gerade vorhat, für Menü, Tooltip und Animation. */
 export type CitizenTask =
   | 'free' | 'order' | 'deliver' | 'haul' | 'build' | 'chop' | 'mine' | 'hunt' | 'plant' | 'harvest'
-  | 'pick' | 'clearRubble' | 'scout' | 'operate' | 'toSchool' | 'learn' | 'patrol' | 'chase' | 'found' | 'move';
+  | 'pick' | 'clearRubble' | 'scout' | 'operate' | 'toSchool' | 'learn' | 'patrol' | 'chase' | 'found' | 'move'
+  | 'trade' | 'recruit' | 'defend' | 'recover';
 
 /** Krimineller. Er gehört nicht zur Bevölkerung, isst nichts und nimmt keine Befehle an. */
 export interface CriminalState extends MovingEntity {

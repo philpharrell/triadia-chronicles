@@ -1,22 +1,28 @@
+import { rgb } from '../kit/color';
 import type { Ctx } from '../kit/surface';
-import { dab, line, poly } from '../kit/surface';
-import type { Gear, Outfit, Tool } from './outfits';
-import type { BodyPoint, Figure } from './skeleton';
+import { dab } from '../kit/surface';
+import type { Outfit, Tool } from './outfits';
+import { fillPlate, gleam, plate, scratch } from './plate';
+import type { BodyPoint, Fabric, Figure } from './skeleton';
+import { drawWeapon } from './weapons';
 
-const STEEL = '#cdd6e2';
-const DARK_STEEL = '#4d5464';
+const STEEL = '#aeb9c8';
+const BRASS = '#e0ab45';
+const METAL: Fabric = { mat: 'metal', soft: 0.25 };
 
-/** Stiellänge vor und hinter der Hand. */
+/** Stiellänge vor und hinter der Hand, Farbe und halbe Dicke. */
 const SHAFT: Partial<Record<Tool, readonly [number, number, string, number]>> = {
-  axe: [11, 5, '#a06a40', 1.6], pick: [11, 5, '#a06a40', 1.6], hammer: [7.6, 3, '#a06a40', 1.7], spear: [14, 8, '#a8754a', 1.5],
-  hoe: [10.4, 5.4, '#a06a40', 1.5], staff: [13, 8, '#b98a4e', 1.6], club: [6.4, 2, '#5c3b2c', 2.2], flag: [15, 5, '#8a5a38', 1.4], crowbar: [8, 3, '#6d7688', 1.5],
+  axe: [11, 5, '#a86f42', 0.74], pick: [11, 5, '#a86f42', 0.74], hammer: [7.6, 3, '#a86f42', 0.76], spear: [14, 8, '#b07c4e', 0.62],
+  hoe: [10.4, 5.4, '#a86f42', 0.7], staff: [13, 8, '#b98a4e', 0.76], club: [7, 2, '#7a4a30', 0.9], flag: [15, 5, '#8f5f3b', 0.66], crowbar: [8, 3, '#6d7688', 0.66],
+  dipper: [9, 5, '#b07c4e', 0.66],
 };
 
 /**
  * Werkzeug in der Hand. Es liegt in der Ebene aus Blickrichtung und Höhe und dreht sich mit dem Schlag,
  * `splay` neigt es nach außen, damit es neben dem Kopf sichtbar bleibt.
  */
-export function drawTool(figure: Figure, ctx: Ctx, { tool, trim }: Outfit, hand: BodyPoint, tilt: number, working: boolean): void {
+export function drawTool(figure: Figure, ctx: Ctx, outfit: Outfit, hand: BodyPoint, tilt: number, working: boolean, side = 1): void {
+  const { tool, trim } = outfit;
   const [f, s, z] = hand;
   const splay = working ? 0.04 : 0.24;
   const along = (d: number, front = 0, aside = 0): BodyPoint => [
@@ -27,198 +33,183 @@ export function drawTool(figure: Figure, ctx: Ctx, { tool, trim }: Outfit, hand:
   const shaft = SHAFT[tool];
   // Beim Stoß rutscht die Hand nach vorn, der Speer bleibt im Bild.
   const thrust = tool === 'spear' && working;
-  const fore = thrust ? 8 : shaft?.[0] ?? 0;
+  const fore = thrust ? 6 : shaft?.[0] ?? 0;
   if (shaft) {
-    const [, back, color, width] = shaft;
-    figure.mark(along(fore * 0.3), () => {
-      const path = [figure.screen(along(thrust ? -13 : -back)), figure.screen(along(fore))];
-      line(ctx, path, '#3d2622', width + 1);
-      line(ctx, path, color, width);
-    }, 0.4);
+    const [, back, color, r] = shaft;
+    const metal = tool === 'crowbar';
+    figure.limb(along(thrust ? -13 : -back), along(fore), r * 1.06, tool === 'club' ? r * 1.7 : r * 0.92, color, 0.1, {
+      part: `stiel${side}`, mat: metal ? 'metal' : 'wood', ink: 0.34,
+      // Der Knüppel trägt zwei Metallringe.
+      decal: tool === 'club' ? (pf, _, up) => {
+        const d = (pf - f) * Math.sin(tilt) + (up - z) * Math.cos(tilt);
+        return Math.abs(d - 3.2) < 0.4 || Math.abs(d - 5.8) < 0.4 ? { color: rgb(trim), mat: 'metal' } : null;
+      } : undefined,
+    });
+    // Lederwicklung unter der Hand.
+    if (!metal && tool !== 'flag') figure.limb(along(-1.8), along(1.6), r * 1.22, r * 1.22, '#6d432b', 0.12, { part: `griff${side}`, mat: 'leather', ink: 0.26 });
   }
   /** Wie breit der Kopf auf dem Bild wird, wenn er sich zu dieser Seite dreht. */
-  const spread = (side: number): number => {
+  const spread = (turn: number): number => {
     const [ox, oy] = figure.screen(along(0));
     const [ux, uy] = figure.screen(along(1));
-    const [vx, vy] = figure.screen(along(0, 0.82, 0.6 * side));
+    const [vx, vy] = figure.screen(along(0, 0.82, 0.6 * turn));
     return Math.abs((ux - ox) * (vy - oy) - (uy - oy) * (vx - ox));
   };
-  const openSide = spread(-1) > spread(1) + 0.01 ? -1 : 1;
-  /** Punkte des Kopfs: Abstand zum Stielende und nach vorn. Leicht zur offenen Seite gedreht bleibt er aus jeder Richtung lesbar. */
-  const shape = (points: readonly (readonly [number, number])[], grow = 1): (readonly [number, number])[] =>
-    points.map(([d, front]) => figure.screen(along(fore + d * grow, front * 0.82 * grow, front * 0.6 * grow * openSide)));
-  const head = (draw: () => void, bias = 0.7): void => figure.mark(along(fore), draw, bias);
+  const open = spread(-1) > spread(1) + 0.01 ? -1 : 1;
+  /** Punkt am Kopf: Abstand zum Stielende und nach vorn. Leicht zur offenen Seite gedreht bleibt er aus jeder Richtung lesbar. */
+  const at = (d: number, front: number): BodyPoint => along(fore + d, front * 0.82, front * 0.6 * open);
+  const shape = (points: readonly (readonly [number, number])[]): BodyPoint[] => points.map(([d, front]) => at(d, front));
+  const head: Fabric = { ...METAL, part: 'werkzeug' };
   switch (tool) {
     case 'axe':
-      head(() => {
-        poly(ctx, shape([[-3.2, -1.4], [0.8, -1.4], [1.8, 5.6], [-0.4, 6.6], [-4.6, 5.8]]), DARK_STEEL);
-        poly(ctx, shape([[-2.4, -0.7], [0, -0.7], [0.9, 4.6], [-3.6, 4.6]]), '#9aa4b6');
-        poly(ctx, shape([[0.9, 4.2], [1.2, 5.3], [-0.6, 6], [-3.9, 5.3], [-3.5, 4.2]]), '#f1f5fa');
-      });
+      // Dunkle Rückseite gibt dem Blatt Dicke, davor die Wange mit breit geschliffener Schneide.
+      plate(figure, AXE.map(([d, front]) => along(fore + d - 0.3, front * 0.82 - 0.2, front * 0.6 * open - 0.5 * open)), '#59627a', -0.6);
+      plate(figure, shape(AXE), STEEL, 0.7, { shine: 0.34 }, (pen, spots) => bevel(pen, spots.slice(4, 12), spots[13] ?? [0, 0]));
+      figure.limb(at(-2.5, 0), at(0.9, 0), 1.16, 1.08, '#6d7688', 0.72, { ...METAL, part: 'oese' });
+      figure.ball(at(1.1, 0), 0.66, '#c79058', 0.74, { part: 'keil', mat: 'wood', ink: 0.24 });
       break;
     case 'pick':
-      head(() => {
-        line(ctx, shape([[-3.6, -6.4], [-0.6, -3], [0.2, 0], [-0.6, 3], [-3.6, 6.4]]), DARK_STEEL, 3.4);
-        line(ctx, shape([[-3.2, -5.8], [-0.4, -2.8], [0.4, 0], [-0.4, 2.8], [-3.2, 5.8]]), STEEL, 1.6);
-      });
+      figure.tube(shape([[-3.8, -6.8], [-1, -3.6], [0.1, 0], [-1, 3.6], [-3.8, 6.8]]), [0.24, 0.92, 1.2, 0.92, 0.24], STEEL, 0.5, head);
+      figure.limb(at(-1.4, 0), at(1, 0), 1.22, 1.22, '#6d7688', 0.7, { ...METAL, part: 'oese' });
       break;
     case 'hammer':
-      head(() => {
-        poly(ctx, shape([[-3, -4.4], [1.8, -4.4], [1.8, 4.4], [-3, 4.4]]), DARK_STEEL);
-        poly(ctx, shape([[-2.2, -3.6], [1, -3.6], [1, 3.6], [-2.2, 3.6]]), '#9aa4b6');
-        poly(ctx, shape([[-0.4, -3.6], [1, -3.6], [1, 3.6], [-0.4, 3.6]]), '#e4eaf2');
+      // Bahn vorn, Finne hinten, dazwischen das Auge für den Stiel.
+      plate(figure, shape([[-2.1, 4.6], [-2.1, 2.5], [-1.6, 2.2], [-1.7, 1.3], [-2, 1.1], [-2, -1.4], [-1.6, -2.2], [-1.2, -5.2], [-0.5, -5.2], [0.5, -2.2], [1.1, -1.4], [1.1, 1.1], [0.8, 1.3], [0.9, 2.2], [1.4, 2.5], [1.4, 4.6]]), STEEL, 1.5, { shine: 0.42 }, (pen, spots) => {
+        const [a, b, , , e, , , , , , , l, , , o, p] = spots;
+        if (a && p) scratch(pen, [a, p], '#eef3f9', 0.5);
+        if (b && o) scratch(pen, [b, o], 'rgba(60,66,84,0.6)', 0.36);
+        if (e && l) scratch(pen, [e, l], 'rgba(60,66,84,0.6)', 0.36);
       });
+      figure.ball(at(1.3, 0), 0.7, '#a86f42', 0.3, { part: 'keil', mat: 'wood', ink: 0.26 });
       break;
     case 'spear':
-      head(() => {
-        poly(ctx, shape([[-0.6, -2.6], [5, 0], [-0.6, 2.6], [-1.6, 0]]), DARK_STEEL);
-        poly(ctx, shape([[0, -1.7], [3.8, 0], [0, 1.7]]), '#e4eaf2');
-        line(ctx, shape([[-2, -0.9], [-2, 0.9]]), trim, 1.8);
+      plate(figure, shape([[-0.6, 0], [0.6, -1.9], [2.4, -1.5], [6, 0], [2.4, 1.5], [0.6, 1.9]]), STEEL, 0.6, {}, (pen, spots) => {
+        const [root, , , tip] = spots;
+        if (root && tip) scratch(pen, [root, tip], '#f6fafd', 0.55);
       });
+      figure.limb(along(fore - 1.9), along(fore - 0.2), 0.98, 0.98, trim, 0.5, { part: 'wicklung', mat: 'cloth', ink: 0.26 });
       break;
     case 'hoe':
-      head(() => {
-        line(ctx, shape([[0, 0], [-0.4, 3], [-3.4, 5]]), DARK_STEEL, 3);
-        line(ctx, shape([[0, 0], [-0.4, 3], [-3.4, 5]]), STEEL, 1.5);
-      });
+      rake(figure, (d, front, aside) => along(fore + d, front, aside), open);
       break;
     case 'staff':
-      head(() => {
-        const [x, y] = figure.screen(along(fore));
-        dab(ctx, x, y - 1.4, 3, 3, 0, '#5d3b2a');
-        dab(ctx, x, y - 1.4, 2.4, 2.4, 0, trim);
-        dab(ctx, x - 0.6, y - 2.1, 1, 0.9, 0, '#fff8d8');
-      });
+      figure.tube([along(fore - 1, -1.8, 0), along(fore + 1.4, -2.4, 0), along(fore + 3.2, -0.6, 0), along(fore + 2.6, 1.6, 0)], [0.6, 0.62, 0.5, 0.2], trim, 0.4, head);
+      figure.mark(along(fore + 0.8), (x, y) => gleam(ctx, x, y, 1.5, 1.6, '#ffd96a', true), 1.2);
       break;
     case 'flag':
-      head(() => {
-        const [x, y] = figure.screen(along(fore));
-        poly(ctx, [[x, y - 1], [x + 8, y + 0.8], [x, y + 5.2]], '#7a3a24');
-        poly(ctx, [[x + 0.4, y - 0.3], [x + 6.6, y + 0.9], [x + 0.4, y + 4.4]], trim);
-      });
-      break;
-    case 'book':
-      figure.mark(hand, (x, y) => {
-        poly(ctx, [[x - 3.2, y - 3.4], [x + 3.2, y - 4], [x + 3.2, y + 1.4], [x - 3.2, y + 2]], '#5f2626');
-        poly(ctx, [[x - 2.6, y - 2.9], [x + 2.7, y - 3.4], [x + 2.7, y + 0.8], [x - 2.6, y + 1.3]], '#a84a46');
-        line(ctx, [[x - 2.6, y + 1.5], [x + 2.6, y + 1]], '#fff3d8', 1);
-      }, 0.6);
-      break;
-    case 'paper':
-      figure.mark(hand, (x, y) => {
-        poly(ctx, [[x - 2.2, y - 3.8], [x + 2.8, y - 4.2], [x + 3, y + 1.8], [x - 2, y + 2.2]], '#fffaf0');
-        for (const o of [-2.2, -0.7, 0.8]) line(ctx, [[x - 1.1, y + o], [x + 1.9, y + o - 0.2]], '#7a6a60', 0.6);
-      }, 0.6);
-      break;
-    case 'mug':
-      figure.mark(hand, (x, y) => {
-        dab(ctx, x, y - 0.4, 2.5, 2.8, 0, '#7a4a24');
-        dab(ctx, x, y - 0.4, 2, 2.3, 0, '#c9812f');
-        dab(ctx, x, y - 2.6, 2.3, 1.3, 0, '#fff6df');
-      }, 0.6);
-      break;
-    case 'spyglass': {
-      // Am Gürtel zeigt es schräg nach oben, beim Ausschau halten waagerecht vom Auge weg.
-      const from: BodyPoint = [f - (working ? 1.4 : 1), s, z - (working ? 0 : 1)];
-      const at = (d: number): BodyPoint => working ? [f + d, s + d * 0.1, z + 0.4 + d * 0.06] : [f + d * 0.72, s + d * 0.3, z + d * 0.62];
-      figure.mark(at(4), () => {
-        const [a, b, c, end] = [from, at(3), at(5.6), at(8.6)].map((point) => figure.screen(point));
-        if (!a || !b || !c || !end) return;
-        line(ctx, [a, end], '#3f2616', 4.4);
-        line(ctx, [a, b], '#a86a2c', 2.4);
-        line(ctx, [b, c], '#f0c04e', 3);
-        line(ctx, [c, end], '#c98a34', 3.4);
-        dab(ctx, end[0], end[1], 1.5, 1.7, 0, '#cfeaf2');
-      }, 1.4);
-      break;
-    }
-    case 'purse':
-      figure.mark(hand, (x, y) => {
-        dab(ctx, x, y + 2, 3.6, 3.7, 0, '#5a3820');
-        dab(ctx, x, y + 2, 3, 3.1, 0, '#c9944a');
-        dab(ctx, x - 0.9, y + 1, 1.1, 1.2, 0, '#e8c07a');
-        line(ctx, [[x - 1.5, y - 1], [x + 1.5, y - 1]], '#7a3a24', 1.2);
-        dab(ctx, x + 0.4, y + 2.6, 1.4, 1.4, 0, '#ffd75e');
+      figure.ball(along(fore + 0.6), 0.9, trim, 0.4, { mat: 'metal', part: 'knauf', ink: 0.28 });
+      figure.sheet([along(fore - 0.4), along(fore - 0.8, 4, 3), along(fore - 3, 8, 6), along(fore - 5.6)], () => {
+        const [x, y] = figure.screen(along(fore - 0.2));
+        const wave = Math.sin(tilt * 9) * 1.1;
+        fillPlate(ctx, [[x, y], [x + 3, y - 0.4 + wave], [x + 6, y + 1 - wave], [x + 9.4, y + 1.2 + wave], [x + 7.4, y + 3.2], [x + 9, y + 5.6 + wave], [x + 5.6, y + 5.8 - wave], [x + 2.8, y + 5.4 + wave], [x, y + 6]], '#d86f35');
+        dab(ctx, x + 3.8, y + 2.9, 1.5, 1.5, 0, trim);
       }, 0.6);
       break;
     case 'crowbar':
-      head(() => line(ctx, shape([[-0.4, 0], [1.2, 1], [1, 3], [-0.8, 3.6]]), '#c3cad6', 1.7));
+      figure.tube(shape([[0, 0], [1.4, 1], [1.2, 2.8], [-0.6, 3.8]]), [0.66, 0.66, 0.6, 0.3], '#8f98a8', 0.3, head);
       break;
-    case 'club':
-      figure.mark(along(fore), () => {
-        const path = [figure.screen(along(2)), figure.screen(along(fore + 0.8))];
-        line(ctx, path, '#2c1b20', 3.6);
-        line(ctx, path, '#8a5638', 2.4);
-        dab(ctx, ...figure.screen(along(1.8)), 1.3, 1.3, 0, trim);
-      }, 0.6);
+    case 'dipper':
+      // Honiglöffel mit Rillen, von dem es golden tropft.
+      for (const d of [-2.4, -0.8, 0.8, 2.4]) {
+        const r = 2.3 - Math.abs(d) * 0.32;
+        figure.limb(along(fore + d - 0.12), along(fore + d + 0.12), r, r, '#ffb52e', 0.3 + d * 0.02, { part: `rille${d}`, mat: 'shell', flat: 0.62, ink: 0.3 });
+      }
+      figure.mark(along(fore), (x, y) => { gleam(ctx, x + 1, y + 4.6, 0.8, 1.2, '#ffc23a', true); scratch(ctx, [[x + 1, y + 1], [x + 1, y + 3.8]], '#ffb52e', 0.7); }, 1.6);
+      break;
+    case 'bow':
+      bow(figure, hand, working ? tilt : 0, working);
       break;
     case 'none':
+    case 'club':
       break;
+    default:
+      if (!drawHandheld(figure, ctx, outfit, hand, working)) drawWeapon(figure, ctx, outfit, hand, tilt, working, side);
   }
 }
 
-/** Tragegestell, Schürze, Köcher, Korb oder Umhang. `hip` und `chest` sind Höhen, `lean` das Vorbeugen am Brustkorb. */
-export function drawGear(figure: Figure, ctx: Ctx, gear: Gear, outfit: Outfit, body: { hip: number; chest: number; belly: number; width: number; lean: number; swing: number }): void {
-  const { hip, chest, belly, width, lean, swing } = body;
-  switch (gear) {
-    case 'frame': {
-      // Leeres Tragegestell: zwei Holme, Sprossen und eine zusammengerollte Decke.
-      const back = -width - 2.4 + lean * 0.6;
-      const at = (s: number, z: number): BodyPoint => [back - (chest - z) * 0.04, s, z];
-      figure.mark([back, 0, (hip + chest) / 2], () => {
-        for (const [color, w] of [['#3d2622', 2.4], ['#c08a55', 1.3]] as const) {
-          for (const side of [-1, 1]) line(ctx, [figure.screen(at(side * 3.5, hip - 1)), figure.screen(at(side * 3.9, chest + 5))], color, w);
-          for (const z of [hip + 1.4, hip + 5, chest + 2.8]) line(ctx, [figure.screen(at(-3.8, z)), figure.screen(at(3.8, z))], color, w * 0.86);
-        }
-      }, -0.6);
-      figure.limb([back - 1, -3.2, hip + 0.8], [back - 1, 3.2, hip + 0.8], 1.7, 1.7, '#d8c08e', -0.9);
-      for (const side of [-1, 1]) figure.limb([width * 0.5 + lean * 0.6, side * width * 0.72, chest - 0.4], [width * 0.42 + lean * 0.4, side * width * 0.8, hip + 3.4], 0.62, 0.62, '#6d432c', 1.1);
-      break;
+/** Umriss des Axtblatts: Abstand zum Stielende und nach vorn. Punkte 4 bis 11 sind die gebogene Schneide. */
+const AXE: readonly (readonly [number, number])[] = [
+  [-1.9, -1.5], [0.7, -1.5], [0.9, 1.1], [1.7, 3.4],
+  [3, 5.4], [2, 6.4], [0.7, 7.1], [-0.8, 7.4], [-2.3, 7.2], [-3.7, 6.5], [-4.9, 5.4], [-5.2, 4.7],
+  [-3.4, 3.2], [-2.3, 1.1],
+];
+
+/** Heller Schliff entlang der Schneide, gemessen zum Auge des Blatts hin. */
+function bevel(ctx: Ctx, edge: readonly (readonly [number, number])[], eye: readonly [number, number]): void {
+  const inner = edge.map(([x, y]): [number, number] => [x + (eye[0] - x) * 0.24, y + (eye[1] - y) * 0.24]);
+  fillPlate(ctx, [...edge, ...[...inner].reverse()], '#e6edf5', { ink: 0, shine: 0.36 });
+  scratch(ctx, inner, 'rgba(70,78,98,0.7)', 0.34);
+  scratch(ctx, edge, '#ffffff', 0.36);
+}
+
+/** Rechen mit breitem Holzbalken und langen, gebogenen Zinken. Der Balken dreht sich zur offenen Seite, damit man ihn immer in voller Breite sieht. */
+function rake(figure: Figure, at: (d: number, front: number, aside: number) => BodyPoint, open: number): void {
+  const across = (u: number, d: number, front: number): BodyPoint => at(d, u * 0.5 + front, u * 0.86 * open + front * 0.3 * open);
+  for (const side of [-1, 1]) figure.limb(at(-3.6, 0, 0), across(side * 2.6, 0, 0), 0.34, 0.34, '#8f5a34', 0.2, { part: `strebe${side}`, mat: 'wood', ink: 0.26 });
+  for (let i = 0; i < 6; i += 1) {
+    const u = (i - 2.5) * 1.9;
+    figure.tube([across(u, 0.2, 0), across(u, -0.5, 1.9), across(u, -2.7, 2.9)], [0.46, 0.42, 0.2], '#8d97a9', 0.5, { ...METAL, part: `zinke${i}`, ink: 0.26 });
+  }
+  figure.limb(across(-5.6, 0.2, 0), across(5.6, 0.2, 0), 0.82, 0.82, '#c08550', 0.6, { part: 'balken', mat: 'wood', ink: 0.32 });
+}
+
+/** Buch, Zettel, Krug, Fernrohr und Geldbeutel. */
+function drawHandheld(figure: Figure, ctx: Ctx, { tool }: Outfit, hand: BodyPoint, working: boolean): boolean {
+  const [f, s, z] = hand;
+  switch (tool) {
+    case 'book':
+      figure.mark(hand, (x, y) => {
+        fillPlate(ctx, [[x - 3.4, y - 3.6], [x + 3.4, y - 4.2], [x + 3.4, y + 1.8], [x - 3.4, y + 2.4]], '#9c3f3c');
+        fillPlate(ctx, [[x - 3, y + 1.4], [x + 3.2, y + 0.8], [x + 3.2, y + 2], [x - 3, y + 2.6]], '#f7ecd2', { ink: 0.2 });
+        scratch(ctx, [[x - 2.2, y - 3.6], [x - 2.2, y + 1.4]], '#6d2524', 0.5);
+        scratch(ctx, [[x - 0.8, y - 2.4], [x + 2.4, y - 2.7], [x + 2.4, y - 0.4], [x - 0.8, y - 0.1], [x - 0.8, y - 2.4]], BRASS, 0.4);
+        dab(ctx, x + 0.8, y - 1.4, 0.62, 0.62, 0, BRASS);
+      }, 3.4);
+      return true;
+    case 'paper':
+      figure.mark(hand, (x, y) => {
+        fillPlate(ctx, [[x - 2.4, y - 4], [x + 2.8, y - 4.5], [x + 3.1, y + 1.8], [x - 2.1, y + 2.3]], '#fbf2dc', { shine: 0.1 });
+        for (const o of [-2.6, -1.4, -0.2, 1]) scratch(ctx, [[x - 1.3, y + o], [x + (o > 0.5 ? 0.6 : 1.9), y + o - 0.25]], 'rgba(92,72,62,0.8)', 0.36);
+        dab(ctx, x + 1.9, y + 1, 0.7, 0.7, 0, '#c23c34');
+      }, 3.4);
+      return true;
+    case 'mug':
+      figure.limb([f + 1, s, z - 1.2], [f + 1, s, z + 1.4], 1.7, 1.75, '#b0713a', 0.6, { part: 'krug', mat: 'wood', soft: 0.2, decal: (_, __, up) => (Math.abs(up - z + 0.9) < 0.3 || Math.abs(up - z - 1.2) < 0.3 ? { color: rgb('#8c97a8'), mat: 'metal' } : null) });
+      figure.mark([f + 1, s, z + 3], (x, y) => { for (const [dx, dy, r] of [[-1.1, 0.1, 1], [0.9, 0, 1.1], [0, -0.6, 1.2], [-1.6, 1, 0.6]] as const) gleam(ctx, x + dx, y + dy, r, r * 0.8, '#fff4da'); }, 2);
+      return true;
+    case 'spyglass': {
+      // Am Gürtel zeigt es schräg nach oben, beim Ausschau halten waagerecht vom Auge weg.
+      const at = (d: number): BodyPoint => working ? [f + d, s + d * 0.1, z + 0.4 + d * 0.06] : [f + d * 0.72, s + d * 0.3, z + d * 0.62];
+      figure.limb(at(-1.4), at(3), 0.8, 0.9, '#8a5230', 0.8, { part: 'rohr1', mat: 'leather' });
+      figure.limb(at(3), at(5.8), 1.15, 1.2, '#e6b450', 0.8, { part: 'rohr2', mat: 'metal' });
+      figure.limb(at(5.8), at(8.8), 1.4, 1.5, '#8a5230', 0.8, { part: 'rohr3', mat: 'leather' });
+      figure.limb(at(8.7), at(9.1), 1.66, 1.66, '#e6b450', 0.8, { part: 'rohr4', mat: 'metal' });
+      if (figure.toward(1, 0.1) > 0.1) figure.mark(at(9.6), (x, y) => gleam(ctx, x, y, 1, 1.15, '#a9dcec'), 1.8);
+      return true;
     }
-    case 'apron':
-      figure.limb([belly * 0.36, 0, hip - 1.4], [belly * 0.42 + lean * 0.4, 0, hip + 4], belly * 0.82, belly * 0.7, outfit.cloth === '#f3e4c8' ? '#c9503c' : '#8a5a38', 0.8);
-      figure.limb([belly * 0.52, -belly * 0.4, hip + 0.8], [belly * 0.52, belly * 0.4, hip + 0.8], 1.05, 1.05, '#5d3a28', 1.6);
-      break;
-    case 'quiver':
-      figure.limb([-width - 0.6, 2.2, hip + 2], [-width - 1.4 + lean * 0.6, -1.8, chest + 1.4], 1.7, 2, '#7a4a30', -0.7);
-      figure.mark([-width - 1.4 + lean * 0.6, -1.8, chest + 1.4], () => {
-        for (const [ds, color] of [[-1.1, '#d8573f'], [0, '#fff3d8'], [1.1, '#d8573f']] as const) {
-          const foot = figure.screen([-width - 1.4 + lean * 0.6, -1.8 + ds, chest + 2]);
-          const tip = figure.screen([-width - 1.8 + lean * 0.6, -2.8 + ds * 1.5, chest + 6.6]);
-          line(ctx, [foot, tip], '#4d3226', 0.9);
-          line(ctx, [[(foot[0] + tip[0]) / 2, (foot[1] + tip[1]) / 2], tip], color, 1.8);
-        }
-      }, -0.4);
-      break;
-    case 'basket':
-      figure.limb([-width - 1.6, 0, hip + 1.4], [-width - 2 + lean * 0.5, 0, chest - 0.8], 2.9, 3.5, '#b98042', -0.8);
-      figure.mark([-width - 2 + lean * 0.5, 0, chest + 0.6], (x, y) => {
-        dab(ctx, x, y - 1, 4, 2.2, 0, '#6d4526');
-        dab(ctx, x, y - 1.2, 3.5, 1.8, 0, '#e8bb74');
-        for (const [dx, dy, color] of [[-1.6, -1.8, '#6fae4c'], [0.4, -2.4, '#8cc85c'], [1.8, -1.6, '#5a9a44']] as const) dab(ctx, x + dx, y + dy, 1.5, 1.2, 0, color);
-      }, -0.5);
-      break;
-    case 'pack': {
-      // Hoher Reiserucksack mit Schlafrolle und Kochtopf.
-      const back = -width - 2.2 + lean * 0.5;
-      figure.limb([back, 0, hip + 1.6], [back - 0.3, 0, chest + 1.4], 3.7, 3.4, '#9a6a3c', -0.8);
-      figure.limb([back - 0.4, -3.8, chest + 5], [back - 0.4, 3.8, chest + 5], 1.9, 1.9, '#5f8a86', -0.6);
-      figure.limb([back - 2.6, 0, hip + 1], [back - 2.6, 0, hip + 3], 2, 2, '#c08a55', -1.4);
-      figure.ball([back - 0.6, 3.9, hip + 2], 1.7, '#7b8496', -0.6);
-      for (const side of [-1, 1]) figure.limb([width * 0.5 + lean * 0.6, side * width * 0.72, chest - 0.4], [width * 0.42 + lean * 0.4, side * width * 0.8, hip + 3.4], 0.62, 0.62, '#5d3a28', 1.1);
-      break;
+    case 'purse': {
+      const bag: Fabric = { part: 'beutel2', mat: 'leather', soft: 0.5, decal: (pf, ps, up) => (up > z - 0.9 && up < z - 0.3 ? { color: rgb('#8a3f28'), mat: 'cloth' } : pf > f && Math.hypot(ps - s, up - z + 2.6) < 0.8 ? { color: rgb(BRASS), mat: 'metal' } : null) };
+      figure.limb([f + 0.6, s, z - 2.8], [f + 0.6, s, z - 1.8], 2.3, 1.7, '#c08a48', 0.6, bag);
+      figure.limb([f + 0.6, s, z - 0.6], [f + 0.6, s, z + 0.5], 0.8, 1.3, '#c08a48', 0.6, bag);
+      return true;
     }
-    case 'satchel':
-      // Umhängetasche voller Zeitungen an der linken Hüfte.
-      figure.limb([width * 0.7 + lean * 0.5, width * 0.7, chest - 0.6], [0.6, -belly * 0.9, hip + 1.8], 0.6, 0.6, '#5d3a28', 1.2);
-      figure.limb([-0.8, -belly - 1, hip - 0.4], [1.4, -belly - 1, hip - 0.4], 2.4, 2.4, '#a8743a', 0.5);
-      figure.limb([-0.8, -belly - 1, hip + 2], [1.4, -belly - 1, hip + 2.2], 1.5, 1.5, '#fffaf0', 0.4);
-      break;
-    case 'cloak':
-      figure.limb([-3.4 - Math.abs(swing) * 1.1, 0, hip - 2.6], [-2.4 + lean * 0.5, 0, chest], 4.5, 2.9, outfit.hatColor, -0.2);
-      figure.ball([width * 0.86 + lean * 0.7, 0, chest - 0.2], 1.1, outfit.trim, 1.6);
-      break;
-    case 'none':
-      break;
+    default:
+      return false;
   }
 }
+
+/** Langbogen in der Ebene aus Blickrichtung und Höhe. `draw` 0 bis 1 spannt die Sehne. */
+function bow(figure: Figure, [f, s, z]: BodyPoint, draw: number, working: boolean): void {
+  const lean = working ? 0 : 0.5;
+  const at = (up: number, front: number): BodyPoint => [f + front + up * lean * 0.5, s + (working ? 0 : up * 0.12), z + up];
+  const string: Fabric = { part: 'sehne', ink: 0.1, soft: 0.05 };
+  const notch = at(0, -3.4 - draw * 5.6);
+  figure.tube([at(-9.6, -3.4), notch, at(9.6, -3.4)], [0.16], '#fff3dc', 0.2, string);
+  figure.tube([at(-10, -4), at(-9, -2.6), at(-6.4, -0.4), at(-3.2, 0.7), at(0, 0.2), at(3.2, 0.7), at(6.4, -0.4), at(9, -2.6), at(10, -4)], [0.3, 0.46, 0.66, 0.78, 0.74, 0.78, 0.66, 0.46, 0.3], '#b9753c', 0.3, { part: 'bogen', mat: 'wood', soft: 0.2, ink: 0.32 });
+  figure.limb(at(-1.5, 0.3), at(1.5, 0.3), 0.98, 0.98, BRASS, 0.4, { part: 'bogengriff', mat: 'leather', ink: 0.26 });
+  if (!working || draw <= 0.08) return;
+  figure.limb(notch, at(0, 5.6), 0.26, 0.26, '#8a5a38', 0.6, { part: 'pfeil', mat: 'wood', ink: 0.24 });
+  plate(figure, [at(0, 8.2), at(1, 5.6), at(-1, 5.6)], STEEL, 0.8, { ink: 0.26 });
+  plate(figure, [notch, at(0.9, -2.6 - draw * 5.6), at(0.2, -0.9 - draw * 5.6), at(-0.9, -2.6 - draw * 5.6)], '#f7e9cc', 0.7, { ink: 0.2 });
+}
+

@@ -2,6 +2,8 @@ import type { NationId } from '../core/contracts';
 import { NATIONS } from '../data/nations';
 import type { LifeKey } from './effectsLife';
 import { isLifeKey, paintLife } from './effectsLife';
+import type { WarKey } from './effectsWar';
+import { isWarKey, paintWar } from './effectsWar';
 import { css, lit, mix } from './kit/color';
 import type { Surface } from './kit/surface';
 import { createSurface, dab } from './kit/surface';
@@ -10,7 +12,7 @@ import { createSurface, dab } from './kit/surface';
 export const FLAME_FRAMES = 6;
 export const BANNER_FRAMES = 10;
 
-export type EffectKey = LifeKey | 'blob' | 'glow' | 'puff' | 'ring' | 'footRing' | 'ripple' | 'goal' | 'chevron' | `diamond/${1 | 2 | 3}` | `flame/${number}` | `banner/${NationId}/${number}`;
+export type EffectKey = LifeKey | WarKey | 'blob' | 'glow' | 'puff' | 'ring' | 'footRing' | 'ripple' | 'goal' | 'chevron' | `diamond/${1 | 2 | 3}` | `flame/${number}` | `banner/${NationId}/${number}`;
 
 function blob(): Surface {
   const s = createSurface(40, 22, 18, 10, 2);
@@ -202,6 +204,7 @@ function banner(nation: NationId, frame: number): Surface {
 
 export function paintEffect(key: EffectKey): Surface {
   if (isLifeKey(key)) return paintLife(key);
+  if (isWarKey(key)) return paintWar(key);
   const [kind, first = '', second = ''] = key.split('/');
   switch (kind) {
     case 'blob': return blob();

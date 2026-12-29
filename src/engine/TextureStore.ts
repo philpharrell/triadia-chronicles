@@ -1,4 +1,5 @@
 import { CanvasSource, ImageSource, Rectangle, Texture } from 'pixi.js';
+import { NATION_IDS } from '../core/contracts';
 import type { EffectKey } from '../assets/effects';
 import { paintEffect } from '../assets/effects';
 import { blurAlpha, createCanvas } from '../assets/kit/surface';
@@ -14,10 +15,18 @@ const ATLAS_LIMIT = 520;
 const SINGLE_BUDGET = 420 * 1024 * 1024;
 /** Jünger Benutztes bleibt in jedem Fall, gezählt in Bildern. */
 const KEEP_FRAMES = 900;
+const FOREIGN_FRAMES = 240;
 /** Vorsorglich gemalt wird nur alle paar Bilder und nur, wenn nichts Sichtbares wartet. */
 const WISH_PAUSE = 12;
+/** So lange darf je Bild an Figuren gemalt werden, in Millisekunden. */
+const PAINT_BUDGET = 5;
+/** Bilder, nach denen eine nicht mehr gefragte feine Fassung aus der Warteliste fällt. */
+const NEAR_PATIENCE = 20;
 /** Grafiken mit geworfenem Schatten. Ruhende Gebäude benutzen den ihres normalen Bilds. */
 const SHADOWED = new Set(['building', 'site', 'node', 'rubble', 'pile']);
+/** Bögen mit vielen Bewegungen brauchen lange. Einzelbilder wie Gebäude und Bäume werden daneben fertig, statt anzustehen. */
+const SHEETS = new Set(['citizen', 'criminal', 'chase', 'unit', 'animal', 'near']);
+const isSheet = (key: SpriteKey): boolean => SHEETS.has(key.slice(0, key.indexOf('/')));
 const MIP = { scaleMode: 'linear', mipmapFilter: 'linear', autoGenerateMipmaps: true } as const;
 
 type Picture = HTMLCanvasElement | HTMLImageElement;
@@ -49,26 +58,37 @@ export interface EffectSprite { texture: Texture; unit: number; anchorX: number;
 const sizeOf = (image: Picture): [number, number] =>
   image instanceof HTMLCanvasElement ? [image.width, image.height] : [image.naturalWidth, image.naturalHeight];
 
+const NATIONS = new Set<string>(NATION_IDS);
+const isForeign = (key: SpriteKey, kept: ReadonlySet<string>): boolean => {
+  const nation = key.split('/')[1] ?? '';
+  return NATIONS.has(nation) && !kept.has(nation);
+};
+
 /** Besitzt alle Sprite-Texturen, malt Fehlendes nach und nach und packt Kleines in Atlanten. */
 export class TextureStore {
   private readonly pages: Page[] = [];
   private readonly singles = new Map<SpriteKey, { source: CanvasSource | ImageSource; bytes: number; used: number }>();
   private readonly wishes: SpriteKey[] = [];
   private singleBytes = 0;
+  private nations: ReadonlySet<string> | null = null;
   private frameCount = 0;
   private readonly sprites = new Map<SpriteKey, Sprite2D>();
   private readonly effects = new Map<EffectKey, EffectSprite>();
   private readonly shadows = new Map<SpriteKey, EffectSprite>();
-  private readonly waiting = new Set<SpriteKey>();
-  private busy = false;
-  /** Setzt eine unterbrochene Malarbeit im nächsten Bild fort. */
-  private resume: (() => void) | null = null;
+  /** Angeforderte Grafiken und das Bild, in dem sie zuletzt gefehlt haben. */
+  private readonly waiting = new Map<SpriteKey, number>();
+  /** Bis dahin darf in diesem Bild gemalt werden. */
+  private deadline = 0;
+  /** Woran gerade gemalt wird, höchstens ein Bogen und ein Einzelbild zugleich. */
+  private readonly painting = new Set<SpriteKey>();
+  /** Setzt unterbrochene Malarbeiten im nächsten Bild fort. */
+  private paused: (() => void)[] = [];
   private closed = false;
 
   /** Fertige Grafik oder null. Fehlende werden vorgemerkt und in den nächsten Bildern gemalt. */
   get(key: SpriteKey): Sprite2D | null {
     const known = this.sprites.get(key);
-    if (!known) this.waiting.add(key);
+    if (!known) this.waiting.set(key, this.frameCount);
     this.touch(key);
     return known ?? null;
   }
@@ -83,6 +103,11 @@ export class TextureStore {
   wish(keys: Iterable<SpriteKey>): void {
     this.wishes.length = 0;
     for (const key of keys) if (!this.sprites.has(key)) this.wishes.push(key);
+  }
+
+  /** Große Grafiken anderer Völker als dieser verschwinden, sobald sie kurze Zeit ungenutzt sind. */
+  keepNations(nations: ReadonlySet<string>): void {
+    this.nations = nations;
   }
 
   private touch(key: SpriteKey): void {
@@ -108,32 +133,47 @@ export class TextureStore {
     for (const key of keys) await this.load(key);
   }
 
-  /** Höchstens ein Arbeitsschritt je Bild, damit nichts ruckelt. Danach geänderte Atlanten hochladen. */
+  /** Zuerst kommt, was noch gar nicht zu sehen ist, dann die feinen Fassungen. Was davon niemand mehr braucht, fällt weg. */
+  private nextWaiting(sheets: boolean): SpriteKey | undefined {
+    let near: SpriteKey | undefined;
+    for (const [key, asked] of this.waiting) {
+      if (isSheet(key) !== sheets) continue;
+      if (!key.startsWith('near/')) return key;
+      if (this.frameCount - asked > NEAR_PATIENCE) this.waiting.delete(key);
+      else near ??= key;
+    }
+    return near;
+  }
+
+  /** Je Bild wird nur kurz gemalt, damit nichts ruckelt. Danach geänderte Atlanten hochladen. */
   pump(): void {
     this.frameCount += 1;
     // Auf Vorrat nur, solange dafür nichts Benutztes weichen müsste.
-    if (!this.busy && this.waiting.size === 0 && this.frameCount % WISH_PAUSE === 0 && this.singleBytes < SINGLE_BUDGET * 0.8) {
+    if (this.painting.size === 0 && this.waiting.size === 0 && this.frameCount % WISH_PAUSE === 0 && this.singleBytes < SINGLE_BUDGET * 0.8) {
       const wish = this.wishes.shift();
-      if (wish !== undefined && !this.sprites.has(wish)) this.waiting.add(wish);
+      if (wish !== undefined && !this.sprites.has(wish)) this.waiting.set(wish, this.frameCount);
     }
-    if (this.singleBytes > SINGLE_BUDGET) this.evict();
-    const { resume } = this;
-    this.resume = null;
-    resume?.();
-    if (!this.busy) {
-      const [next] = this.waiting;
-      if (next !== undefined) {
-        this.busy = true;
-        this.load(next, true).catch((error: unknown) => console.warn(`Grafik ${next} fehlt`, error)).finally(() => {
-          this.waiting.delete(next);
-          this.busy = false;
-        });
-      }
-    }
+    if (this.singleBytes > SINGLE_BUDGET) this.evict(KEEP_FRAMES);
+    else if (this.nations) this.evict(FOREIGN_FRAMES, this.nations);
+    const { paused } = this;
+    this.paused = [];
+    for (const resume of paused) resume();
+    for (const sheets of [false, true]) this.paintNext(sheets);
     for (const page of this.pages) {
       if (page.dirty) page.source.update();
       page.dirty = false;
     }
+  }
+
+  private paintNext(sheets: boolean): void {
+    if ([...this.painting].some((key) => isSheet(key) === sheets)) return;
+    const next = this.nextWaiting(sheets);
+    if (next === undefined) return;
+    this.painting.add(next);
+    this.load(next, true).catch((error: unknown) => console.warn(`Grafik ${next} fehlt`, error)).finally(() => {
+      this.waiting.delete(next);
+      this.painting.delete(next);
+    });
   }
 
   destroy(): void {
@@ -142,12 +182,12 @@ export class TextureStore {
     for (const { source } of this.singles.values()) source.destroy();
   }
 
-  /** Gibt die am längsten ungenutzte große Grafik frei. Wird sie wieder gebraucht, entsteht sie neu. */
-  private evict(): void {
+  /** Gibt die am längsten ungenutzte große Grafik frei, mit `kept` nur solche fremder Völker. Bei Bedarf entsteht sie neu. */
+  private evict(idle: number, kept?: ReadonlySet<string>): void {
     let oldest: SpriteKey | null = null;
-    let used = this.frameCount - KEEP_FRAMES;
+    let used = this.frameCount - idle;
     for (const [key, single] of this.singles) {
-      if (single.used >= used) continue;
+      if (single.used >= used || (kept && !isForeign(key, kept))) continue;
       oldest = key;
       used = single.used;
     }
@@ -161,7 +201,7 @@ export class TextureStore {
   }
 
   private nextFrame(): Promise<void> {
-    return new Promise((done) => { this.resume = done; });
+    return new Promise((done) => { this.paused.push(done); });
   }
 
   /** Im laufenden Spiel (`gently`) verteilt sich die Arbeit an einer Grafik auf mehrere Bilder. */
@@ -170,7 +210,11 @@ export class TextureStore {
     const steps: Steps = [];
     const art = await resolve(key, gently ? steps : undefined);
     for (const step of steps) {
-      await this.nextFrame();
+      if (performance.now() >= this.deadline) {
+        await this.nextFrame();
+        this.deadline = performance.now() + PAINT_BUDGET;
+      }
+      if (this.closed) return;
       step();
     }
     if (this.closed) return;

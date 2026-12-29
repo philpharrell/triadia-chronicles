@@ -1,28 +1,36 @@
 import { Fog, Terrain } from '../core/contracts';
 import type {
-  BuildingId, PlacementCheck, PlacementProblem, SettlementState, SimState, TilePos,
+  BuildingId, Facing, PlacementCheck, PlacementProblem, RealmState, SettlementState, SimState, TilePos,
 } from '../core/contracts';
 import { cityById, playerRealm, realmOf } from '../core/realm';
 import { tileIndex, wrap } from '../core/torus';
 import { BUILDINGS } from '../data/buildings';
 import { FOUNDING_SUPPLIES } from '../data/rules';
 import { centerOf, doorOptions, floodFrom, footprintTiles, isUnbrokenRing, isWalkable, ringTiles, tilePos } from './ground';
-import type { Footprint, Region } from './ground';
+import type { DoorOption, Footprint, Region } from './ground';
 import { isNearCity, ownerOf } from './territory';
 
 /** Reihenfolge der Meldungen: Was am Platz selbst liegt, steht vor Stadtlimit und Gold. */
 const PROBLEM_ORDER: readonly PlacementProblem[] = [
-  'outsideTerritory', 'nearCity', 'unexplored', 'water', 'building', 'tooClose', 'nodes', 'rubble',
-  'unreachable', 'cityLimit', 'supplies', 'gold',
+  'outsideTerritory', 'nearCity', 'unexplored', 'water', 'building', 'doorway', 'nodes', 'rubble',
+  'unreachable', 'doorBlocked', 'cityLimit', 'supplies', 'gold',
 ];
 
 /** Daran scheitert ein Platz nicht, sondern nur dieser Augenblick. */
-const PASSING: ReadonlySet<PlacementProblem> = new Set(['cityLimit', 'gold']);
+const PASSING: ReadonlySet<PlacementProblem> = new Set(['cityLimit', 'supplies', 'gold']);
 /** So lange gilt eine Suche nach freien Plätzen. Bäume und Nebel ändern sich langsam. */
 const ROOM_SECONDS = 10;
 
 /** Gründung: `home` ist die Heimat des Gründers. Mit `prepaid` sind Vorräte und Gold schon abgezogen. */
 export interface FoundingPlan { founderId: number; home: SettlementState; prepaid: boolean }
+
+export interface CheckOptions {
+  founding?: FoundingPlan | null;
+  /** Gewählte Eingangsseite. Ohne Angabe die Seite zum Rathaus. */
+  facing?: Facing | undefined;
+  /** Wer bauen will, ohne Angabe der Spieler. */
+  realm?: RealmState;
+}
 
 /**
  * Bauplatzregeln. Die Prüfung läuft bei jeder Zeigerbewegung, deshalb kommt die Wegsuche zuletzt und
@@ -43,22 +51,24 @@ export class PlacementRules {
     this.room.clear();
   }
 
-  hasRoom({ id, center, territory }: SettlementState, type: BuildingId): boolean {
+  hasRoom(city: SettlementState, type: BuildingId): boolean {
+    const { id, center, territory, outposts } = city;
     const { size } = BUILDINGS[type];
     const { seconds } = this.state.clock;
     const key = `${id}:${size}`;
     const known = this.room.get(key);
     if (known && seconds < known.until) return known.free;
-    const free = this.search(type, id, center, Math.ceil(territory));
+    const free = [{ ...center, radius: territory }, ...outposts].some((area) => this.search(type, city, area, Math.ceil(area.radius)));
     this.room.set(key, { free, until: seconds + ROOM_SECONDS });
     return free;
   }
 
-  private search(type: BuildingId, cityId: number, center: TilePos, reach: number): boolean {
+  private search(type: BuildingId, city: SettlementState, center: TilePos, reach: number): boolean {
+    const realm = realmOf(this.state, city);
     for (let dy = -reach; dy <= reach; dy += 1) {
       for (let dx = -reach; dx <= reach; dx += 1) {
-        const { cityId: owner, problems } = this.check(type, center.x + dx, center.y + dy);
-        if (owner === cityId && problems.every((problem) => PASSING.has(problem))) return true;
+        const { cityId: owner, problems } = this.check(type, center.x + dx, center.y + dy, { realm });
+        if (owner === city.id && problems.every((problem) => PASSING.has(problem))) return true;
       }
     }
     return false;
@@ -72,28 +82,34 @@ export class PlacementRules {
     return region;
   }
 
-  check(type: BuildingId, rawX: number, rawY: number, founding: FoundingPlan | null = null): PlacementCheck {
+  check(
+    type: BuildingId, rawX: number, rawY: number, { founding = null, facing, realm = playerRealm(this.state) }: CheckOptions = {},
+  ): PlacementCheck {
     const { map, cities, rubble } = this.state;
     const { size, cost, maxPerCity } = BUILDINGS[type];
     const place = { x: wrap(Math.floor(rawX), map.width), y: wrap(Math.floor(rawY), map.height), size };
     const middle = centerOf(map, place);
-    const city = founding ? founding.home : ownerOf(map, cities, middle);
-    const realm = city ? realmOf(this.state, city) : playerRealm(this.state);
+    const owner = founding ? founding.home : ownerOf(map, cities, middle);
+    // Fremdes Gebiet zählt wie herrenloses: Dort darf man nicht bauen.
+    const city = owner?.realmId === realm.id ? owner : null;
+    // Den Nebel gibt es nur für den Spieler.
+    const isFoggy = realm === playerRealm(this.state);
     const footprint = footprintTiles(map, place.x, place.y, size, 0);
     const rubbleTiles = new Set(rubble.map((entry) => tileIndex(map, entry.x, entry.y)));
+    // Wand an Wand ist erlaubt, nur vor einer Tür muss Platz bleiben.
+    const doorTiles = new Set(cities.flatMap(({ buildings }) => buildings.map((b) => tileIndex(map, b.door.x, b.door.y))));
     const found = new Set<PlacementProblem>();
 
     const tiles = footprint.map((tile) => {
       const pos = tilePos(map, tile);
-      const problems = this.tileProblems(tile, pos, rubbleTiles);
+      const problems = this.tileProblems(tile, rubbleTiles, doorTiles, isFoggy);
       if (!founding && (!city || ownerOf(map, cities, { x: pos.x + 0.5, y: pos.y + 0.5 }) !== city)) problems.unshift('outsideTerritory');
       for (const problem of problems) found.add(problem);
       return { ...pos, ok: problems.length === 0 };
     });
-    // Wer auf einem Gebäude steht, ist ihm auch zu nah. Eine Meldung genügt.
-    if (found.has('building')) found.delete('tooClose');
     if (founding) {
-      if (isNearCity(map, cities, middle)) found.add('nearCity');
+      // Ein Dorf im Nebel verrät die Vorschau nicht.
+      if (!found.has('unexplored') && isNearCity(map, cities, middle)) found.add('nearCity');
       if (!founding.prepaid) {
         const { wood, stone, food, gold } = FOUNDING_SUPPLIES;
         const { stock } = founding.home.storage;
@@ -105,13 +121,17 @@ export class PlacementRules {
       if (realm.finance.gold < cost.gold) found.add('gold');
     }
 
-    const options = doorOptions(map, place, city?.center ?? middle);
+    const both = doorOptions(map, place, city?.center ?? middle);
+    const options = facing ? both.filter((option) => option.facing === facing) : both;
     const open = options.filter((door) => isWalkable(map, tileIndex(map, door.x, door.y)));
-    let door = open.find((option) => this.isClear(option)) ?? open[0] ?? options[0];
+    let door = open.find((option) => this.isClear(option)) ?? open[0] ?? options[0] ?? both[0];
     if ([...found].every((problem) => PASSING.has(problem)) && city) {
       const reachableDoor = this.findDoor(city, place, footprint, open);
       if (reachableDoor) door = reachableDoor;
-      else found.add('unreachable');
+      else {
+        const turned = both.filter((option) => !options.includes(option) && isWalkable(map, tileIndex(map, option.x, option.y)));
+        found.add(this.findDoor(city, place, footprint, turned) ? 'doorBlocked' : 'unreachable');
+      }
     }
 
     // Ohne einzelne schuldige Kachel ist die ganze Fläche rot.
@@ -122,33 +142,36 @@ export class PlacementRules {
       type,
       nation: realm.nation,
       ...place,
-      door,
+      door: { x: door.x, y: door.y },
+      facing: door.facing,
       problems: PROBLEM_ORDER.filter((problem) => found.has(problem)),
       tiles: wholeAreaBad ? tiles.map((tile) => ({ ...tile, ok: false })) : tiles,
     };
   }
 
-  private tileProblems(tile: number, pos: TilePos, rubbleTiles: ReadonlySet<number>): PlacementProblem[] {
+  private tileProblems(
+    tile: number, rubbleTiles: ReadonlySet<number>, doorTiles: ReadonlySet<number>, isFoggy: boolean,
+  ): PlacementProblem[] {
     const { map, fog } = this.state;
     // Was der Nebel verdeckt, darf die Vorschau nicht verraten.
-    if (fog.enabled && fog.values[tile] === Fog.Hidden) return ['unexplored'];
+    if (isFoggy && fog.enabled && fog.values[tile] === Fog.Hidden) return ['unexplored'];
     const problems: PlacementProblem[] = [];
     if (map.terrain[tile] === Terrain.Water) problems.push('water');
     if (map.buildingAt[tile] !== -1) problems.push('building');
-    else if (footprintTiles(map, pos.x, pos.y, 1, 1).some((near) => map.buildingAt[near] !== -1)) problems.push('tooClose');
+    if (doorTiles.has(tile)) problems.push('doorway');
     if (map.nodeAt[tile] !== -1) problems.push('nodes');
     if (rubbleTiles.has(tile)) problems.push('rubble');
     return problems;
   }
 
   /**
-   * Eine Tür, die vom Rathaus aus erreichbar bleibt, oder null. Auch null, wenn der Bau eine vorhandene Tür
-   * oder einen Bürger abschneiden würde.
+   * Eine Tür, die vom Rathaus aus erreichbar bleibt, oder null. Auch null, wenn der Bau eine vorhandene Tür,
+   * einen Bürger oder eine Einheit abschneiden würde.
    */
   private findDoor(
-    city: SettlementState, place: Footprint, footprint: readonly number[], open: readonly TilePos[],
-  ): TilePos | null {
-    const { map, cities, citizens } = this.state;
+    city: SettlementState, place: Footprint, footprint: readonly number[], open: readonly DoorOption[],
+  ): DoorOption | null {
+    const { map, cities, citizens, units } = this.state;
     const hall = city.buildings.find((b) => b.type === 'townHall');
     if (!hall) return null;
     const start = tileIndex(map, hall.door.x, hall.door.y);
@@ -156,7 +179,7 @@ export class PlacementRules {
     const tileOf = (pos: TilePos): number => tileIndex(map, pos.x, pos.y);
     const inReach = open.filter((door) => before.tiles[tileOf(door)] === 1);
     if (inReach.length === 0) return null;
-    const best = (doors: readonly TilePos[]): TilePos | null => doors.find((door) => this.isClear(door)) ?? doors[0] ?? null;
+    const best = (doors: readonly DoorOption[]): DoorOption | null => doors.find((door) => this.isClear(door)) ?? doors[0] ?? null;
 
     // Üblicher Fall: Man kann rundherum gehen, also trennt der Bau nichts ab.
     if (isUnbrokenRing(map, ringTiles(map, place))) return best(inReach);
@@ -168,7 +191,7 @@ export class PlacementRules {
     };
     const covered = new Set(footprint);
     if (!cities.every(({ buildings }) => buildings.every((b) => staysConnected(b.door)))) return null;
-    if (!citizens.every((c) => c.inside !== null || covered.has(tileOf(c)) || staysConnected(c))) return null;
+    if (![...citizens, ...units].every((one) => one.inside !== null || covered.has(tileOf(one)) || staysConnected(one))) return null;
     return best(inReach.filter((door) => after.tiles[tileOf(door)] === 1));
   }
 

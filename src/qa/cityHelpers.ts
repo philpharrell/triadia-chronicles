@@ -1,4 +1,6 @@
+import { PLAYER } from './helpers';
 import { createCity } from '../city/createCity';
+import { createNeighborSettlement } from '../city/NeighborSettlement';
 import { createStartSettlement } from '../city/StartSettlement';
 import { CONFIG } from '../core/Config';
 import { Fog, Terrain } from '../core/contracts';
@@ -51,7 +53,9 @@ export function createRealm(id: number, nation: NationId, gold = 300): RealmStat
   return {
     id,
     nation,
-    finance: { gold, taxIncome: 0, tradeIncome: 0, upkeep: 0, researchBudget: 0, researchSpending: 0, cycle: 0 },
+    controller: 'player',
+    defeated: false,
+    finance: { gold, taxIncome: 0, tradeIncome: 0, tradeRunning: 0, upkeep: 0, unitUpkeep: 0, researchBudget: 0, researchSpending: 0, cycle: 0 },
     research: { known: [...START_TECHS], queue: [], progress: {}, rate: 0, halt: 'noLaboratory' },
   };
 }
@@ -68,14 +72,15 @@ export function worldOn(map: MapData, seed = 1, edit?: (settlement: SettlementSt
   const events: SimEvent[] = [];
   let id = 1;
   const nextId = (): number => id++;
-  const realm = createRealm(nextId(), 'azurier');
+  // Die Khitari haben weder bei Forschung noch bei Restaurierung einen Bonus.
+  const realm = createRealm(nextId(), 'khitari');
   learnAll(realm);
-  const home = createStartSettlement(map, 'azurier', realm.id, rng, nextId);
+  const home = createStartSettlement(map, 'khitari', realm.id, rng, nextId);
   Object.assign(home.storage.stock, { wood: 25, stone: 20, food: 20 });
   edit?.(home);
   const state: SimState = {
     map, realms: [realm], cities: [home], wear: createPathWear(map), fog: createFog(map), animals: [], citizens: [],
-    criminals: [], rubble: [],
+    criminals: [], rubble: [], units: [], strikes: [], relations: [], offers: [],
     clock: { tick: 0, seconds: 0, speed: 1 },
     options: { autoOperators: true },
   };
@@ -93,6 +98,18 @@ export function worldOn(map: MapData, seed = 1, edit?: (settlement: SettlementSt
     }
   };
   return { state, home, realm, city, tech, events, rng, run };
+}
+
+/** Setzt ein fertiges Nachbardorf dazu, ohne Bürger. */
+export function addNeighbor({ state, rng }: CityWorld, nation: NationId = 'sylvaris'): { realm: RealmState; village: SettlementState } {
+  const realm = createRealm(700 + state.realms.length, nation);
+  realm.controller = 'neighbor';
+  let id = realm.id * 100;
+  const village = createNeighborSettlement(state.map, realm, state.cities, rng, () => id++);
+  if (!village) throw new Error('Kein Platz für Nachbarn.');
+  state.realms.push(realm);
+  state.cities.push(village);
+  return { realm, village };
 }
 
 export function worldFor(seed: number): CityWorld {
@@ -123,7 +140,7 @@ export function findSpot({ state, city }: CityWorld, type: BuildingId): TilePos 
 
 export function placeSite(world: CityWorld, type: BuildingId): BuildingState {
   const { x, y } = findSpot(world, type);
-  const result = world.city.place(type, x, y);
+  const result = world.city.place(PLAYER, type, x, y);
   const building = world.home.buildings.at(-1);
   if (!result.ok || !building) throw new Error(`${type} ließ sich nicht bauen.`);
   return building;

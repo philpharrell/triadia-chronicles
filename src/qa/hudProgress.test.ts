@@ -17,7 +17,7 @@ import { aBuilding } from '../ui/labels';
 import { buildingForWish, leadToBuilding } from '../ui/leads';
 import { cityRestorePrice, describeCauses, describeCrime, describeNextSteps, describeWishes } from '../ui/moodContent';
 import { neighbourCitizen } from '../ui/selectionTools';
-import { describeBudget, describeResearch, describeTech, missingBefore, secondsUntil, statusOf } from '../ui/techContent';
+import { describeResearch, describeTech, missingBefore, secondsUntil, statusOf } from '../ui/techContent';
 import { describeUnlocks } from '../ui/unlockContent';
 import { appoint, buildingOf, byProfession, foundCity, must, placeFinished, prepareFounder, run, unlock } from './economyHelpers';
 
@@ -36,17 +36,16 @@ beforeEach(() => {
 });
 
 describe('Forschung', () => {
-  it('beschreibt alle 30 Technologien für jedes Volk und sagt ehrlich, was später kommt', () => {
+  it('beschreibt alle 30 Technologien für jedes Volk und nennt, was sie bringt', () => {
     expect(TECH_IDS).toHaveLength(30);
     for (const nation of NATION_IDS) for (const tech of TECH_IDS) {
       const card = describeTech({ ...realm, nation }, tech);
-      const { now, later } = describeUnlocks(TECHNOLOGIES[tech], nation);
-      expect(now.length + later.length, tech).toBeGreaterThan(0);
-      expect(card.isLater, tech).toBe(now.length === 0);
-      if (later.length > 0) expect(card.facts.join(' '), tech).toContain('späteren Version');
+      const { gains } = describeUnlocks(TECHNOLOGIES[tech], nation);
+      expect(gains.length, tech).toBeGreaterThan(0);
+      for (const gain of gains) expect(card.facts.join(' '), tech).toContain(gain);
+      expect(card.facts.join(' '), tech).not.toContain('später');
       expect(card.brings, tech).not.toBe('');
     }
-    expect(describeTech(realm, 'diplomacy').facts.join(' ')).toContain('Du brauchst sie trotzdem, zum Beispiel für Recht und Ordnung.');
   });
 
   it('plant dieselben Voraussetzungen ein wie die Simulation', () => {
@@ -81,13 +80,6 @@ describe('Forschung', () => {
     expect(describeResearch(view())).toMatchObject({ isHalted: true, action: { lead: { to: 'building', id: lab.id } } });
     realm.research.halt = 'noBudget';
     expect(describeResearch(view()).text).toBe('Du investierst nichts in Forschung');
-  });
-
-  it('erklärt das Budget in Gold', () => {
-    Object.assign(realm.finance, { gold: 60, taxIncome: 30, tradeIncome: 0, upkeep: 10, researchBudget: 15 });
-    expect(describeBudget(realm)).toContain('+5 Gold');
-    realm.finance.researchBudget = 50;
-    expect(describeBudget(realm)).toBe('Das ist mehr, als du einnimmst: −30 je Abrechnung. Dein Gold reicht so noch etwa 2 min.');
   });
 });
 

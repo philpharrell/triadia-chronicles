@@ -18,6 +18,33 @@ export function project([x, y, z]: Vec3): Point {
   return [(x - y) * 32, (x + y) * 16 - z];
 }
 
+/** Gerade entsteht ein nach rechts gedrehtes Bild: Die Zeichenfläche ist gespiegelt, die Sonne aber nicht. */
+let turned = false;
+export const isTurned = (): boolean => turned;
+
+/** Malt das Gebäude mit dem Eingang vorne rechts. Der Maler merkt davon nichts, Licht und Zeichen bleiben richtig herum. */
+export function paintTurned(ctxs: readonly Ctx[], draw: () => void): void {
+  for (const ctx of ctxs) ctx.scale(-1, 1);
+  turned = true;
+  try {
+    draw();
+  } finally {
+    turned = false;
+  }
+}
+
+/** Zeichnet etwas, das nicht spiegelverkehrt sein darf, rund um die senkrechte Achse bei `x`. */
+export function readable(ctx: Ctx, x: number, draw: () => void): void {
+  if (!turned) {
+    draw();
+    return;
+  }
+  ctx.save();
+  ctx.transform(-1, 0, 0, 1, 2 * x, 0);
+  draw();
+  ctx.restore();
+}
+
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 function normalAt(shape: Shape, u: number, v: number): Vec3 {
@@ -35,7 +62,8 @@ function normalAt(shape: Shape, u: number, v: number): Vec3 {
 }
 
 /** Helligkeit 0..1 einer Flächenrichtung. */
-export function lightOf(normal: Vec3): number {
+export function lightOf([x, y, z]: Vec3): number {
+  const normal: Vec3 = turned ? [y, x, z] : [x, y, z];
   return 0.3 + 0.6 * Math.max(0, dot(normal, LIGHT)) + 0.05 * Math.max(0, normal[2]);
 }
 
@@ -173,7 +201,7 @@ export function onSurface(ctx: Ctx, shape: Shape, u: number, v: number, draw: (l
   const du = metric(a, b);
   const dv = metric(c, d);
   const [x, y] = project(shape(u, v));
-  const flip = bx < ax ? -1 : 1;
+  const flip = bx < ax !== turned ? -1 : 1;
   ctx.save();
   ctx.transform(((bx - ax) / du) * flip, ((by - ay) / du) * flip, (cx - dx) / dv, (cy - dy) / dv, x, y);
   draw(lightOf(normalAt(shape, u, v)));

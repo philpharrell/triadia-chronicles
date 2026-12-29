@@ -136,7 +136,6 @@ export function createResourceCard(game: GameController, { close, navigate }: Re
     refresh();
   };
   const offs = [
-    game.on('nationChanged', refresh),
     game.on('stateReplaced', restart),
     game.on('cityChanged', restart),
   ];

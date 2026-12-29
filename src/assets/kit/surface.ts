@@ -25,19 +25,20 @@ export interface Surface {
   height: number;
 }
 
-export function createCanvas(width: number, height: number): { canvas: HTMLCanvasElement; ctx: Ctx } {
+/** `readable`: Die Pixel werden oft ausgelesen, der Browser hält sie dann im Hauptspeicher. */
+export function createCanvas(width: number, height: number, readable = false): { canvas: HTMLCanvasElement; ctx: Ctx } {
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.ceil(width));
   canvas.height = Math.max(1, Math.ceil(height));
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', readable ? { willReadFrequently: true } : undefined);
   if (!ctx) throw new Error('Canvas 2D ist nicht verfügbar');
   ctx.imageSmoothingQuality = 'high';
   return { canvas, ctx };
 }
 
 /** Fläche, deren Ursprung (0,0) der Fußpunkt der Grafik ist. */
-export function createSurface(width: number, height: number, anchorX: number, anchorY: number, scale: number): Surface {
-  const { canvas, ctx } = createCanvas(width * scale, height * scale);
+export function createSurface(width: number, height: number, anchorX: number, anchorY: number, scale: number, readable = false): Surface {
+  const { canvas, ctx } = createCanvas(width * scale, height * scale, readable);
   ctx.setTransform(scale, 0, 0, scale, anchorX * scale, anchorY * scale);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
@@ -156,7 +157,7 @@ export function blurAlpha(canvas: HTMLCanvasElement, ctx: Ctx, radius: number, p
   ctx.putImageData(image, 0, 0);
 }
 
-export function dab(ctx: Ctx, x: number, y: number, rx: number, ry: number, angle: number, color: string): void {
+export function dab(ctx: Ctx, x: number, y: number, rx: number, ry: number, angle: number, color: string | CanvasGradient): void {
   ctx.fillStyle = color;
   ctx.beginPath();
   ctx.ellipse(x, y, rx, ry, angle, 0, Math.PI * 2);

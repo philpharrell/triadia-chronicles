@@ -1,0 +1,185 @@
+/* Aussehen von Kasse, Drehen, Marktplatz, Truppen, Nachbarvölkern und Schlussfenster, unabhängig von der Anordnung. */
+
+/* Rechnung: Das Ergebnis steht unter einem Strich. */
+.hud-rows > div[data-sum="true"] { border-top: 2px solid rgba(94, 64, 36, 0.55); }
+.hud-rows > div[data-sum="true"] :is(dt, dd) { color: var(--ink); font-weight: 700; }
+.hud-part-money > .hud-hint { margin-top: 6px; }
+.hud-part-budget .hud-chip { margin-top: 6px; }
+.hud-part-budget .hud-chip.is-vacant { visibility: hidden; }
+
+/* Drehen im Baumodus */
+.hud .hud-turn { flex: none; gap: 7px; padding: 0 11px; }
+.hud-turn small { min-width: 10.8em; text-align: left; font-size: 12.5px; font-weight: 500; color: var(--ink-soft); }
+
+/* Rückfrage */
+.hud-question { display: grid; gap: 7px; padding: 10px 12px 12px; border-radius: 11px; background: #fff6dd; box-shadow: inset 0 0 0 1.5px var(--warn); }
+.hud-question strong { font: 700 16px/1.25 var(--serif); }
+.hud-question ul { display: grid; gap: 4px; margin: 0; padding: 0 0 0 17px; font-size: 14px; line-height: 1.35; }
+.hud-question-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.hud .hud-question-buttons .hud-btn { height: 36px; }
+
+/* Neues Spiel in der Völkerkarte */
+.hud-nations .hud-question, .hud-nations .hud-wide { margin-bottom: 9px; }
+.hud-nations .hud-question .hud-btn { margin-bottom: 0; }
+
+/* Gesperrte Berufe nennen die fehlende Forschung ganz. */
+.hud .hud-job[data-locked="true"] { grid-template-columns: minmax(0, 1fr) auto; column-gap: 1px; }
+.hud .hud-job[data-locked="true"] strong { grid-area: 1 / 1; letter-spacing: -0.02em; }
+.hud .hud-job[data-locked="true"] > .hud-icon { grid-area: 1 / 2; align-self: center; }
+.hud .hud-job[data-locked="true"] small { grid-column: 1 / -1; align-items: flex-start; white-space: normal; line-height: 1.2; }
+
+/* Lange Namen und Forschungen brechen um, statt abgeschnitten zu werden. */
+.hud .hud-plan :is(.hud-plan-name, .hud-plan-purpose, .hud-plan-lock > span) { white-space: normal; }
+.hud-plan .hud-plan-lock { align-items: flex-start; line-height: 1.3; }
+
+/* Marktplatz */
+.hud-trade-goods { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 5px; }
+.hud-trade-good {
+  display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 0 6px; padding: 4px 7px 5px; text-align: left;
+  line-height: 1.25; background: #fffdf6; border: 1px solid rgba(94, 64, 36, 0.32); border-radius: 10px;
+}
+.hud .hud-trade-good { font-size: 14px; touch-action: pan-y; }
+.hud-trade-good .hud-icon { width: 18px; height: 18px; color: var(--ink-soft); }
+/* Name über die ganze Breite, darunter Zustand und Vorrat. */
+.hud-trade-good strong { grid-column: 2 / -1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hud-trade-good small { grid-area: 2 / 1 / auto / 3; font-size: 12.5px; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud-trade-good .hud-count { grid-area: 2 / 3; }
+.hud-trade-good[data-tone="running"] small { color: var(--good); font-weight: 600; }
+.hud-trade-good[data-tone="waiting"] small { color: var(--fair); font-weight: 600; }
+.hud-trade-good[aria-pressed="true"] { border-color: var(--nation); box-shadow: inset 0 0 0 1.5px var(--nation); }
+.hud-part-rule { display: grid; gap: 7px; align-content: start; }
+.hud-part-rule > .hud-heading { margin-bottom: 0; }
+.hud-trade-side { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 3px 10px; }
+.hud-trade-side .hud-hint { grid-column: 1 / -1; }
+.hud-trade-toggle { display: inline-flex; align-items: center; gap: 5px; min-width: 108px; }
+.hud-trade-toggle .hud-icon { width: 15px; height: 15px; stroke-width: 2.6; opacity: 0.22; }
+.hud-trade-toggle[aria-pressed="true"] .hud-icon { opacity: 1; }
+.hud-trade-limit { display: flex; align-items: center; justify-content: flex-end; gap: 6px; font-size: 13px; color: var(--ink-soft); }
+.hud-trade-limit.is-off { opacity: 0.5; }
+.hud-trade-price { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; padding-top: 7px; border-top: 1px solid var(--line); font-size: 14px; }
+.hud-trade-presets { display: inline-flex; gap: 4px; margin-left: auto; }
+.hud-trade-presets .hud-chip { padding-inline: 8px; font-size: 13px; }
+.hud-stepper { display: inline-flex; align-items: center; color: var(--ink); }
+.hud-stepper b { min-width: 24px; text-align: center; font-size: 15px; font-variant-numeric: tabular-nums; }
+.hud .hud-stepper .hud-btn { min-width: 28px; height: 28px; }
+.hud-stepper .hud-icon { width: 16px; height: 16px; }
+.hud-part-partners .hud-heading { margin: 8px 0 3px; font-size: 14px; }
+.hud-part-partners > .hud-heading:first-child { margin-top: 0; font-size: 15px; }
+.hud-part-partners .hud-rows > div { flex-wrap: wrap; gap: 0 10px; padding: 4px 0; font-size: 14px; line-height: 1.3; }
+.hud-part-partners .hud-rows > div:first-child { border-top: 0; }
+.hud-delicacies { display: grid; gap: 5px; margin-top: 10px; padding-top: 7px; border-top: 1px solid var(--line); }
+.hud-delicacies .hud-tier-title { margin: 0; }
+
+/* Truppen */
+.hud-recruit { align-content: start; }
+:is(.hud-recruit strong, .hud-plan-name) { hyphens: auto; overflow-wrap: anywhere; }
+.hud .hud-recruit :is(small, .hud-recruit-cost, .hud-recruit-lock) { grid-column: 1 / -1; }
+.hud-recruit-cost { display: flex; gap: 10px; font-size: 13.5px; line-height: 18px; }
+.hud-recruit-lock { display: flex; align-items: flex-start; gap: 4px; font-size: 12px; line-height: 1.25; }
+.hud-recruit-lock .hud-icon { width: 13px; height: 13px; }
+.hud-muster-note { margin-top: 8px; }
+.hud-part-garrison { display: grid; gap: 6px; align-content: start; justify-items: start; }
+.hud-garrison-count { font-weight: 700; }
+.hud-garrison { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; }
+.hud-garrison li { display: flex; align-items: baseline; gap: 9px; }
+.hud-garrison small { font-size: 13px; color: var(--ink-soft); }
+.hud-chip[data-hurt="true"] { border-color: var(--warn); color: var(--warn); }
+.hud-chip[data-hurt="true"]::after { content: " !"; font-weight: 800; }
+
+/* Nachbarvölker */
+.hud-neighbour-list { display: grid; gap: 14px; }
+.hud-neighbour { min-width: 0; display: grid; align-content: start; background: #fffdf6; border: 1px solid rgba(94, 64, 36, 0.32); border-radius: 13px; overflow: hidden; }
+.hud-neighbour-picture { position: relative; height: 104px; overflow: hidden; }
+.hud-neighbour-picture img { object-position: 50% 40%; }
+.hud-stance {
+  position: absolute; left: 9px; bottom: 9px; padding: 2px 10px; border-radius: 9px; font-weight: 700; font-size: 13.5px;
+  color: #fffaf0; background: #6d553f; box-shadow: 0 1px 5px rgba(28, 18, 10, 0.4);
+}
+.hud-neighbour[data-stance="war"] .hud-stance { background: var(--warn); }
+.hud-neighbour[data-stance="peace"] .hud-stance { background: #4b7330; }
+.hud-neighbour[data-stance="war"] { border-color: var(--warn); }
+.hud-neighbour[data-stance="defeated"] .hud-neighbour-picture img { filter: grayscale(0.9); }
+.hud-neighbour-text { display: grid; gap: 6px; padding: 8px 12px 12px; font-size: 14px; line-height: 1.35; }
+.hud-offer { display: grid; gap: 4px; padding: 9px 11px 11px; border-radius: 11px; background: #eef4df; box-shadow: inset 0 0 0 1.5px var(--good); }
+.hud-offer small { font-size: 13px; color: var(--ink-soft); }
+.hud-pending { font-weight: 600; }
+.hud-neighbour-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 2px; }
+.hud .hud-neighbour-actions .hud-btn { height: 36px; padding: 0 12px; gap: 6px; }
+.hud-neighbour-actions .hud-icon { width: 19px; height: 19px; }
+.hud-btn[aria-disabled="true"] { opacity: 0.55; }
+.hud .hud-danger { color: var(--warn); }
+.hud-neighbours .hud-subtitle.is-short { color: var(--warn); font-weight: 600; }
+
+/* Hilfe */
+.hud-topics { display: grid; gap: 5px 24px; font-size: 14px; line-height: 1.35; }
+.hud-topics p { padding-top: 4px; border-top: 1px solid var(--line); }
+
+/* Schlussfenster */
+.hud-end { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; padding: 16px; background: rgba(30, 22, 30, 0.45); pointer-events: auto; animation: hud-dusk 0.9s ease-out; }
+.hud-end-card { width: min(100%, 620px); max-height: 100%; overflow: auto; }
+.hud-end-picture { height: min(300px, 42vh); overflow: hidden; border-radius: 15px 15px 0 0; }
+.hud-end-art { width: 100%; height: 100%; }
+.hud-end-body { display: grid; gap: 10px; padding: 16px 20px 20px; }
+.hud-end-body .hud-title { font-size: 26px; }
+.hud-end-body .hud-question-buttons { margin-top: 4px; }
+@keyframes hud-dusk { from { opacity: 0; } }
+
+@media (hover: hover) {
+  .hud-trade-good:hover { background: #fff6dd; }
+}
+
+@media (min-width: 900px) {
+  @media not all and (pointer: coarse) {
+    .hud-neighbours { display: none; }
+    .hud[data-panel="neighbours"] .hud-neighbours { display: block; }
+    .hud-neighbours { width: min(100%, 860px); max-height: max(320px, min(500px, 100vh - 230px)); padding: 0 14px 14px; }
+    .hud-neighbours > .hud-panel-header { position: sticky; top: 0; z-index: 1; margin-inline: -14px; padding: 6px 8px 7px 16px; background: var(--paper); }
+    .hud-neighbours > .hud-panel-header .hud-btn { height: 34px; }
+    .hud-neighbours > .hud-panel-header .hud-btn + .hud-btn { margin-left: 0; }
+    .hud-neighbour-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .hud-topics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+    .hud[data-panel="help"] .hud-map { visibility: hidden; }
+    /* Mit Eisen und Waffen wird die Leiste eng: Bei vollen Waren genügt die Marke. */
+    .hud-resources:is([data-count="8"], [data-count="9"]) .hud-res[data-level="full"] .hud-res-amount small { display: none; }
+    .hud-resources:is([data-count="8"], [data-count="9"]) .hud-res { padding-inline: 7px; gap: 0 5px; }
+    .hud-resources:is([data-count="8"], [data-count="9"]) .hud-res[data-id="gold"] { flex-grow: 1.45; }
+
+    .hud .hud-inspector:has(.hud-building:is([data-menu="market"], [data-menu="muster"])) { max-height: min(430px, 100vh - 210px); }
+    .hud .hud-building[data-menu="market"] { flex-wrap: wrap; }
+    .hud .hud-building .hud-part-goods { flex: 1 1 100%; order: -1; }
+    .hud .hud-building .hud-part-goods .hud-heading { display: none; }
+    .hud .hud-building[data-menu="market"] .hud-part-post { flex-basis: 240px; min-height: 0; }
+    .hud .hud-building .hud-part-rule { flex: 1.6 1 330px; }
+    .hud .hud-building .hud-part-partners { flex: 1 1 200px; }
+    .hud .hud-building[data-menu="muster"] .hud-part-post { flex-basis: 240px; }
+    .hud .hud-building[data-menu="muster"] .hud-part-queue { flex: 0 0 214px; }
+    .hud .hud-building .hud-part-recruits { flex: 1 1 400px; width: 520px; }
+    .hud .hud-recruits { grid-template-columns: repeat(auto-fill, minmax(162px, 1fr)); }
+    @container (max-width: 860px) {
+      .hud .hud-plan-cost { flex-wrap: wrap; gap: 0 5px; }
+      .hud .hud-overview .hud-rows > div { flex-wrap: wrap; gap: 0 8px; }
+      .hud .hud-building[data-menu="muster"] { flex-wrap: wrap; }
+      .hud .hud-building[data-menu="muster"] :is(.hud-part-post, .hud-part-queue) { flex: 1 1 200px; min-height: 0; }
+      .hud .hud-building .hud-part-recruits { flex: 1 1 100%; width: auto; order: -1; }
+      .hud .hud-turn small { display: none; }
+    }
+  }
+}
+
+@media (pointer: coarse), (max-width: 899.98px) {
+  .hud-resources:is([data-count="8"], [data-count="9"]) .hud-res { padding-inline: 2px; gap: 0 2px; }
+  .hud-resources:is([data-count="8"], [data-count="9"]) .hud-res-icon .hud-icon { width: 15px; height: 15px; }
+  .hud-resources:is([data-count="8"], [data-count="9"]) .hud-res-amount b { font-size: 13px; }
+  .hud-resources:is([data-count="8"], [data-count="9"]) .hud-res[data-id="gold"] { flex-grow: 1.6; }
+  .hud[data-panel="neighbours"] .hud-neighbours { display: block; }
+  .hud .hud-neighbours { width: min(100%, 420px); }
+  .hud-neighbour-list { padding: 2px 10px 10px; }
+  .hud-neighbours .hud-panel-header { flex-wrap: wrap; }
+  .hud .hud-neighbours .hud-panel-header .hud-subtitle { display: block; order: 1; flex-basis: 100%; padding-right: 12px; }
+  .hud .hud-neighbours .hud-panel-header .hud-quiet { order: 2; margin: 4px 0 8px; }
+  .hud-neighbour-picture { height: 78px; }
+  .hud-turn small, .hud-turn .hud-keys { display: none; }
+  .hud .hud-stepper .hud-btn { min-width: 36px; height: 36px; }
+  .hud-trade-price { gap: 8px; }
+}

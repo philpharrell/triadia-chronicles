@@ -1,9 +1,10 @@
 import {
   Terrain,
   type AnimalKind, type AnimalState, type BuildingCategory, type BuildingId, type BuildingState, type CitizenTask, type CriminalState,
-  type NationId, type NodeKind, type ProfessionId, type TerrainCode,
+  type DiplomaticStance, type ExperienceStar, type NationId, type NodeKind, type ProfessionId, type TerrainCode,
 } from '../core/contracts';
 import { BUILDINGS } from '../data/buildings';
+import { NATIONS } from '../data/nations';
 import { PROFESSIONS } from '../data/professions';
 
 export const TERRAIN_LABELS: Record<TerrainCode, string> = {
@@ -62,6 +63,10 @@ export const TASK_LABELS: Record<CitizenTask, string> = {
   chase: 'verfolgt einen Kriminellen',
   found: 'zieht los, um eine Stadt zu gründen',
   move: 'zieht in eine andere Stadt',
+  trade: 'ist mit Waren unterwegs',
+  recruit: 'geht zur Truppe',
+  defend: 'verteidigt die Stadt',
+  recover: 'ist verwundet und ruht sich aus',
 };
 
 export const CATEGORY_LABELS: Record<BuildingCategory, string> = {
@@ -74,18 +79,31 @@ export const CATEGORY_LABELS: Record<BuildingCategory, string> = {
   military: 'Militär',
 };
 
+export const STANCE_LABELS: Readonly<Record<DiplomaticStance, string>> = { war: 'Krieg', truce: 'Waffenstillstand', peace: 'Frieden' };
+export const STAR_LABELS: Readonly<Record<ExperienceStar, string>> = {
+  none: 'noch kein Stern', bronze: 'Bronzestern', silver: 'Silberstern', gold: 'Goldstern',
+};
+
+/** „mit den Azuriern“, „mit den Sylvaris“. */
+export const withNation = (nation: NationId | null): string => (
+  nation === null ? 'mit den Nachbarn' : `mit den ${NATIONS[nation].name.replace(/er$/, 'ern')}`
+);
+
 type Gender = 'm' | 'f' | 'n';
 /** Das Grundwort am Ende des Namens bestimmt den Artikel. Alles Übrige ist weiblich: Wabe, Halle, Farm, Schule. */
 function genderOf(name: string): Gender {
-  if (/(haus|labor|theater)$/i.test(name)) return 'n';
+  if (/(haus|labor|theater|nest)$/i.test(name)) return 'n';
   return /(turm|ausguck|stand|tempel|zirkus|platz|stollen|posten|bau)$/i.test(name) ? 'm' : 'f';
 }
 const A: Readonly<Record<Gender, string>> = { m: 'einen', f: 'eine', n: 'ein' };
 const THE: Readonly<Record<Gender, string>> = { m: 'den', f: 'die', n: 'das' };
 
+/** Beiwort im vierten Fall: „Kleinen Außenposten“. */
+const inflected = (name: string): string => name.replace(/^(Klein|Groß)er /, '$1en ');
+
 /** „einen Spähturm“, „eine Pilzfarm“, „ein Lagerhaus“, im vierten Fall. */
 export const aBuilding = (type: BuildingId, nation: NationId): string => {
-  const name = BUILDINGS[type].names[nation];
+  const name = inflected(BUILDINGS[type].names[nation]);
   return `${A[genderOf(name)]} ${name}`;
 };
 
@@ -96,7 +114,7 @@ export function forBuilding({ type, nation }: Pick<BuildingState, 'type' | 'nati
 }
 
 const WEAK_NAMES: Readonly<Partial<Record<ProfessionId, string>>> = {
-  stonemason: 'Steinmetzen', scholar: 'Gelehrten', policeman: 'Polizisten', newsboy: 'Zeitungsjungen',
+  stonemason: 'Steinmetzen', scholar: 'Gelehrten', policeman: 'Polizisten', newsboy: 'Zeitungsjungen', diplomat: 'Diplomaten',
 };
 /** Beruf im vierten Fall: „einen Späher“, „einen Gelehrten“. */
 export const asObject = (profession: ProfessionId): string => WEAK_NAMES[profession] ?? PROFESSIONS[profession].name;

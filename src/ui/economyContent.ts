@@ -1,14 +1,15 @@
-import type { FinanceState, GoodId, NationId, ProfessionId, SettlementState, SimState, TrainingOrder } from '../core/contracts';
+import type { BuildingId, GoodId, NationId, ProfessionId, SettlementState, SimState, TrainingOrder } from '../core/contracts';
 import { knows } from '../core/realm';
 import { BUILDINGS } from '../data/buildings';
 import { NATIONS } from '../data/nations';
-import { FINANCE_CYCLE_SECONDS, MEAL_SECONDS } from '../data/rules';
+import { MEAL_SECONDS } from '../data/rules';
 import type { CityView } from './cityView';
 import { formatDuration, formatSigned } from './format';
 import type { IconName } from './icons';
+import { balanceOf, moneyFacts } from './moneyContent';
 
 /** Waren, die es im jetzigen Entwicklungsstand wirklich gibt. */
-export const STORED_GOODS = ['wood', 'stone', 'food', 'special', 'luxury'] as const satisfies readonly GoodId[];
+export const STORED_GOODS = ['wood', 'stone', 'food', 'special', 'luxury', 'iron', 'weapons'] as const satisfies readonly GoodId[];
 export type StoredGood = (typeof STORED_GOODS)[number];
 
 /** Darunter gelten Holz und Stein als knapp. */
@@ -25,7 +26,7 @@ export interface ResourceEntry {
   icon: IconName;
   label: string;
   value: string;
-  /** Kleiner Zusatz: Kapazität oder Bilanz. */
+  /** Kleiner Zusatz: Kapazität oder was je Spielminute dazukommt. */
   extra: string;
   /** Füllstand 0..1, null ohne Obergrenze. */
   fill: number | null;
@@ -34,7 +35,7 @@ export interface ResourceEntry {
   facts: readonly string[];
 }
 
-const SPECIAL_ICON: Readonly<Record<NationId, IconName>> = { azurier: 'mushroom', sylvaris: 'cocoa', khitari: 'grub' };
+const SPECIAL_ICON: Readonly<Record<NationId, IconName>> = { azurier: 'mushroom', sylvaris: 'cocoa', khitari: 'honey' };
 export function goodIcon(good: StoredGood, nation: NationId): IconName {
   return good === 'special' ? SPECIAL_ICON[nation] : good;
 }
@@ -47,7 +48,7 @@ export function levelOf(view: CityView, good: StoredGood): Level {
   const { population, storage } = view.city;
   const amount = amountOf(view, good);
   if (amount >= storage.capacityPerGood) return 'full';
-  if (good === 'special' || good === 'luxury') return 'normal';
+  if (good !== 'food' && good !== 'wood' && good !== 'stone') return 'normal';
   if (amount <= 0) return 'empty';
   if (good === 'food') return population.hunger === 'none' ? 'normal' : 'low';
   return amount < LOW_STOCK ? 'low' : 'normal';
@@ -64,16 +65,17 @@ export function countWorkers({ state, citizens }: CityView, profession: Professi
   return citizens.filter((citizen) => (orders.get(citizen.id)?.target ?? citizen.profession) === profession).length;
 }
 
+/** Wer davon draußen arbeitet, also kein Gebäude betreibt: Ein Steinmetz in der Mine bricht keinen Stein mehr. */
+export function countGatherers(view: CityView, profession: ProfessionId): number {
+  const posts = view.city.buildings.filter(({ type, operatorId }) => operatorId !== null && BUILDINGS[type].operator === profession);
+  return countWorkers(view, profession) - posts.length;
+}
+
 /** Träger, die für eine Ausbildung infrage kommen, und wie viele davon gerade nichts zu tun haben. */
 export function freeCarriers({ state, citizens }: CityView): { count: number; idle: number } {
   const learning = trainingOrders(state);
   const carriers = citizens.filter(({ id, profession }) => profession === 'carrier' && !learning.has(id));
   return { count: carriers.length, idle: carriers.filter(({ task }) => task === 'free').length };
-}
-
-/** Was je Abrechnung übrig bleibt, mit dem Gold, das die Forschung wirklich verbraucht. */
-export function balanceOf({ taxIncome, tradeIncome, upkeep, researchSpending }: FinanceState): number {
-  return taxIncome + tradeIncome - upkeep - researchSpending;
 }
 
 /** Sekunden, die der Vorrat ohne Nachschub reicht. */
@@ -108,29 +110,29 @@ function describeStock(view: CityView, good: StoredGood): ResourceEntry {
 function describeCarriers(view: CityView): ResourceEntry {
   const { count, idle } = freeCarriers(view);
   return {
-    id: 'carriers', icon: 'carrier', label: 'Freie Träger', value: String(count), extra: '', fill: null,
+    id: 'carriers', icon: 'carrier', label: 'Träger', value: String(count), extra: '', fill: null,
     level: count === 0 ? 'empty' : 'normal',
     facts: [count === 0 ? 'Alle Bürger haben einen Beruf oder lernen gerade.' : `${idle} davon ohne Aufgabe`],
   };
 }
 
-function describeGold({ realm: { finance } }: CityView): ResourceEntry {
-  const balance = balanceOf(finance);
-  const gold = Math.floor(finance.gold);
-  const facts = [
-    `Steuern ${formatSigned(finance.taxIncome + finance.tradeIncome)}, Unterhalt ${formatSigned(-finance.upkeep)}, Forschung ${formatSigned(-finance.researchSpending)}`,
-    `Bilanz ${formatSigned(balance)} je Abrechnung, die nächste in ${formatDuration((1 - finance.cycle) * FINANCE_CYCLE_SECONDS)}`,
-  ];
-  if (balance < 0 && gold > 0) facts.push(`Reicht noch etwa ${formatDuration((gold / -balance) * FINANCE_CYCLE_SECONDS)}.`);
+function describeGold(view: CityView): ResourceEntry {
+  const balance = balanceOf(view.realm);
+  const gold = Math.floor(view.realm.finance.gold);
   return {
-    id: 'gold', icon: 'gold', label: 'Gold', value: String(gold), extra: formatSigned(balance), fill: null, facts,
+    id: 'gold', icon: 'gold', label: 'Gold', value: String(gold), extra: formatSigned(balance), fill: null, facts: moneyFacts(view),
     level: gold <= 0 ? 'empty' : balance < 0 && gold < -balance * 3 ? 'low' : 'normal',
   };
 }
 
-/** Luxusgüter stehen erst in der Leiste, wenn sie im Spiel eine Rolle spielen. */
-export function showsLuxury({ city, realm }: CityView): boolean {
-  return city.storage.stock.luxury > 0 || knows(realm, BUILDINGS.luxuryFactory.requiresTech);
+/** Diese Waren gibt es erst mit dem passenden Gebäude oder durch Handel. */
+const MADE_IN: Readonly<Partial<Record<ResourceId, BuildingId>>> = { luxury: 'luxuryFactory', iron: 'mine', weapons: 'weaponsmith' };
+
+/** Luxusgüter, Eisen und Waffen stehen erst in der Leiste, wenn sie im Spiel eine Rolle spielen. */
+export function playsRole({ city, realm }: CityView, id: ResourceId): boolean {
+  const source = MADE_IN[id];
+  if (!source || id === 'carriers' || id === 'gold') return true;
+  return city.storage.stock[id] > 0 || knows(realm, BUILDINGS[source].requiresTech);
 }
 
 /** Alle Einträge der Ressourcenleiste in Anzeigereihenfolge. */

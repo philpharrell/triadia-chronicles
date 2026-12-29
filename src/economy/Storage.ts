@@ -4,11 +4,15 @@ import type { Claims } from '../citizens/claims';
 import { ClaimKind } from '../citizens/claims';
 import { FOOD_PER_SPECIAL } from '../data/rules';
 import type { Announcer } from './Announcer';
+import type { StockKey } from './market';
+import { addStock, stockOf } from './market';
 
-const GOOD_INDEX: Record<GoodId, number> = { wood: 0, stone: 1, food: 2, iron: 3, weapons: 4, special: 5, luxury: 6 };
+const KEY_INDEX: Record<StockKey, number> = {
+  wood: 0, stone: 1, food: 2, iron: 3, weapons: 4, special: 5, luxury: 6, azurier: 7, sylvaris: 8, khitari: 9,
+};
 
 /** Platz für Warennummern in einer Reservierungs-Id. */
-const GOOD_STRIDE = 8;
+const KEY_STRIDE = 16;
 
 export class Storage {
   /** Angesammelter Anteil des Konverters, ab 1 wird die nächste Einheit zu Nahrung. */
@@ -21,7 +25,7 @@ export class Storage {
   ) {}
 
   /** Reservierungs-Id der Ware in diesem Lager. */
-  claimId(good: GoodId): number { return this.settlement.id * GOOD_STRIDE + GOOD_INDEX[good]; }
+  claimId(key: StockKey): number { return this.settlement.id * KEY_STRIDE + KEY_INDEX[key]; }
 
   /** Platz, der weder belegt noch für ankommende Ware reserviert ist. */
   free(good: GoodId): number {
@@ -41,8 +45,8 @@ export class Storage {
   get capacity(): number { return this.state.capacityPerGood; }
 
   /** Bestand samt der Ware, die schon unterwegs ist. */
-  expected(good: GoodId): number {
-    return this.state.stock[good] + this.claims.total(ClaimKind.StockIn, this.claimId(good));
+  expected(key: StockKey): number {
+    return stockOf(this.state, key) + this.claims.total(ClaimKind.StockIn, this.claimId(key));
   }
 
   withdraw(good: GoodId, amount: number): number {
@@ -63,6 +67,12 @@ export class Storage {
     if (accepted < amount) this.reportFull(good, at);
     return accepted;
   }
+
+  /**
+   * Handelsware, deren Platz reserviert war. Schrumpft das Lager unterwegs, liegt sie kurz über der Kapazität,
+   * statt verloren zu gehen.
+   */
+  store(key: StockKey, amount: number): void { addStock(this.state, key, amount); }
 
   /** Legt Ware zurück, soweit Platz ist, ohne ein volles Lager zu melden. */
   putBack(good: GoodId, amount: number): void {

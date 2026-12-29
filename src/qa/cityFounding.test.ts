@@ -1,4 +1,6 @@
+import { PLAYER } from './helpers';
 import { describe, expect, it } from 'vitest';
+import { TAX_PER_CITIZEN } from '../city/finance';
 import { ownerOf } from '../city/territory';
 import { Fog } from '../core/contracts';
 import type { TilePos } from '../core/contracts';
@@ -19,7 +21,7 @@ function sites({ state, city }: CityWorld): TilePos[] {
   const found: TilePos[] = [];
   for (let y = 0; y < state.map.height; y += 3) {
     for (let x = 0; x < state.map.width; x += 3) {
-      if (city.checkPlacement('townHall', x, y, FOUNDER).problems.length === 0) found.push({ x, y });
+      if (city.checkPlacement('townHall', x, y, { founderId: FOUNDER }).problems.length === 0) found.push({ x, y });
     }
   }
   return found;
@@ -52,7 +54,7 @@ describe('Stadtgründung', () => {
     const { city, home, realm, state } = world;
     const [site] = sites(world);
     if (!site) throw new Error('Kein Platz.');
-    const problems = (pos: TilePos): readonly string[] => city.checkPlacement('townHall', pos.x, pos.y, FOUNDER).problems;
+    const problems = (pos: TilePos): readonly string[] => city.checkPlacement('townHall', pos.x, pos.y, { founderId: FOUNDER }).problems;
     expect(problems({ x: home.center.x + 20, y: home.center.y })).toEqual(['nearCity']);
     home.storage.stock.food = 0;
     realm.finance.gold = 10;
@@ -75,7 +77,7 @@ describe('Stadtgründung', () => {
     for (let y = 0; y < 72 && !built; y += 1) {
       for (let x = 0; x < 72 && !built; x += 1) {
         const check = city.checkPlacement('warehouse', x, y);
-        if (check.cityId === next.id && check.problems.length === 0) built = city.place('warehouse', x, y).ok;
+        if (check.cityId === next.id && check.problems.length === 0) built = city.place(PLAYER, 'warehouse', x, y).ok;
       }
     }
     const store = next.buildings[1];
@@ -85,7 +87,7 @@ describe('Stadtgründung', () => {
     expect([home.storage.capacityPerGood, next.storage.capacityPerGood]).toEqual([25, 50]);
     expect([home.population.limit, next.population.limit]).toEqual([6, 3]);
     world.run(1);
-    expect([home.budget.taxIncome, next.budget.taxIncome, realm.finance.taxIncome]).toEqual([3, 9, 12]);
+    expect([home.budget.taxIncome, next.budget.taxIncome, realm.finance.taxIncome]).toEqual([1, 3, 4].map((people) => people * TAX_PER_CITIZEN));
     expect(realm.finance.upkeep).toBe(home.budget.upkeep + next.budget.upkeep);
     for (let i = 0; i < 72 * 72; i += 7) {
       const pos = { x: i % 72, y: Math.floor(i / 72) };

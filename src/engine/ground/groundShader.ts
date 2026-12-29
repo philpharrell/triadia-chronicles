@@ -1,5 +1,5 @@
-/** So viele Hoheitsgebiete zeichnet der Boden zugleich, bei mehr Städten die nächsten. */
-export const MAX_TERRITORIES = 8;
+/** So viele Kreise aus Städten und Außenposten zeichnet der Boden zugleich, bei mehr die nächsten. */
+export const MAX_CIRCLES = 24;
 
 export const GROUND_VERTEX = `#version 300 es
 in vec2 aPosition;
@@ -36,9 +36,9 @@ uniform vec2 uDetailRepeat;
 uniform vec2 uBroadRepeat;
 uniform vec2 uNoiseRepeat;
 uniform float uTime;
-// Mitte, Radius und Deutlichkeit je Stadt, dazu Farbe und Vorrang beim Bauen.
-uniform vec4 uCities[${MAX_TERRITORIES}];
-uniform vec4 uCityColors[${MAX_TERRITORIES}];
+// Mitte, Radius und Deutlichkeit je Kreis, dazu Farbe und Vorrang: 1 gemeint beim Bauen, 0 eigen, -1 fremd.
+uniform vec4 uCities[${MAX_CIRCLES}];
+uniform vec4 uCityColors[${MAX_CIRCLES}];
 uniform float uFocus;
 uniform float uFounding;
 
@@ -109,12 +109,12 @@ void main() {
   vec4 city = vec4(0.0);
   vec4 cityColor = vec4(0.0);
   vec2 gap = vec2(1.0);
-  for (int i = 0; i < ${MAX_TERRITORIES}; i++) {
+  for (int i = 0; i < ${MAX_CIRCLES}; i++) {
     if (uCities[i].w <= 0.0) break;
     vec2 away = tile - uCities[i].xy;
     away -= uMap * floor(away / uMap + 0.5);
     float reach = length(away) - uCities[i].z;
-    if (uCityColors[i].w > 0.5) focusRange = reach;
+    if (uCityColors[i].w > 0.5) focusRange = min(focusRange, reach);
     if (reach < range) {
       range = reach;
       gap = away;
@@ -122,7 +122,7 @@ void main() {
       cityColor = uCityColors[i];
     }
   }
-  vec3 borderColor = mix(cityColor.rgb, vec3(1.0, 0.95, 0.78), 0.62);
+  vec3 borderColor = mix(cityColor.rgb, vec3(1.0, 0.95, 0.78), 0.36);
   float wide = uFocus * max(cityColor.w, uFounding);
   if (city.w > 0.0) {
     float pixel = max(footprint * 1.2, 0.0001);
@@ -213,7 +213,8 @@ void main() {
   vec3 mist = mix(vec3(0.075, 0.135, 0.185), vec3(0.20, 0.30, 0.37), smoothstep(0.32, 0.80, drift * 0.6 + curl * 0.4));
   color = mix(mist, color, smoothstep(0.06, 0.46, level));
   if (wide > 0.0) {
-    float hidden = (1.0 - smoothstep(0.3, 0.9, level)) * wide;
+    // Fremde Gebiete verrät der Nebel nicht.
+    float hidden = (1.0 - smoothstep(0.3, 0.9, level)) * wide * step(-0.5, cityColor.w);
     color = mix(color, cityColor.rgb, (1.0 - smoothstep(-0.1, 0.0, range)) * hidden * 0.12);
     color = mix(color, borderColor, border * hidden * 0.72);
   }

@@ -64,11 +64,12 @@ export function createTooltips(root: HTMLElement, game: GameController, isBlocke
     element.style.transform = `translate(${Math.round(spot.x)}px, ${Math.round(spot.y)}px)`;
   };
 
+  let patrolling = false;
   /** Füllt den Tooltip und misst nur neu, wenn sich der Text geändert hat. False: es gibt nichts zu zeigen. */
   const fill = (source: Source): boolean => {
     let next: { title: string; facts: readonly string[]; action: string | null; key: HudAction | null };
     if (source.kind === 'world') {
-      const text = describeHover(game.state, game.selection, source.info.target);
+      const text = describeHover(game.state, game.selection, source.info.target, patrolling);
       if (!text) return false;
       next = { ...text, key: null };
     } else {
@@ -174,6 +175,7 @@ export function createTooltips(root: HTMLElement, game: GameController, isBlocke
     }),
     game.on('selectionChanged', () => { if (shown?.kind === 'world' && !fill(shown)) hide(); }),
     game.on('stateReplaced', hide),
+    game.on('patrolChanged', ({ active }) => { patrolling = active; }),
   ];
 
   const refreshDue = createThrottle(0.2);

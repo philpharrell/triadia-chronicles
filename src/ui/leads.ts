@@ -2,13 +2,16 @@ import type { BuildingId, SettlementState, TechId, Wish } from '../core/contract
 import { knows } from '../core/realm';
 import { BUILDINGS } from '../data/buildings';
 import type { CityView } from './cityView';
+import type { StoredGood } from './economyContent';
 
 /** Wohin ein Hinweis führt. */
 export type Lead =
   | { to: 'research'; tech?: TechId }
   | { to: 'build'; type?: BuildingId }
   | { to: 'building' | 'citizen'; id: number }
-  | { to: 'school' | 'hall' | 'overview' }
+  /** `troops` wählt alle eigenen Einheiten. */
+  | { to: 'school' | 'hall' | 'overview' | 'neighbours' | 'troops' }
+  | { to: 'resource'; id: StoredGood }
   /** Erst beim Klick entscheidet sich, ob Forschen, Bauen oder Einteilen hilft. */
   | { to: 'wish'; wish: Wish };
 

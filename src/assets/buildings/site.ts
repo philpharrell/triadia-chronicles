@@ -9,6 +9,7 @@ import { horn } from './khitariKit';
 import type { PaintedBuilding } from './paintBuilding';
 import { KITS, paintLayers } from './paintBuilding';
 import { scaffoldBack, scaffoldFront } from './scaffold';
+import { rawDeck } from './siteDeck';
 import { bodyOf, ropeReach } from './siteLayout';
 import { SHELLS } from './siteShells';
 
@@ -83,7 +84,7 @@ export function paintPlot(nation: NationId, size: PlotSize, part: PlotPart): Pai
 }
 
 /** Rohbau mit Gerüst in einem von sechs Bauabschnitten. Im ersten steht noch nichts auf dem Bauplatz. */
-export function paintSite(nation: NationId, type: BuildingId, step: SiteStep): PaintedBuilding {
+export function paintSite(nation: NationId, type: BuildingId, step: SiteStep, turned = false): PaintedBuilding {
   const { size } = BUILDINGS[type];
   const body = bodyOf(nation, type);
   const width = step > 0 ? size * 64 + 24 : 2;
@@ -93,12 +94,15 @@ export function paintSite(nation: NationId, type: BuildingId, step: SiteStep): P
   const { walls, roof } = SHELLS[nation];
   const wallTop = nation === 'khitari' ? (body.h + body.rise) * share : body.h * share;
   const top = Math.min(wallTop + 15, wallTop < 12 ? 0 : body.h + body.rise * 0.6);
-  return paintLayers(nation, sheet, { lit: false }, LOOK, (b) => {
+  return paintLayers(nation, sheet, { lit: false, turned }, LOOK, (b) => {
     if (step === 0) return;
     if (type === 'plantation' && step >= 3) KITS[nation].fence(b, 1.4, true);
     if (top > 0) scaffoldBack(b, nation, body, top);
     walls(b, body, share);
-    if (step === SITE_STEPS - 1) roof(b, body);
+    if (step === SITE_STEPS - 1) {
+      if (type === 'smallOutpost' || type === 'largeOutpost') rawDeck(b, nation, body, wallTop);
+      else roof(b, body);
+    }
     if (top > 0) scaffoldFront(b, nation, body, top);
   });
 }

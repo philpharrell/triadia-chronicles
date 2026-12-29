@@ -7,3 +7,19 @@ html, body {
 #game { position: fixed; inset: 0; touch-action: none; }
 #game canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 #hud { position: fixed; inset: 0; pointer-events: none; }
+
+/* Große Bilder, siehe src/assets/artRegistry.ts */
+.art { position: relative; overflow: hidden; }
+.art > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* Ladebildschirm */
+.loading { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; transition: opacity 0.6s; }
+.loading-done { opacity: 0; pointer-events: none; }
+.loading-art { position: absolute; inset: 0; }
+.loading-card {
+  position: relative; padding: 22px 44px 24px; border-radius: 20px; text-align: center;
+  background: rgba(250, 240, 214, 0.92); color: #4a3018; box-shadow: 0 10px 40px rgba(60, 35, 10, 0.35);
+}
+.loading-card h1 { margin: 0; font: 700 44px/1.1 Georgia, 'Times New Roman', serif; }
+.loading-card p { margin: 8px 0 0; font: 500 16px/1.4 system-ui, sans-serif; }
+@media (prefers-reduced-motion: reduce) { .loading { transition: none; } }

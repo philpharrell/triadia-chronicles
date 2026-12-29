@@ -1,5 +1,6 @@
 /** Betreiber: in ihrem Gebäude oder als Plantagenbauer bei den Beeten. */
 import type { BuildingState, CitizenTask } from '../../core/contracts';
+import { NATIONS } from '../../data/nations';
 import { GROW_SECONDS } from '../../economy/plantations';
 import { lookAt } from '../movement';
 import type { Services } from '../services';
@@ -98,7 +99,7 @@ export class PlantationPost extends PostJob {
     this.progress += dt * workRate(services);
     const growth = beds[this.bed] ?? 0;
     if (this.progress < (growth <= 0 ? PLANT_SECONDS : TEND_SECONDS)) return 'busy';
-    beds[this.bed] = growth <= 0 ? SPROUT_GROWTH : Math.min(1, growth + TEND_GROWTH);
+    beds[this.bed] = growth <= 0 ? SPROUT_GROWTH : Math.min(1, growth + TEND_GROWTH * NATIONS[building.nation].bonus.crops);
     this.bed = -1;
     return 'busy';
   }

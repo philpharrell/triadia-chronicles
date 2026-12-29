@@ -2,6 +2,7 @@
 import type { AnimalKind, AnimalState, BuildingState, CitizenTask } from '../../core/contracts';
 import { torusDistance } from '../../core/torus';
 import { isProtected, PROTECTION_RADIUS } from '../../economy/protection';
+import { NATIONS } from '../../data/nations';
 import { MEAT } from '../../data/rules';
 import { HITS_TO_KILL } from '../../economy/wildlife/species';
 import { ClaimKind } from '../claims';
@@ -10,9 +11,10 @@ import type { Services } from '../services';
 import { workRate } from '../services';
 import { buildingCenter, isOpen } from '../town';
 import type { Job, JobResult, Worker } from '../worker';
+import { findFoe, THROW_RANGE } from './defend';
 import { Haul } from './haul';
 
-export const THROW_RANGE = 3;
+export { THROW_RANGE };
 /** Der letzte Schlag eines verletzten Tiers gelingt nur aus der Nähe. */
 export const CLOSE_RANGE = 1.4;
 export const AIM_SECONDS = 1;
@@ -35,7 +37,8 @@ export const PLANTATION_BONUS = 20;
 
 const REPATH_SECONDS = 0.8;
 
-export const strikeRange = (hits: number): number => (hits >= HITS_TO_KILL - 1 ? CLOSE_RANGE : THROW_RANGE);
+/** Der Volksbonus verlängert den Wurf. Der letzte Schlag bleibt nah, sonst sähe er falsch aus. */
+export const strikeRange = (hits: number, ranged = 1): number => (hits >= HITS_TO_KILL - 1 ? CLOSE_RANGE : THROW_RANGE * ranged);
 
 class HuntJob implements Job {
   readonly rank = 'work';
@@ -52,15 +55,20 @@ class HuntJob implements Job {
     this.startedAt = services.state.clock.seconds;
   }
 
+  /** Mehr Schaden heißt bei der Jagd: Treffer folgen schneller aufeinander. */
+  private get ranged(): number { return NATIONS[this.worker.citizen.nation].bonus.ranged; }
+
   get task(): CitizenTask { return this.hauling ? 'haul' : 'hunt'; }
 
   tick(dt: number): JobResult {
     if (this.hauling) return this.haul.tick(dt);
     const { services, worker, animal } = this;
     if (!services.wildlife.has(animal)) return 'failed';
+    // Feinde im Stadtgebiet gehen vor. Wer schon Fleisch trägt, bringt es erst weg.
+    if (findFoe(services, worker)) return 'done';
     this.age += dt;
     if (this.age > HUNT_TIMEOUT_SECONDS) return this.giveUp();
-    const range = strikeRange(animal.hits) + (this.aim > 0 ? AIM_TOLERANCE : 0);
+    const range = strikeRange(animal.hits, this.ranged) + (this.aim > 0 ? AIM_TOLERANCE : 0);
     if (torusDistance(services.state.map, worker.citizen, animal) <= range) return this.strike(dt);
     this.aim = 0;
     return this.approach(dt);
@@ -72,7 +80,7 @@ class HuntJob implements Job {
     this.spot = -1;
     lookAt(services.state, worker.citizen, animal);
     worker.working = true;
-    this.aim += dt * workRate(services);
+    this.aim += dt * workRate(services) * this.ranged;
     if (this.aim < AIM_SECONDS) return 'busy';
     this.aim = 0;
     this.age = 0;

@@ -1,8 +1,11 @@
 import type { BuildingState } from '../../core/contracts';
+import { citiesOf, playerRealm } from '../../core/realm';
+import { STATURE } from '../../assets/figures/bodies';
 import type { StatusKind } from '../../assets/symbols';
 import { SpritePool } from '../SpritePool';
 import { forEachImage } from '../view';
 import { topOf } from './buildingArt';
+import { nodeKey } from './NatureLayer';
 import type { Frame, Layers } from './scene';
 import { fogAlpha } from './scene';
 
@@ -49,17 +52,35 @@ export class StatusLayer {
       });
     }
     this.thefts(frame, scale);
+    this.clearing(frame, scale);
     this.pool.end();
+  }
+
+  /** Axt oder Spitzhacke über allem, was der Spieler zum Wegräumen vorgemerkt hat. */
+  private clearing({ state, view, store, fog, time }: Frame, scale: number): void {
+    const { map } = state;
+    for (const { clearing } of citiesOf(state, playerRealm(state).id)) for (const id of clearing) {
+      const node = map.nodes.get(id);
+      const art = node && store.get(node.good === 'wood' ? 'status/fell' : 'status/quarry');
+      const alpha = node ? fogAlpha(fog.level(node.x, node.y)) : 0;
+      if (!node || !art || alpha < 0.01) continue;
+      const top = (store.get(nodeKey(node.kind, node.variant))?.top ?? 60) * node.scale;
+      const bob = Math.abs(Math.sin(time * 2.1 + id)) * 1.6 * scale;
+      forEachImage(map, node.x, node.y, view, 200, (x, y) => {
+        const sign = this.pool.frame(art, 0, x, y - top - bob, scale * 0.8, 0);
+        if (sign) sign.alpha = alpha;
+      });
+    }
   }
 
   /** Kleines Zeichen über Kriminellen bei der Tat, nur wo man sie sieht. */
   private thefts({ state, view, store, fog, time }: Frame, scale: number): void {
-    for (const { id, x: tileX, y: tileY, activity } of state.criminals) {
+    for (const { id, nation, x: tileX, y: tileY, activity } of state.criminals) {
       if ((activity !== 'steal' && activity !== 'vandalize') || !fog.isVisible(tileX, tileY)) continue;
       const art = store.get('status/theft');
       if (!art) return;
       forEachImage(state.map, tileX, tileY, view, 80, (x, y) => {
-        this.pool.frame(art, 0, x, y - 38 - Math.abs(Math.sin(time * 4 + id)) * 2 * scale, scale * 0.66, 0);
+        this.pool.frame(art, 0, x, y - STATURE[nation].top - 4 - Math.abs(Math.sin(time * 4 + id)) * 2 * scale, scale * 0.66, 0);
       });
     }
   }

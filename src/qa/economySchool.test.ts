@@ -75,7 +75,7 @@ describe('Schule', () => {
     expect(sim.economy.train(capital(sim.state).settlement.id, { from: 'hunter' }, 'carrier')).toEqual(refusal('noCandidate'));
     expect(sim.economy.train(capital(sim.state).settlement.id, { ids: [] }, 'hunter')).toEqual(refusal('noCandidate'));
     expect(sim.economy.train(capital(sim.state).settlement.id, { ids: [-1] }, 'hunter')).toEqual(refusal('notFound'));
-    expect(sim.economy.train(capital(sim.state).settlement.id, { from: 'carrier' }, 'weaponsmith')).toEqual(refusal('notAllowed'));
+    expect(sim.economy.train(capital(sim.state).settlement.id, { from: 'carrier' }, 'weaponsmith')).toEqual(refusal('unknownTech'));
     expect(sim.economy.cancelTraining(carrier.id)).toEqual(refusal('notFound'));
     finance.gold = 1;
     expect(sim.economy.train(capital(sim.state).settlement.id, { from: 'carrier' }, 'hunter')).toEqual(refusal('gold'));

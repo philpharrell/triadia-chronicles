@@ -1,5 +1,6 @@
 import type { BuildingState, GoodAmounts, NationId, SettlementState, TilePos } from '../core/contracts';
 import { BUILDINGS } from '../data/buildings';
+import { createTradeRules } from '../data/trade';
 import { populationLimit, storageCapacity, totalUpkeep } from './capacity';
 import { START_MOTIVATION } from './morale';
 
@@ -36,8 +37,13 @@ export function createSettlement({ id, realmId, nation, name, center, buildings,
   return {
     id, realmId, name, nation, center, buildings,
     territory: BUILDINGS.townHall.territory,
+    outposts: [],
+    trade: createTradeRules(),
+    clearing: [],
+    alarmUntil: 0,
     storage: {
       stock: { wood: 0, stone: 0, food: 0, iron: 0, weapons: 0, special: 0, luxury: 0, ...stock },
+      delicacies: { azurier: 0, sylvaris: 0, khitari: 0 },
       capacityPerGood: storageCapacity(buildings),
       specialToFoodPercent: 50,
     },

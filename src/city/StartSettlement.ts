@@ -47,8 +47,8 @@ function reclaimVillage(map: MapData, center: TilePos): PlannedBuilding[] {
 }
 
 /** Trägt ein geplantes Gebäude in die Karte ein und räumt Grundfläche und Rand frei (die Tür liegt im Rand). */
-function erect(map: MapData, nation: NationId, plan: PlannedBuilding, id: number): BuildingState {
-  const { type, x, y, size, door } = plan;
+export function erect(map: MapData, nation: NationId, plan: PlannedBuilding, id: number): BuildingState {
+  const { type, x, y, size, door, facing } = plan;
   for (const tile of footprintTiles(map, x, y, size, 1)) {
     const node = map.nodeAt[tile] ?? -1;
     if (node === -1) continue;
@@ -57,7 +57,7 @@ function erect(map: MapData, nation: NationId, plan: PlannedBuilding, id: number
     map.nodesRevision += 1;
   }
   for (const tile of footprintTiles(map, x, y, size, 0)) map.buildingAt[tile] = id;
-  return createBuilding({ id, type, nation, x, y, door, finished: true });
+  return createBuilding({ id, type, nation, x, y, door, facing, finished: true });
 }
 
 /**

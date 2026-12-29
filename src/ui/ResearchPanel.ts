@@ -10,8 +10,9 @@ import type { Feedback } from './Feedback';
 import { icon, type IconName } from './icons';
 import type { Lead, Navigate } from './leads';
 import { createLines } from './lines';
+import { describeBudget, MONEY_TITLE } from './moneyContent';
 import {
-  describeBudget, describeResearch, describeResearchQueue, describeTech, missingBefore, type ResearchQueueEntry, type TechStatus,
+  describeResearch, describeResearchQueue, describeTech, missingBefore, type ResearchQueueEntry, type TechStatus,
 } from './techContent';
 
 export interface ResearchPanel extends HudPart {
@@ -20,7 +21,6 @@ export interface ResearchPanel extends HudPart {
   refresh(): void;
 }
 
-const BUDGET_STEP = 5;
 /** So lange bleibt die Technologie markiert, zu der ein Hinweis geführt hat. */
 const CALL_SECONDS = 4;
 const BADGES: Readonly<Partial<Record<TechStatus, IconName>>> = { known: 'check', running: 'flask', locked: 'lock' };
@@ -50,13 +50,13 @@ export function createResearchPanel(
 
   const amount = el('b');
   const share = el('span', 'hud-share');
-  share.append(el('span', '', 'Gold je Abrechnung'), amount);
+  share.append(el('span', '', MONEY_TITLE), amount);
   const slider = el('input', 'hud-slider');
   slider.type = 'range';
   slider.min = '0';
   slider.max = String(MAX_RESEARCH_BUDGET);
-  slider.step = String(BUDGET_STEP);
-  slider.setAttribute('aria-label', 'Gold für die Forschung je Abrechnung');
+  slider.step = '1';
+  slider.setAttribute('aria-label', 'Gold für die Forschung je Spielminute');
   slider.addEventListener('input', () => {
     game.setResearchBudget(Number(slider.value));
     refresh();
@@ -65,12 +65,19 @@ export function createResearchPanel(
     game.setResearchBudget(Math.min(MAX_RESEARCH_BUDGET, Math.max(0, game.realm.finance.researchBudget + by)));
     refresh();
   });
-  // Kleine Beträge trifft man mit dem Regler schlecht.
+  // Den genauen Betrag trifft man mit dem Regler schlecht.
   const dial = el('div', 'hud-dial');
-  dial.append(step('minus', 'Weniger Gold', -BUDGET_STEP), slider, step('plus', 'Mehr Gold', BUDGET_STEP));
+  dial.append(step('minus', 'Weniger Gold', -1), slider, step('plus', 'Mehr Gold', 1));
   const effect = el('p', 'hud-hint');
+  let suggested = 0;
+  const suggestion = el('button', 'hud-chip');
+  suggestion.type = 'button';
+  suggestion.addEventListener('click', () => {
+    game.setResearchBudget(suggested);
+    refresh();
+  });
   const budget = el('section', 'hud-part hud-part-budget');
-  budget.append(el('h3', 'hud-heading', 'Budget'), share, dial, effect);
+  budget.append(el('h3', 'hud-heading', 'Budget'), share, dial, effect, suggestion);
 
   const createEntry = (): { element: HTMLElement; show(entry: ResearchQueueEntry): void } => {
     let id: TechId | null = null;
@@ -129,7 +136,6 @@ export function createResearchPanel(
           badge.replaceChildren(symbol ? icon(symbol) : mark);
         }
         setAttr(button, 'data-status', card.status);
-        setAttr(button, 'data-later', String(card.isLater));
         setText(brings, card.brings);
         setHidden(bar.element, card.status === 'known' || card.progress <= 0);
         bar.set(card.progress);
@@ -192,7 +198,11 @@ export function createResearchPanel(
     if (slider.value !== value) slider.value = value;
     slider.style.setProperty('--fill', `${(realm.finance.researchBudget / MAX_RESEARCH_BUDGET) * 100}%`);
     setText(amount, value);
-    setText(effect, describeBudget(realm));
+    const advice = describeBudget(realm);
+    suggested = advice.suggestion ?? suggested;
+    setText(effect, advice.text);
+    setText(suggestion, `Auf ${suggested} stellen`);
+    suggestion.classList.toggle('is-vacant', advice.suggestion === null);
     const entries = describeResearchQueue(realm);
     queue.show(entries);
     setHidden(empty, entries.length > 0);
@@ -203,7 +213,7 @@ export function createResearchPanel(
 
   const due = createThrottle(0.25);
   const offs = [
-    game.on('researchChanged', refresh), game.on('nationChanged', refresh), game.on('stateReplaced', refresh),
+    game.on('researchChanged', refresh), game.on('stateReplaced', refresh),
   ];
   return {
     element,

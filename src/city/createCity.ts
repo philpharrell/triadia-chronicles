@@ -1,7 +1,7 @@
 import type {
-  BuildGood, BuildingId, BuildingState, CityService, CommandResult, PlacementCheck, Refusal, SettlementState, SimContext,
+  BuildGood, BuildingId, BuildingState, CityService, CommandResult, Facing, PlacementCheck, PlacementOptions, Refusal, SettlementState, SimContext,
 } from '../core/contracts';
-import { cityById, cityOfBuilding, knows, realmOf, restorePrice } from '../core/realm';
+import { citiesOf, cityById, cityOfBuilding, knows, playerRealm, realmById, realmOf, restorePrice } from '../core/realm';
 import { BUILDINGS } from '../data/buildings';
 import { CURRENT_PHASE } from '../data/professions';
 import { CITY_NAME_LENGTH, FOUNDING_SUPPLIES } from '../data/rules';
@@ -10,8 +10,8 @@ import { createBuilding } from './buildingState';
 import { updateCapacity } from './capacity';
 import { acceptMaterial, buildFor, missingMaterial } from './construction';
 import { createSettlement, pickCityName } from './createSettlement';
-import { wearDown } from './decay';
-import { demolitionRefusal, leaveRubble, returnMaterial, takeStones } from './demolition';
+import { wearDown, type DamageCause } from './decay';
+import { demolitionRefusal, leaveRubble, returnMaterial, ruinsOf, takeStones } from './demolition';
 import { advanceFinance, updateBudget, updateFigures } from './finance';
 import { centerOf, footprintTiles } from './ground';
 import { updateCauses } from './morale';
@@ -19,7 +19,7 @@ import { MoraleKeeper } from './MoraleKeeper';
 import { OperationMonitor } from './OperationMonitor';
 import { PlacementRules } from './PlacementRules';
 import { Reminders } from './Reminders';
-import { growTerritory } from './territory';
+import { growTerritory, updateOutposts } from './territory';
 
 const OK: CommandResult = { ok: true };
 const refuse = (reason: Refusal): CommandResult => ({ ok: false, reason });
@@ -38,9 +38,9 @@ class Cities implements CityService {
     this.refresh();
   }
 
-  checkPlacement(type: BuildingId, x: number, y: number, founderId?: number): PlacementCheck {
+  checkPlacement(type: BuildingId, x: number, y: number, { founderId, facing }: PlacementOptions = {}): PlacementCheck {
     const founding = type === 'townHall' && founderId !== undefined ? this.rules.founding(founderId, false) : null;
-    return this.rules.check(type, x, y, founding);
+    return this.rules.check(type, x, y, { founding, facing });
   }
 
   hasRoom(cityId: number, type: BuildingId): boolean {
@@ -49,34 +49,36 @@ class Cities implements CityService {
   }
 
   /** Wer gerade auf dem Bauplatz steht, geht von selbst hinaus (src/citizens und src/economy/wildlife). */
-  place(type: BuildingId, x: number, y: number): CommandResult {
+  place(realmId: number, type: BuildingId, x: number, y: number, facing?: Facing): CommandResult {
     const { state, nextId } = this.context;
     const { cost, phase, requiresTech } = BUILDINGS[type];
     if (phase > CURRENT_PHASE) return refuse('notAllowed');
-    const check = this.rules.check(type, x, y);
+    const realm = realmById(state, realmId);
+    if (!realm) return refuse('notFound');
+    const check = this.rules.check(type, x, y, { facing, realm });
     const city = cityById(state, check.cityId);
     if (!city) return refuse(check.problems[0] ?? 'outsideTerritory');
-    const realm = realmOf(state, city);
     if (!knows(realm, requiresTech)) return refuse('unknownTech');
     const [reason] = check.problems;
     if (reason) return refuse(reason);
     realm.finance.gold -= cost.gold;
     this.erect(city, createBuilding({
-      id: nextId(), type, nation: city.nation, x: check.x, y: check.y, door: check.door, finished: false,
+      id: nextId(), type, nation: city.nation, x: check.x, y: check.y, door: check.door, facing: check.facing, finished: false,
     }));
     return OK;
   }
 
-  found(x: number, y: number, founderId: number): SettlementState | null {
+  found(x: number, y: number, founderId: number, facing?: Facing): SettlementState | null {
     const { state, nextId, rng } = this.context;
-    const plan = this.rules.founding(founderId, true);
-    if (!plan) return null;
-    const check = this.rules.check('townHall', x, y, plan);
+    const founding = this.rules.founding(founderId, true);
+    if (!founding) return null;
+    const realm = realmOf(state, founding.home);
+    const check = this.rules.check('townHall', x, y, { founding, facing, realm });
     if (check.problems.length > 0) return null;
-    const realm = realmOf(state, plan.home);
     const { wood, stone, food } = FOUNDING_SUPPLIES;
     const hall = createBuilding({
-      id: nextId(), type: 'townHall', nation: realm.nation, x: check.x, y: check.y, door: check.door, finished: true,
+      id: nextId(), type: 'townHall', nation: realm.nation, x: check.x, y: check.y, door: check.door, facing: check.facing,
+      finished: true,
     });
     const city = createSettlement({
       id: nextId(),
@@ -128,10 +130,11 @@ class Cities implements CityService {
     return results.some(({ ok }) => ok) ? OK : refuse('gold');
   }
 
-  damage(building: BuildingState, amount: number): boolean {
+  damage(building: BuildingState, amount: number, cause: DamageCause): boolean {
     const city = this.homeOf(building);
-    if (!city || !wearDown(city, building, amount)) return false;
-    this.collapse(city, building);
+    if (!city || !wearDown(city, building, amount, cause)) return false;
+    if (building.type === 'townHall') this.fall(city);
+    else this.collapse(city, building);
     return true;
   }
 
@@ -189,7 +192,7 @@ class Cities implements CityService {
       this.monitor.remind(city);
     }
     for (const realm of state.realms) {
-      if (!advanceFinance(realm, dt)) continue;
+      if (realm.defeated || !advanceFinance(realm, dt)) continue;
       const capital = state.cities.find(({ realmId }) => realmId === realm.id);
       const hall = capital?.buildings.find((b) => b.type === 'townHall');
       if (capital) announce(this.context, capital, { kind: 'goldGone', at: hall?.door ?? null });
@@ -204,6 +207,7 @@ class Cities implements CityService {
       const count = residents.get(city.id) ?? 0;
       this.monitor.update(city);
       growTerritory(city, count);
+      updateOutposts(state.map, city);
       updateCapacity(city);
       updateCauses(city, count, state.clock.seconds);
       updateBudget(city, count);
@@ -226,6 +230,14 @@ class Cities implements CityService {
   }
 
   private remove(city: SettlementState, building: BuildingState): void {
+    this.clear(city, building);
+    leaveRubble(this.context, building);
+    this.rules.invalidate();
+    this.refresh();
+  }
+
+  /** Nimmt das Gebäude aus Stadt und Karte. */
+  private clear(city: SettlementState, building: BuildingState): void {
     const { map } = this.context.state;
     city.buildings.splice(city.buildings.indexOf(building), 1);
     for (const tile of footprintTiles(map, building.x, building.y, building.size, 0)) {
@@ -233,10 +245,24 @@ class Cities implements CityService {
     }
     building.operatorId = null;
     building.operatorPresent = false;
-    leaveRubble(this.context, building);
     this.monitor.forget(building.id);
+  }
+
+  /** Mit dem Rathaus verschwindet die ganze Stadt. Bürger und Truppen räumen Wirtschaft und Militär auf. */
+  private fall(city: SettlementState): void {
+    const { state, emit } = this.context;
+    const buildings = [...city.buildings];
+    for (const building of buildings) this.clear(city, building);
+    for (const building of ruinsOf(buildings)) leaveRubble(this.context, building);
+    state.cities.splice(state.cities.indexOf(city), 1);
     this.rules.invalidate();
     this.refresh();
+    const at = { ...city.center };
+    emit({ kind: 'cityLost', name: city.name, own: city.realmId === playerRealm(state).id, at });
+    const realm = realmById(state, city.realmId);
+    if (!realm || citiesOf(state, realm.id).length > 0) return;
+    realm.defeated = true;
+    emit({ kind: 'realmDefeated', realmId: realm.id, at });
   }
 
   private collapse(city: SettlementState, building: BuildingState): void {

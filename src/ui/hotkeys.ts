@@ -1,7 +1,8 @@
 /** Einzige Liste aller HUD-Tasten. Tastatursteuerung, Tooltips und Hilfe lesen dieselben Einträge. */
 export type HudAction =
   | 'pause' | 'speed1' | 'speed2' | 'speed4' | 'village' | 'centre' | 'nextCitizen' | 'previousCitizen'
-  | 'allCitizens' | 'nextCity' | 'build' | 'research' | 'overview' | 'fog' | 'nation' | 'settings' | 'help' | 'cancel';
+  | 'allCitizens' | 'allUnits' | 'patrol' | 'halt' | 'nextCity' | 'build' | 'turn' | 'research' | 'overview' | 'neighbours'
+  | 'fog' | 'nation' | 'settings' | 'help' | 'cancel';
 
 export interface Hotkey {
   /** Wert von KeyboardEvent.key, Buchstaben klein. */
@@ -27,12 +28,17 @@ export const HOTKEYS: Readonly<Record<HudAction, Hotkey>> = {
   nextCitizen: { key: 'Tab', repeat: true, yieldsToFocus: true, label: 'Nächster Bürger' },
   previousCitizen: { key: 'Tab', shift: true, repeat: true, yieldsToFocus: true, label: 'Voriger Bürger' },
   allCitizens: { key: 'a', command: true, label: 'Alle Bürger auswählen' },
+  allUnits: { key: 'q', label: 'Alle Truppen auswählen' },
+  patrol: { key: 'p', label: 'Truppen auf Patrouille schicken' },
+  halt: { key: 'x', label: 'Truppen anhalten' },
   nextCity: { key: 'n', label: 'Nächste Stadt' },
   build: { key: 'b', label: 'Baumenü' },
+  turn: { key: 'r', label: 'Haus beim Bauen drehen' },
   research: { key: 't', label: 'Forschung, Technologien' },
   overview: { key: 'u', label: 'Stadtübersicht' },
+  neighbours: { key: 'g', label: 'Nachbarvölker, Gespräche' },
   fog: { key: 'f', label: 'Nebel ein und aus' },
-  nation: { key: 'v', label: 'Nächstes Volk ansehen' },
+  nation: { key: 'v', label: 'Völker ansehen' },
   settings: { key: 'e', label: 'Einstellungen' },
   help: { key: '?', label: 'Steuerung anzeigen' },
   cancel: { key: 'Escape', label: 'Schließen, Abbrechen' },

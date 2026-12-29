@@ -49,7 +49,7 @@ export class MoraleKeeper {
     if (rate === 0) return [];
     const ruined: number[] = [];
     for (const building of city.buildings) {
-      if (building.construction >= 1 && wearDown(city, building, building.maxHp * rate)) ruined.push(building.id);
+      if (building.construction >= 1 && wearDown(city, building, building.maxHp * rate, 'decay')) ruined.push(building.id);
     }
     return ruined;
   }

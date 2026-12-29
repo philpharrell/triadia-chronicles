@@ -1,6 +1,7 @@
 import type { GoodId, NationId } from '../../core/contracts';
 import { createRng } from '../../core/random';
 import { css, jitter, lit } from '../kit/color';
+import { honeyJar, meadJug } from '../kit/honey';
 import { icon } from '../kit/signs';
 import type { Ctx, Surface } from '../kit/surface';
 import { createSurface, dab, finish, line, poly } from '../kit/surface';
@@ -64,7 +65,8 @@ const PAINT: Record<CarriedGood, Paint> = {
   },
   weapons: (ctx) => { ctx.save(); ctx.translate(0, -3); icon(ctx, 'sword'); ctx.restore(); },
   special: (ctx, nation, rng) => {
-    heap(ctx, nation === 'azurier' ? ['#d8503f', '#e08a3c'] : nation === 'sylvaris' ? ['#b5562f', '#d88a35'] : ['#f3dcae', '#e6bf86'], rng);
+    if (nation === 'khitari') { honeyJar(ctx, 0, 2, 1.12); return; }
+    heap(ctx, nation === 'azurier' ? ['#d8503f', '#e08a3c'] : ['#b5562f', '#d88a35'], rng);
     basket(ctx);
   },
   gold: (ctx) => {
@@ -85,9 +87,10 @@ const PAINT: Record<CarriedGood, Paint> = {
       dab(ctx, 0.4, -1.8, 1.9, 1.7, 0, '#fff1d6');
       return;
     }
+    if (nation === 'khitari') { meadJug(ctx, -0.8, 2, 1.02); return; }
     ctx.save();
     ctx.translate(0, -3.4);
-    icon(ctx, nation === 'sylvaris' ? 'cake' : 'cigar');
+    icon(ctx, 'cake');
     ctx.restore();
   },
 };

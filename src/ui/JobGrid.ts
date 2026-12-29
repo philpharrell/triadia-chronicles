@@ -1,6 +1,6 @@
 import type { GameController, ProfessionId, Trainee } from '../core/contracts';
 import { activeView } from './cityView';
-import { el, setAttr, setText, setTip, setTipFacts } from './dom';
+import { el, setAttr, setHidden, setText, setTip, setTipFacts } from './dom';
 import type { Feedback } from './Feedback';
 import { icon } from './icons';
 import type { Navigate } from './leads';
@@ -34,9 +34,11 @@ export function createJobGrid(game: GameController, feedback: Feedback, navigate
       const offer = describeJob(activeView(game), trainee, target);
       setText(name, offer.name);
       setText(count, offer.count);
+      setHidden(count, offer.locked !== null);
       setText(price, offer.price);
       setAttr(button, 'aria-disabled', String(offer.dim));
-      setAttr(button, 'aria-label', `${offer.name}, ${offer.locked ? 'braucht ' : ''}${offer.price}, schon ${offer.count} im Dorf. ${offer.facts.join(' ')}`);
+      setAttr(button, 'aria-label', offer.locked ? `${offer.name}: ${offer.price}. ${offer.facts.join(' ')}`
+        : `${offer.name}, ${offer.price}, schon ${offer.count} im Dorf. ${offer.facts.join(' ')}`);
       setTip(button, offer.name);
       setAttr(button, 'data-locked', String(offer.locked !== null));
       setTipFacts(button, offer.facts, offer.locked ? 'Klick: zur Forschung' : '');

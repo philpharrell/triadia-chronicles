@@ -1,12 +1,13 @@
 import type { Brush } from './brush';
 import { css, lit, mix } from './color';
-import { project } from './iso3d';
+import { project, readable } from './iso3d';
+import { meadJug } from './honey';
 import type { Ctx } from './surface';
 import { dab, line, poly } from './surface';
 
 export type SignIcon =
   | 'mug' | 'book' | 'coin' | 'shield' | 'scroll' | 'sword' | 'flask' | 'mask' | 'star' | 'paper'
-  | 'pick' | 'paw' | 'scales' | 'mushroom' | 'cake' | 'cigar';
+  | 'pick' | 'paw' | 'scales' | 'mushroom' | 'cake' | 'mead';
 
 /** Zeichnet ein kleines, klar lesbares Symbol um (0,0), rund 12 Weltpixel groß. */
 export function icon(ctx: Ctx, kind: SignIcon): void {
@@ -89,9 +90,8 @@ export function icon(ctx: Ctx, kind: SignIcon): void {
       poly(ctx, [[-4.4, -0.6], [4.4, -0.6], [3.4, 4.6], [-3.4, 4.6]], '#e8b36c');
       dab(ctx, 0, -1, 4.8, 2.5, 0, '#5c3222'); dab(ctx, 0, -2.6, 2.8, 1.7, 0, '#7a452f'); dab(ctx, 0, -4.5, 1.3, 1.3, 0, '#d83f3f');
       break;
-    case 'cigar':
-      line(ctx, [[-4.6, 2.4], [3.6, -1.8]], '#5a3120', 3.2); line(ctx, [[-4.6, 2.1], [3.6, -2.1]], '#a4683a', 1.8);
-      line(ctx, [[-1, 0.6], [0.4, -0.2]], gold, 3.2); dab(ctx, 4.2, -2.2, 1.4, 1.4, 0, '#ff8a3a');
+    case 'mead':
+      meadJug(ctx, -0.6, 4.6, 0.86);
       break;
   }
 }
@@ -120,9 +120,11 @@ export function signPost(b: Brush, x: number, y: number, kind: SignIcon, s = 1):
   dab(ctx, cx + 0.6, cy + 0.8, 8.8 * s, 8.8 * s, 0, css(mix(primary, '#20142c', 0.6)));
   dab(ctx, cx, cy, 8.6 * s, 8.6 * s, 0, css(lit(secondary, 0.62)));
   dab(ctx, cx, cy, 7.4 * s, 7.4 * s, 0, css(mix(primary, '#fff4dc', 0.72)));
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.scale(s, s);
-  icon(ctx, kind);
-  ctx.restore();
+  readable(ctx, cx, () => {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(s, s);
+    icon(ctx, kind);
+    ctx.restore();
+  });
 }

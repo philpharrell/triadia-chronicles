@@ -59,7 +59,7 @@
     .hud[data-panel="nation"] .hud-nations, .hud[data-panel="settings"] .hud-settings,
     .hud[data-panel="log"] .hud-log { display: block; }
     .hud-settings { width: 360px; padding: 8px 8px 6px; }
-    .hud-nations { width: 252px; padding: 10px 8px 8px; }
+    .hud-nations { width: 340px; max-height: calc(100vh - var(--edge-top) - var(--edge-bottom) - 52px - 176px - 3 * var(--gap)); padding: 10px 8px 8px; }
     .hud-nations .hud-heading { padding: 0 8px 6px; }
     .hud-nation { width: 100%; padding: 6px 8px; }
     .hud-log {
@@ -72,8 +72,8 @@
     :is(.hud-build, .hud-research, .hud-overview) { display: none; }
     .hud[data-panel="build"] .hud-build, .hud[data-panel="research"] .hud-research, .hud[data-panel="overview"] .hud-overview { display: block; }
     .hud-placing { display: flex; }
-    .hud:is([data-panel="build"], [data-panel="research"], [data-panel="overview"]) .hud-inspector, .hud-deck:has(> .hud-placing:not([hidden])) .hud-inspector { display: none; }
-    :is(.hud-build, .hud-research, .hud-overview) { width: min(100%, 1000px); max-height: max(320px, min(440px, 100vh - 320px)); padding: 0 12px 12px 16px; }
+    .hud:is([data-panel="build"], [data-panel="research"], [data-panel="overview"], [data-panel="neighbours"]) .hud-inspector, .hud-deck:has(> .hud-placing:not([hidden])) .hud-inspector { display: none; }
+    :is(.hud-build, .hud-research, .hud-overview) { width: min(100%, 1000px); max-height: max(320px, min(490px, 100vh - 320px)); padding: 0 12px 12px 16px; }
     :is(.hud-build, .hud-research, .hud-overview) > .hud-panel-header {
       position: sticky; top: 0; z-index: 1; margin-inline: -16px -12px; padding: 6px 8px 5px 16px; background: var(--paper);
     }
@@ -112,11 +112,11 @@
     /* Gebäude: Kopf und Knöpfe in einer Zeile, darunter die Abschnitte über die volle Breite. */
     .hud-inspector[data-kind="building"] {
       width: fit-content; min-width: min(100%, 640px); max-width: 100%; max-height: 284px; gap: 10px;
-      grid-template-columns: minmax(0, 1fr) auto auto; grid-template-rows: auto minmax(0, 1fr);
+      grid-template-columns: minmax(180px, 1fr) minmax(0, max-content) auto; grid-template-rows: auto minmax(0, 1fr);
       grid-template-areas: "head acts close" "main main main";
     }
     .hud-inspector[data-kind="building"] .hud-close { margin: -4px -6px 0 0; }
-    .hud-inspector[data-kind="building"] .hud-inspector-actions { flex-wrap: nowrap; }
+    .hud-inspector[data-kind="building"] .hud-inspector-actions { justify-content: flex-end; }
     .hud-building {
       grid-area: main; display: flex; gap: 14px 26px; min-height: 0; overflow: auto; overscroll-behavior: contain;
       padding-right: 2px; scrollbar-width: thin;
@@ -124,7 +124,9 @@
     .hud-building > .hud-part { flex: 1 1 0; }
     .hud-building .hud-about { flex-grow: 1.4; align-content: start; }
     .hud-building .hud-part-beds { flex: none; }
-    .hud-inspector:has(.hud-building[data-menu="school"]) { max-height: min(394px, 100vh - 230px); }
+    /* Schule und Lager zeigen alles auf einmal, solange das Fenster hoch genug ist. */
+    .hud-inspector:has(.hud-building[data-menu="school"]) { max-height: min(464px, 100vh - 230px); }
+    .hud-inspector:has(.hud-building:is([data-menu="hall"], [data-menu="store"])) { max-height: min(384px, 100vh - 230px); }
     .hud-inspector:has(.hud-building[data-menu="post"]) { min-width: min(100%, 880px); }
     /* Feste Höhe: Kommt oder geht ein Nachfolger, rutschen die Knöpfe nicht unter dem Zeiger weg. */
     .hud-building .hud-part-post { flex: 0 0 236px; min-height: 178px; }
@@ -143,7 +145,12 @@
 
     @container (max-width: 860px) {
       .hud-inspector { gap: 10px 16px; grid-template-columns: 190px minmax(0, 1fr) auto; }
-      .hud-inspector[data-kind="building"] { width: 100%; max-height: 360px; }
+      /* Hier ist neben dem Namen kein Platz mehr für die Knöpfe. */
+      .hud-inspector[data-kind="building"] {
+        width: 100%; max-height: 384px; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto;
+        grid-template-areas: "head close" "main main" "acts acts";
+      }
+      .hud-inspector[data-kind="building"] .hud-inspector-actions { justify-content: flex-start; }
       .hud-building { gap: 14px 16px; font-size: 14px; }
       .hud-building .hud-part:is(.hud-part-money, .hud-part-training) { min-width: 0; }
       .hud-building .hud-part-people { min-width: 162px; }
@@ -169,10 +176,7 @@
       .hud-plans { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .hud-overview-body { grid-template-columns: minmax(0, 1fr); }
       .hud-tree { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .hud-inspector[data-kind="building"] {
-        min-width: 0; max-height: 384px; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto;
-        grid-template-areas: "head close" "main main" "acts acts";
-      }
+      .hud-inspector[data-kind="building"] { min-width: 0; }
       .hud-building { flex-wrap: wrap; font-size: inherit; }
       .hud-building > .hud-part { flex: 1 1 calc(50% - 13px); }
       .hud-building .hud-part:is(.hud-about, .hud-part-post, .hud-choice, .hud-part-queue, .hud-part-training) { flex: 1 1 100%; }
@@ -183,7 +187,6 @@
         max-height: 384px; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto;
         grid-template-areas: "head close" "body body" "acts acts";
       }
-      .hud-inspector[data-kind="building"] .hud-inspector-actions { flex-wrap: wrap; }
       .hud-inspector-body { flex-direction: column; align-items: stretch; gap: 8px; }
       .hud-about, .hud-inspector-body .hud-rows { flex: none; }
       .hud-group { grid-template-columns: minmax(0, 1fr); }

@@ -1,9 +1,11 @@
 import {
   Fog, Terrain,
-  type BuildingState, type CitizenState, type GoodId, type PointTarget, type Selection, type SimState, type TerrainCode,
+  type BuildingState, type CitizenState, type GoodId, type PointTarget, type Selection, type SettlementState, type SimState, type TerrainCode,
 } from '../core/contracts';
-import { buildingById, cityById, cityOfBuilding } from '../core/realm';
-import { selectedCitizens } from '../core/selection';
+import { isMarked } from '../core/clearing';
+import { foreignRealm } from '../core/orders';
+import { buildingById, cityById, cityOfBuilding, playerRealm } from '../core/realm';
+import { isOwnCitizen, selectedCitizens, selectedUnits } from '../core/selection';
 import { tileIndex } from '../core/torus';
 import { BUILDINGS } from '../data/buildings';
 import { NATIONS } from '../data/nations';
@@ -11,11 +13,17 @@ import { PROFESSIONS } from '../data/professions';
 import { MEAT, SNAP_RADIUS } from '../data/rules';
 import { buildingRows, describeStatus } from './buildingContent';
 import { playerNation } from './cityView';
+import { markedNote } from './clearingContent';
 import { trainingOrders } from './economyContent';
+import { fogAt, isBuildingKnown } from './fogView';
+import { foreignCity, foreignFacts } from './foreignContent';
 import { formatPercent } from './format';
-import { fogAt, lootOf } from './inspectorContent';
+import { lootOf } from './inspectorContent';
 import { ANIMAL_ACTIVITY, ANIMAL_LABELS, CRIMINAL_ACTIVITY, NODE_LABELS, TASK_LABELS, TERRAIN_LABELS } from './labels';
 import { postOf } from './operatorContent';
+import { describeTraining } from './trainingContent';
+import { describeStar, describeUnitCommand } from './unitContent';
+import { unitDef } from '../data/units';
 
 export interface HoverText {
   title: string;
@@ -34,6 +42,17 @@ function describeGround(state: SimState, x: number, y: number): Omit<HoverText, 
   return { title: TERRAIN_LABELS[terrain], facts: bonus >= 0.01 ? [`Trampelpfad: ${formatPercent(bonus)} schneller`] : [] };
 }
 
+function describeHouse(state: SimState, building: BuildingState, city: SettlementState): Omit<HoverText, 'action'> {
+  const name = BUILDINGS[building.type].names[building.nation];
+  const title = building.type === 'townHall' ? `${name} von ${city.name}` : name;
+  if (foreignCity(state, city.id)) return isBuildingKnown(state, building) ? { title, facts: foreignFacts(state, city.realmId) } : UNKNOWN;
+  const facts = [describeStatus(building)];
+  if (building.status === 'site') facts.push(...buildingRows(building).map(({ label, value }) => `${label}: ${value}`));
+  if (postOf(building) && building.operatorId === null) facts.push('Anklicken und jemanden zuweisen.');
+  if (building.queue.length + building.muster.length > 0) facts.push(`In Ausbildung: ${building.queue.length + building.muster.length}`);
+  return { title, facts };
+}
+
 function describe(state: SimState, target: PointTarget): Omit<HoverText, 'action'> | null {
   switch (target.kind) {
     case 'tile': return describeGround(state, target.x, target.y);
@@ -42,18 +61,14 @@ function describe(state: SimState, target: PointTarget): Omit<HoverText, 'action
       if (!node) return null;
       if (fogAt(state, node) === Fog.Hidden) return UNKNOWN;
       const good = NATIONS[playerNation(state)].goods[node.good];
-      return { title: NODE_LABELS[node.kind], facts: [`${good}: ${Math.ceil(node.amount)} von ${Math.ceil(node.maxAmount)}`] };
+      const facts = [`${good}: ${Math.ceil(node.amount)} von ${Math.ceil(node.maxAmount)}`];
+      if (isMarked(state, playerRealm(state), node.id)) facts.push(markedNote(node));
+      return { title: NODE_LABELS[node.kind], facts };
     }
     case 'building': {
       const building = buildingById(state, target.id);
-      if (!building) return null;
-      const facts = [describeStatus(building)];
-      if (building.status === 'site') facts.push(...buildingRows(building).map(({ label, value }) => `${label}: ${value}`));
-      if (postOf(building) && building.operatorId === null) facts.push('Anklicken und jemanden zuweisen.');
-      if (building.queue.length > 0) facts.push(`In Ausbildung: ${building.queue.length}`);
-      const city = building.type === 'townHall' ? cityOfBuilding(state, building.id) : null;
-      const name = BUILDINGS[building.type].names[building.nation];
-      return { title: city ? `${name} von ${city.name}` : name, facts };
+      const city = cityOfBuilding(state, target.id);
+      return building && city ? describeHouse(state, building, city) : null;
     }
     case 'rubble': {
       const rubble = state.rubble.find(({ id }) => id === target.id);
@@ -75,9 +90,22 @@ function describe(state: SimState, target: PointTarget): Omit<HoverText, 'action
     case 'citizen': {
       const citizen = state.citizens.find(({ id }) => id === target.id);
       if (!citizen) return null;
-      const facts = [`${PROFESSIONS[citizen.profession].name}, ${TASK_LABELS[citizen.task]}`];
+      const foreign = foreignCity(state, citizen.cityId);
+      if (foreign && fogAt(state, citizen) !== Fog.Visible) return null;
+      if (foreign) return { title: citizen.name, facts: [PROFESSIONS[citizen.profession].name, `Wohnt in ${foreign.name}`] };
+      const training = describeTraining(state, citizen.id);
+      const facts = [`${PROFESSIONS[citizen.profession].name}, ${training ? `${training.becomes}, ${training.state}` : TASK_LABELS[citizen.task]}`];
       if (citizen.carrying) facts.push(`Trägt ${NATIONS[citizen.nation].goods[citizen.carrying]}`);
       return { title: citizen.name, facts };
+    }
+    case 'unit': {
+      const unit = state.units.find(({ id }) => id === target.id);
+      if (!unit) return null;
+      const foreign = foreignRealm(state, target);
+      if (foreign !== null && fogAt(state, unit) !== Fog.Visible) return null;
+      const facts = [`Leben: ${formatPercent(unit.maxHp > 0 ? unit.hp / unit.maxHp : 0)}`];
+      if (unit.star !== 'none') facts.push(describeStar(unit));
+      return { title: unitDef(unit.unitId).name, facts: foreign === null ? facts : [...facts, ...foreignFacts(state, foreign)] };
     }
   }
 }
@@ -118,7 +146,7 @@ function workFor(state: SimState, citizen: Commanded, target: PointTarget): stri
     case 'node': {
       const node = state.map.nodes.get(target.id);
       if (!node) return null;
-      if (profession === 'woodcutter' && node.good === 'wood') return gathering(state, citizen, 'wood', 1, 'Holz schlagen');
+      if (profession === 'woodcutter' && node.good === 'wood') return 'diesen Baum fällen';
       return profession === 'stonemason' && node.good === 'stone' ? gathering(state, citizen, 'stone', 1, 'Stein brechen') : null;
     }
     case 'rubble': return profession === 'stonemason' ? gathering(state, citizen, 'stone', 1, 'Bauschutt verwerten') : null;
@@ -138,7 +166,7 @@ function workFor(state: SimState, citizen: Commanded, target: PointTarget): stri
       return takeOver(state, building, citizen);
     }
     case 'criminal': return profession === 'policeman' ? 'fangen' : null;
-    case 'tile': case 'citizen': return null;
+    case 'tile': case 'citizen': case 'unit': return null;
   }
 }
 
@@ -163,7 +191,7 @@ export function describeCommand(state: SimState, target: PointTarget, citizens: 
     case 'node': case 'rubble': return 'hierher gehen';
     case 'building': return 'zum Eingang gehen';
     case 'animal': return 'zum Tier gehen';
-    case 'citizen': case 'criminal': return 'dorthin gehen';
+    case 'citizen': case 'criminal': case 'unit': return 'dorthin gehen';
   }
 }
 
@@ -172,10 +200,20 @@ export function isTaught(state: SimState, citizenId: number): boolean {
   return trainingOrders(state).get(citizenId)?.arrived ?? false;
 }
 
-export function describeHover(state: SimState, selection: Selection | null, target: PointTarget): HoverText | null {
+/** `patrolling`: Der nächste Linksklick setzt das Ziel einer Patrouille. */
+export function describeHover(state: SimState, selection: Selection | null, target: PointTarget, patrolling = false): HoverText | null {
   const text = describe(state, target);
   if (!text) return null;
-  const chosen = selectedCitizens(selection);
+  if (patrolling) return { ...text, action: 'Linksklick: Patrouille bis hierher' };
+  const troops = selectedUnits(selection);
+  const player = playerRealm(state).id;
+  const units = state.units.filter(({ id, realmId }) => realmId === player && troops.includes(id));
+  if (units.length > 0) {
+    if (target.kind === 'unit' && units.length === 1 && units[0]?.id === target.id) return { ...text, action: null };
+    const { effect, reason } = describeUnitCommand(state, target, units, foreignRealm(state, target));
+    return { ...text, facts: reason ? [...text.facts, reason] : text.facts, action: effect ? `Rechtsklick: ${effect}` : null };
+  }
+  const chosen = selectedCitizens(selection).filter((id) => isOwnCitizen(state, id));
   const onItself = target.kind === 'citizen' && chosen.length === 1 && chosen[0] === target.id;
   const citizens = state.citizens.filter(({ id }) => chosen.includes(id) && !isTaught(state, id));
   const effect = citizens.length > 0 && !onItself ? describeCommand(state, target, citizens) : null;

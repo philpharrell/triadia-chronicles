@@ -6,15 +6,16 @@ import { PROFESSIONS } from '../data/professions';
 import { playerRealm } from '../core/realm';
 import { Simulation } from '../sim/Simulation';
 import { viewOfCity, type CityView } from '../ui/cityView';
-import { describeCommand } from '../ui/hoverContent';
+import { describeCommand, describeHover } from '../ui/hoverContent';
 import { actionFor } from '../ui/hotkeys';
 import { describeSelection } from '../ui/inspectorContent';
 import { describeEvent } from '../ui/messages';
 import { describeCandidates, describePost, describeTrainingOffer } from '../ui/operatorContent';
-import { describeResourceCard, describeTrend } from '../ui/resourceContent';
+import { describeResourceCard } from '../ui/resourceContent';
 import { restoreSettings } from '../ui/SettingsPanel';
 import { createSettingsStore } from '../ui/settingsStore';
 import { StockTrend, TREND_MINIMUM } from '../ui/stockTrend';
+import { describeTrend } from '../ui/stockWords';
 import { describeQueue } from '../ui/trainingContent';
 import { appoint, buildingOf, byProfession, must, placeFinished, run, runUntil, unlockProfessions } from './economyHelpers';
 
@@ -86,7 +87,10 @@ describe('Betreiber im Gebäudemenü', () => {
     expect(sim.economy.assignOperator(farm.id, { from: 'carrier' }).ok).toBe(true);
     const successor = must(post(farm).successor, 'Nachfolger');
     expect(post(farm).holder?.id).toBe(planter.id);
-    expect(successor.state).toBe('unterwegs zur Schule');
+    expect(successor.state).toBe('wird Plantagenbauer, unterwegs zur Schule');
+    expect(describeSelection(state, { kind: 'citizen', id: successor.id })?.subtitle).toBe('Träger, wird Plantagenbauer');
+    const doing = describeHover(state, null, { kind: 'citizen', id: successor.id });
+    expect(doing?.facts.join()).toContain('wird Plantagenbauer');
     expect(describeQueue(state, buildingOf(sim, 'school').id)[0]).toMatchObject({ target: 'Plantagenbauer', post: 'für die Pilzfarm' });
     expect(describeSelection(state, { kind: 'citizen', id: successor.id })?.rows)
       .toContainEqual({ label: 'Übernimmt dann', value: 'Pilzfarm', target: { kind: 'building', id: farm.id } });

@@ -3,7 +3,10 @@ import { icon } from './kit/signs';
 import type { Ctx, Surface } from './kit/surface';
 import { createSurface, dab, line, poly } from './kit/surface';
 
-export const STATUS_KINDS = ['operator', 'paused', 'materials', 'builder', 'storageFull', 'raided', 'gold', 'decay', 'theft'] as const;
+export { HUD_SYMBOLS } from './hudSymbols';
+export type { HudSymbol } from './hudSymbols';
+
+export const STATUS_KINDS = ['operator', 'paused', 'materials', 'builder', 'storageFull', 'raided', 'gold', 'decay', 'theft', 'fell', 'quarry'] as const;
 export type StatusKind = (typeof STATUS_KINDS)[number];
 export type MarkerKind = 'tile' | 'door';
 export type ParticleKind = 'crumbs' | 'spark';
@@ -100,6 +103,23 @@ const STATUS: Record<StatusKind, (ctx: Ctx) => void> = {
     dab(ctx, 0, 2.6, 2, 2, 0, '#ffd75e');
     dab(ctx, 0, -3.6, 6.6, 2.9, 0, '#2c2430');
     for (const x of [-2.6, 2.6]) dab(ctx, x, -3.5, 1.4, 1.1, 0, '#fff8e6');
+  },
+  fell: (ctx) => {
+    // Axt, die Schneide nach rechts oben.
+    line(ctx, [[-5, 6.4], [2.6, -4.4]], INK, 3.4);
+    line(ctx, [[-5, 6.4], [2.6, -4.4]], '#b57d4e', 1.9);
+    poly(ctx, [[-1.2, -5.6], [2.2, -7.6], [7.4, -7.2], [8, -1], [5.4, 1], [2.6, -1.2]], INK);
+    poly(ctx, [[0.2, -5.4], [2.6, -6.6], [6.4, -6.2], [6.9, -1.4], [5.4, -0.3], [3, -2.4]], '#9aa4b6');
+    line(ctx, [[6.4, -6.1], [6.9, -1.4], [5.5, -0.4]], '#eef3f9', 1.3);
+  },
+  quarry: (ctx) => {
+    // Spitzhacke über einem Stein.
+    line(ctx, [[-5.6, 4.6], [2.4, -5]], INK, 3.2);
+    line(ctx, [[-5.6, 4.6], [2.4, -5]], '#b57d4e', 1.8);
+    line(ctx, [[-4.4, -6.4], [2, -5.4], [6.6, -0.4]], INK, 3.8);
+    line(ctx, [[-4, -6.2], [2, -5.2], [6.3, -0.8]], '#aeb8c8', 2);
+    poly(ctx, [[-0.6, 6.8], [1, 2.6], [5, 1.8], [7.8, 6.8]], INK);
+    poly(ctx, [[0.8, 6], [1.8, 3.4], [4.6, 2.8], [6.4, 6]], '#b9b3c0');
   },
   gold: (ctx) => {
     ctx.save();

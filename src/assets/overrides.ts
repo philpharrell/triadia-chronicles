@@ -3,7 +3,8 @@ import { assetFiles } from 'virtual:asset-manifest';
 import { BUILDING_IDS } from '../core/contracts';
 import { BUILDINGS } from '../data/buildings';
 import { ANIMAL_CELL, ANIMAL_COLUMNS } from './figures/animals';
-import { CITIZEN_CELL } from './figures/citizens';
+import { unitLayout } from './figures/units';
+import { CITIZEN_CELL, CITIZEN_GROW } from './figures/citizens';
 import { CITIZEN_COLUMNS, OLD_SHEET } from './figures/poses';
 import { DIRECTIONS } from './figures/skeleton';
 import type { CropSpot } from './kit/brush';
@@ -21,11 +22,14 @@ interface SpriteOverride {
   crops?: CropSpot[];
 }
 
-/** Gefundenes PNG. `resting`: Bild des laufenden Betriebs dient auch als ruhendes, nur Fahnen wehen weiter. */
-interface Found { path: string; resting?: boolean; bare?: boolean }
+/**
+ * Gefundenes PNG. `resting`: Bild des laufenden Betriebs dient auch als ruhendes, nur Fahnen wehen weiter.
+ * `mirrored`: Bild mit dem Eingang vorne links dient gespiegelt auch für den Eingang vorne rechts.
+ */
+interface Found { path: string; resting?: boolean; bare?: boolean; mirrored?: boolean }
 
 /** Gruppe und die bis zu zwei weiteren Teile eines Schlüssels. */
-export function keyParts(key: SpriteKey): [string, string, string] {
+export function keyParts(key: string): [string, string, string] {
   const [group = '', first = '', second = ''] = key.split('/');
   return [group, first, second];
 }
@@ -33,11 +37,21 @@ export function keyParts(key: SpriteKey): [string, string, string] {
 const FILES = new Set<string>(assetFiles);
 const exists = (path: string): boolean => FILES.has(`${path}.png`);
 
+const RIGHT = '-right';
+
 /** Ohne eigene Fassung gilt das nächstverwandte PNG, damit sich nie gemalte und eigene Bilder mischen. */
 function find(key: SpriteKey): Found | null {
+  if (!key.endsWith(RIGHT)) return related(key).find(({ path }) => exists(path)) ?? null;
+  const plain = related(key.slice(0, -RIGHT.length));
+  const own = plain.map((found) => ({ ...found, path: found.path + RIGHT }));
+  return [...own, ...plain.map((found) => ({ ...found, mirrored: true }))].find(({ path }) => exists(path)) ?? null;
+}
+
+function related(key: string): Found[] {
   const [group, nation, detail] = keyParts(key);
   const candidates: Found[] = [{ path: key }];
-  if (group === 'citizen') candidates.push({ path: `citizen/${nation}` });
+  // Eine Spielart ohne eigenes Bild sieht aus wie die Hauptfassung ihres Berufs.
+  if (group === 'citizen') candidates.push({ path: `citizen/${nation}/${detail.split('-')[0]}` }, { path: `citizen/${nation}` });
   // Ein verfolgender Polizist sieht aus wie der eigene Polizist, wenn es kein eigenes Bild dafür gibt.
   if (group === 'chase') candidates.push({ path: `citizen/${nation}/policeman` }, { path: `citizen/${nation}` });
   if (group === 'unlit') candidates.push({ path: `building/${nation}/${detail}`, resting: true });
@@ -45,7 +59,20 @@ function find(key: SpriteKey): Found | null {
     if (detail === 'unlit') candidates.push({ path: `plantation/${nation}/base`, resting: true });
     candidates.push({ path: `building/${nation}/plantation`, resting: detail === 'unlit', bare: true });
   }
-  return candidates.find(({ path }) => exists(path)) ?? null;
+  return candidates;
+}
+
+/** Eigenes Bild seitenverkehrt, samt Fußpunkt, Rauch und Beeten. Licht und Schrift stimmen dann nicht, dafür gibt es das eigene Bild für rechts. */
+function mirror(art: SpriteArt): SpriteArt {
+  const { image, anchor, emitters, crops } = art;
+  const [width, height] = image instanceof HTMLImageElement ? [image.naturalWidth, image.naturalHeight] : [image.width, image.height];
+  const { canvas, ctx } = createCanvas(width, height);
+  ctx.setTransform(-1, 0, 0, 1, width, 0);
+  ctx.drawImage(image, 0, 0);
+  return {
+    ...art, image: canvas, anchor: [1 - anchor[0], anchor[1]],
+    emitters: emitters.map((spot) => ({ ...spot, x: -spot.x })), crops: crops.map((spot) => ({ ...spot, x: spot.y, y: spot.x })),
+  };
 }
 
 function loadImage(url: string): Promise<HTMLImageElement> {
@@ -81,9 +108,10 @@ function defaults(key: SpriteKey, image: HTMLImageElement): Omit<SpriteArt, 'ima
     const old = width / height < middle;
     const cell = old ? OLD_SHEET : CITIZEN_CELL;
     const columns = old ? OLD_SHEET.columns : CITIZEN_COLUMNS;
-    const scale = width / columns / cell.width / (old ? OLD_SHEET.grow : 1);
+    const scale = width / columns / cell.width / (old ? OLD_SHEET.grow * CITIZEN_GROW : CITIZEN_GROW);
     return { columns, rows: DIRECTIONS, scale, anchor: [0.5, 1 - cell.foot / cell.height] };
   }
+  if (group === 'unit') return unitLayout(second, width);
   if (group === 'animal') {
     return { columns: ANIMAL_COLUMNS, rows: DIRECTIONS, scale: width / ANIMAL_COLUMNS / ANIMAL_CELL.width, anchor: [0.5, 1 - ANIMAL_CELL.foot / ANIMAL_CELL.height] };
   }
@@ -101,7 +129,9 @@ export async function loadOverride(key: SpriteKey): Promise<SpriteArt | null> {
   const [group, nation, detail] = keyParts(key);
   const found = find(key);
   if (!found) {
-    const ownPlot = group === 'plantation' && detail === 'front' && (exists(`plantation/${nation}/base`) || exists(`building/${nation}/plantation`));
+    const [part, turn = ''] = detail.split('-');
+    const bases = [`plantation/${nation}/base`, `building/${nation}/plantation`].flatMap((path) => (turn ? [path, path + RIGHT] : [path]));
+    const ownPlot = group === 'plantation' && part === 'front' && bases.some(exists);
     return ownPlot ? nothing() : null;
   }
   const base = `${import.meta.env.BASE_URL}assets/${found.path}`;
@@ -110,13 +140,13 @@ export async function loadOverride(key: SpriteKey): Promise<SpriteArt | null> {
     const extra: SpriteOverride = FILES.has(`${found.path}.json`)
       ? (await (await fetch(`${base}.json`)).json()) as SpriteOverride
       : {};
-    const art: SpriteArt = { image, emitters: [], crops: group === 'plantation' ? EVEN_CROPS : [], ...defaults(key, image), ...extra };
-    return {
-      ...art,
-      own: true,
-      emitters: found.resting ? art.emitters.filter(({ kind }) => kind === 'banner') : art.emitters,
-      crops: found.bare ? [] : art.crops,
+    const read: SpriteArt = { image, emitters: [], crops: group === 'plantation' ? EVEN_CROPS : [], ...defaults(key, image), ...extra };
+    const art: SpriteArt = {
+      ...read,
+      emitters: found.resting ? read.emitters.filter(({ kind }) => kind === 'banner') : read.emitters,
+      crops: found.bare ? [] : read.crops,
     };
+    return { ...(found.mirrored ? mirror(art) : art), own: true };
   } catch (error) {
     console.warn(`Grafik ${found.path}.png ist nicht lesbar, die gemalte Fassung wird benutzt.`, error);
     return null;

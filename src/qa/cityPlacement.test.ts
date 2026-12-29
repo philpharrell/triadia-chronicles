@@ -1,7 +1,9 @@
+import { PLAYER } from './helpers';
 import { describe, expect, it } from 'vitest';
 import { Fog, type BuildingId, type PlacementProblem } from '../core/contracts';
 import { torusDistance } from '../core/torus';
 import { BUILDINGS } from '../data/buildings';
+import { CURRENT_PHASE } from '../data/professions';
 import type { CityWorld } from './cityHelpers';
 import { addCitizen, at, findSpot, flatMap, learnAll, walkFrom, worldFor, worldOn } from './cityHelpers';
 
@@ -24,12 +26,9 @@ function expectedProblems({ state, home: settlement, realm: { finance } }: CityW
       if (map.buildingAt[tile] !== -1) found.add('building');
       if (map.nodeAt[tile] !== -1) found.add('nodes');
       if (rubble.some((r) => at(map, r.x, r.y) === tile)) found.add('rubble');
-      for (let dy = -1; dy <= 1; dy += 1) {
-        for (let dx = -1; dx <= 1; dx += 1) if (map.buildingAt[at(map, x + dx, y + dy)] !== -1) found.add('tooClose');
-      }
+      if (state.cities.some(({ buildings }) => buildings.some((b) => at(map, b.door.x, b.door.y) === tile))) found.add('doorway');
     }
   }
-  if (found.has('building')) found.delete('tooClose');
   if (finance.gold < cost.gold) found.add('gold');
   return found;
 }
@@ -86,7 +85,7 @@ describe('Bauplatzprüfung', () => {
       for (const value of [check.x, check.y, check.door.x, check.door.y]) expect(Number.isInteger(value) && value >= 0 && value < 72).toBe(true);
       if (expected.size > 0 || placed >= 9) continue;
 
-      expect(city.place(type, x, y)).toEqual({ ok: true });
+      expect(city.place(PLAYER, type, x, y)).toEqual({ ok: true });
       placed += 1;
       if (placed % 4 === 0) {
         const last = settlement.buildings.at(-1);
@@ -110,7 +109,7 @@ describe('Bauplatzprüfung', () => {
     state.map.terrain[corner] = 0;
     state.fog.values[corner] = Fog.Hidden;
     expect(city.checkPlacement('smallHouse', x, y).problems).toEqual(['unexplored']);
-    expect(city.place('smallHouse', x, y)).toEqual({ ok: false, reason: 'unexplored' });
+    expect(city.place(PLAYER, 'smallHouse', x, y)).toEqual({ ok: false, reason: 'unexplored' });
     // Ohne Nebel sieht der Spieler das Wasser selbst.
     state.fog.enabled = false;
     expect(city.checkPlacement('smallHouse', x, y).problems).toEqual(['water']);
@@ -129,13 +128,13 @@ describe('Bauplatzprüfung', () => {
     const stranded = addCitizen(world, 'carrier', { x: 21.5, y: 20.5 });
     expect(city.checkPlacement('smallHouse', 24, 20).problems).toEqual(['unreachable']);
     expect(city.checkPlacement('smallHouse', 24, 20).tiles.every((tile) => !tile.ok)).toBe(true);
-    expect(city.place('smallHouse', 24, 20)).toEqual({ ok: false, reason: 'unreachable' });
+    expect(city.place(PLAYER, 'smallHouse', 24, 20)).toEqual({ ok: false, reason: 'unreachable' });
     stranded.inside = 1;
     expect(city.checkPlacement('smallHouse', 24, 20).problems).toEqual([]);
     stranded.inside = null;
     stranded.x = 25.2;
     expect(city.checkPlacement('smallHouse', 24, 20).problems).toEqual([]);
-    expect(city.place('smallHouse', 24, 20)).toEqual({ ok: true });
+    expect(city.place(PLAYER, 'smallHouse', 24, 20)).toEqual({ ok: true });
     // Die Spitze der Zunge ist jetzt vom Rathaus aus nicht mehr zu erreichen.
     expect(city.checkPlacement('watchtower', 21, 20).problems).toEqual(['unreachable']);
     const tongue = world.home.buildings.at(-1);
@@ -143,18 +142,34 @@ describe('Bauplatzprüfung', () => {
     expect(city.checkPlacement('watchtower', 21, 20).problems).toEqual([]);
   });
 
+  it('lässt Häuser Wand an Wand stehen, aber nie vor einer Tür', () => {
+    const world = worldOn(flatMap(60, 60));
+    const { city, state, home } = world;
+    const { size } = BUILDINGS.smallHouse;
+    const { x, y } = findSpot(world, 'smallHouse');
+    expect(city.place(PLAYER, 'smallHouse', x, y, 'left')).toEqual({ ok: true });
+    const first = home.buildings.at(-1);
+    // Rechts daneben ist frei, unten liegt die Tür.
+    expect(city.checkPlacement('smallHouse', x + size, y, { facing: 'left' }).problems).toEqual([]);
+    expect(city.checkPlacement('smallHouse', x, y + size).problems).toContain('doorway');
+    expect(city.place(PLAYER, 'smallHouse', x + size, y, 'left')).toEqual({ ok: true });
+    const second = home.buildings.at(-1);
+    const reach = walkFrom(state.map, home.buildings[0]?.door ?? home.center);
+    for (const house of [first, second]) expect(house && reach.has(at(state.map, house.door.x, house.door.y))).toBe(true);
+  });
+
   it('meldet Gold und Stadtlimit und zieht den Preis genau einmal ab', () => {
     const world = worldOn(flatMap(60, 60));
     const { city } = world;
     const { x, y } = findSpot(world, 'smallHouse');
-    expect(city.place('smallHouse', x, y)).toEqual({ ok: true });
+    expect(city.place(PLAYER, 'smallHouse', x, y)).toEqual({ ok: true });
     expect(world.realm.finance.gold).toBe(280);
-    expect(city.place('smallHouse', x, y)).toEqual({ ok: false, reason: 'building' });
+    expect(city.place(PLAYER, 'smallHouse', x, y)).toEqual({ ok: false, reason: 'building' });
     expect(world.realm.finance.gold).toBe(280);
     expect(city.checkPlacement('townHall', world.home.center.x, world.home.center.y).problems).toContain('cityLimit');
     const next = findSpot(world, 'school');
     world.realm.finance.gold = 59;
-    expect(city.place('school', next.x, next.y)).toEqual({ ok: false, reason: 'gold' });
+    expect(city.place(PLAYER, 'school', next.x, next.y)).toEqual({ ok: false, reason: 'gold' });
     expect(world.realm.finance.gold).toBe(59);
   });
 
@@ -163,10 +178,13 @@ describe('Bauplatzprüfung', () => {
     const { city, realm } = world;
     const { x, y } = findSpot(world, 'plantation');
     realm.research.known = ['woodcutting'];
-    expect(city.place('plantation', x, y)).toEqual({ ok: false, reason: 'unknownTech' });
-    expect(city.place('smallHouse', x, y)).toEqual({ ok: true });
+    expect(city.place(PLAYER, 'plantation', x, y)).toEqual({ ok: false, reason: 'unknownTech' });
+    expect(city.place(PLAYER, 'smallHouse', x, y)).toEqual({ ok: true });
     learnAll(realm);
-    expect(city.place('market', 0, 0)).toEqual({ ok: false, reason: 'notAllowed' });
+    // Alle Gebäude des Katalogs gehören zu einer Phase, die es schon gibt.
+    for (const { phase } of Object.values(BUILDINGS)) expect(phase).toBeLessThanOrEqual(CURRENT_PHASE);
+    const market = findSpot(world, 'market');
+    expect(city.place(PLAYER, 'market', market.x, market.y)).toEqual({ ok: true });
   });
 
   it('ist schnell genug für jede Zeigerbewegung', () => {

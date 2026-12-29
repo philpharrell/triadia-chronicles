@@ -113,7 +113,10 @@ export function createEventTicker(root: HTMLElement, game: GameController, navig
   };
   const now = (): number => game.state.clock.seconds;
   const offs = [
-    game.on('simEvent', ({ event }) => log.push(describeEvent(event, game.realm), event.at, now())),
+    game.on('simEvent', ({ event }) => {
+      const isRaided = citiesOf(game.state, game.realm.id).some(({ alarmUntil }) => alarmUntil > now());
+      log.push(describeEvent(event, game.realm, game.state.realms, isRaided), event.at, now());
+    }),
     game.on('notice', ({ text, at, tone }) => log.push({ text, detail: '', tone }, at, now())),
     game.on('stateReplaced', () => log.clear()),
   ];

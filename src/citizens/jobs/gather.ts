@@ -60,6 +60,8 @@ class GatherJob implements Job {
     private readonly source: Source,
     readonly goal: number,
     private readonly units: number,
+    /** Ohne Platz im Lager bleibt liegen, was beim Roden anfällt. */
+    private readonly keeps = true,
   ) {
     this.haul = new Haul(services, worker);
   }
@@ -79,6 +81,7 @@ class GatherJob implements Job {
     if (this.progress < SECONDS_PER_UNIT[source.task]) return 'busy';
     this.progress = 0;
     const taken = source.take();
+    if (!this.keeps) return source.available() > 0 ? 'busy' : 'done';
     if (taken > 0) {
       worker.load += taken;
       worker.citizen.carrying = source.good;
@@ -102,17 +105,19 @@ function roomFor(services: Services, good: GoodId): number {
   return room;
 }
 
-/** Reserviert Rohstoff, Standplatz und Lagerplatz. Null, wenn dort nichts zu holen ist. */
+/** Reserviert Rohstoff, Standplatz und Lagerplatz. Null, wenn dort nichts zu holen ist. Vorgemerktes verschwindet auch bei vollem Lager. */
 export function gatherNode(services: Services, worker: Worker, node: ResourceNode, tile: number): Job | null {
   const { claims } = services;
   const owner = worker.citizen.id;
   const left = Math.floor(node.amount) - claims.total(ClaimKind.Node, node.id);
-  const units = Math.min(left, roomFor(services, node.good));
+  const room = roomFor(services, node.good);
+  const keeps = room >= 1 || !services.settlement.clearing.includes(node.id);
+  const units = keeps ? Math.min(left, room) : left;
   if (units < 1) return null;
   claims.add(owner, ClaimKind.Node, node.id, units);
   claims.add(owner, ClaimKind.Tile, tile);
-  claims.add(owner, ClaimKind.StockIn, services.storage.claimId(node.good), units);
-  return new GatherJob(services, worker, nodeSource(services, node), tile, units);
+  if (keeps) claims.add(owner, ClaimKind.StockIn, services.storage.claimId(node.good), units);
+  return new GatherJob(services, worker, nodeSource(services, node), tile, units, keeps);
 }
 
 /**
@@ -132,6 +137,22 @@ function findBerries(services: Services, worker: Worker, from: TilePos): Job | n
     const distance = torusDistance(map, from, bush);
     if (distance >= bestDistance || places.atNode(worker, bush) === -1) continue;
     best = bush;
+    bestDistance = distance;
+  }
+  return best && gatherNode(services, worker, best, places.atNode(worker, best));
+}
+
+/** Vom Spieler vorgemerkte Bäume oder Felsen, der nächste zuerst. Auch mehrere arbeiten an einem. */
+export function findMarked(services: Services, worker: Worker, good: GoodId): Job | null {
+  const { state: { map }, settlement: { clearing }, claims, places } = services;
+  let best: ResourceNode | null = null;
+  let bestDistance = Infinity;
+  for (const id of clearing) {
+    const node = map.nodes.get(id);
+    if (node?.good !== good || Math.floor(node.amount) <= claims.total(ClaimKind.Node, id)) continue;
+    const distance = torusDistance(map, worker.citizen, node);
+    if (distance >= bestDistance || places.atNode(worker, node) === -1) continue;
+    best = node;
     bestDistance = distance;
   }
   return best && gatherNode(services, worker, best, places.atNode(worker, best));

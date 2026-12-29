@@ -44,7 +44,7 @@ export class TickerLog {
     return this.list.filter(({ left }) => left > 0).sort((a, b) => b.shownAt - a.shownAt).slice(0, VISIBLE_SIZE);
   }
 
-  push({ text, detail, tone, part, opens, leads }: Message, at: TilePos | null, clock: number): TickerEntry {
+  push({ text, detail, tone, part, opens, leads, isQuiet: isSilent = false }: Message, at: TilePos | null, clock: number): TickerEntry {
     const known = this.list.find((entry) =>
       entry.text === text && (part ? entry.parts.size > 0 : entry.detail === detail) 
       && clock - entry.clock <= (part ? STATE_QUIET_SECONDS : MERGE_SECONDS));
@@ -55,7 +55,7 @@ export class TickerLog {
     entry.at = at;
     entry.count = part ? 1 : entry.count + 1;
     entry.clock = clock;
-    if (!isQuiet) {
+    if (!isQuiet && !isSilent) {
       entry.left = LIFETIME[tone];
       entry.shownAt = clock;
     }

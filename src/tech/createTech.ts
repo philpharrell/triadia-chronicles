@@ -2,6 +2,7 @@ import type {
   BuildingState, CommandResult, RealmState, ResearchHalt, SimContext, SimEvent, TechId, TechService,
 } from '../core/contracts';
 import { citiesOf, playerRealm } from '../core/realm';
+import { NATIONS } from '../data/nations';
 import { FINANCE_CYCLE_SECONDS, MAX_RESEARCH_BUDGET } from '../data/rules';
 import { TECHNOLOGIES } from '../data/technologies';
 import { dequeue, enqueue, TECH_COUNT } from './queue';
@@ -76,7 +77,7 @@ class Research implements TechService {
     return this.context.state.realms.find(({ id }) => id === realmId) ?? null;
   }
 
-  private survey({ id, finance, research }: RealmState): Survey {
+  private survey({ id, nation, finance, research }: RealmState): Survey {
     const buildings = citiesOf(this.context.state, id).flatMap((city) => city.buildings);
     const labs = buildings.filter((b) => b.type === 'laboratory' && b.construction >= 1 && !b.paused);
     const working = labs.filter((b) => b.status === 'active');
@@ -89,7 +90,7 @@ class Research implements TechService {
       if (finance.researchBudget <= 0) return 'noBudget';
       return finance.gold < EPSILON ? 'noGold' : null;
     })();
-    return { halt, factor: researchFactor(working.length, libraries), lab: working[0] ?? null };
+    return { halt, factor: researchFactor(working.length, libraries) * NATIONS[nation].bonus.research, lab: working[0] ?? null };
   }
 
   /** Bringt Anzeige und Stillstand auf den aktuellen Stand, auch bei angehaltenem Spiel. */

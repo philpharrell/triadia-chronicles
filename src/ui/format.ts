@@ -25,3 +25,6 @@ export function formatDuration(seconds: number): string {
   if (!Number.isFinite(seconds)) return 'unbegrenzt';
   return seconds < 90 ? `${Math.max(0, Math.ceil(seconds))} s` : `${Math.round(seconds / 60)} min`;
 }
+
+/** Feste Dauer, etwa einer Ausbildung: „75 s“, ab anderthalb Minuten „1:45 min“. */
+export const formatSpan = (seconds: number): string => (seconds < 90 ? `${Math.round(seconds)} s` : `${formatClock(Math.round(seconds))} min`);

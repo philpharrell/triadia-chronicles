@@ -55,6 +55,12 @@ export interface UnitDef {
   range: number;
   /** Kacheln pro Sekunde. */
   speed: number;
+  /** Zusätzlich zum Ausbildungsgebäude nötig. */
+  requiresTech: TechId;
+  /** Sold je Finanzzyklus. */
+  upkeep: number;
+  /** Radius des Flächenschadens in Kacheln, 0 = nur das Ziel. */
+  splash: number;
 }
 
 export interface NationDef {
@@ -66,6 +72,21 @@ export interface NationDef {
   colors: { primary: string; secondary: string; accent: string; skin: string };
   /** Volksspezifische Warennamen. */
   goods: Record<GoodId, string>;
+  bonus: NationBonus;
+  /** Dieselben Boni in Worten für Spieler. */
+  bonusText: string;
+}
+
+/** Faktoren, 1 = keine Wirkung. */
+export interface NationBonus {
+  research: number;
+  restoreCost: number;
+  /** Reichweite und Schaden je Sekunde für Jäger und Fernkämpfer. */
+  ranged: number;
+  /** Wachstum auf Plantagen. */
+  crops: number;
+  /** Lauf- und Tragetempo der Träger und Händler. */
+  carrierSpeed: number;
 }
 
 export type BuildingCategory =
@@ -135,4 +156,6 @@ export interface TechEffects {
   decay?: number;
   /** Kosten der Restaurierung. */
   restoreCost?: number;
+  /** Tempo der Truppenausbildung. */
+  drill?: number;
 }

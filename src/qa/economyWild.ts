@@ -4,6 +4,7 @@ import { createRng } from '../core/random';
 import { TECHNOLOGIES } from '../data/technologies';
 import { Simulation } from '../sim/Simulation';
 import { appoint, brokenRule, economyOf, findCitySite, must, STEP, unlock } from './economyHelpers';
+import { PLAYER } from './helpers';
 
 const PROFESSIONS: readonly ProfessionId[] = [
   'carrier', 'builder', 'woodcutter', 'stonemason', 'hunter', 'planter', 'scout', 'policeman', 'cityFounder',
@@ -48,8 +49,8 @@ export function playWild(seed: number, minutes: number): Simulation {
     return at && economy.sendFounder(founder.id, at.x, at.y);
   };
   const actions: readonly (() => unknown)[] = [
-    () => { const { x, y } = near(); return city.place(pick(TYPES), x, y); },
-    () => { const { x, y } = near(); return city.place(pick(TYPES), x, y); },
+    () => { const { x, y } = near(); return city.place(PLAYER, pick(TYPES), x, y); },
+    () => { const { x, y } = near(); return city.place(PLAYER, pick(TYPES), x, y); },
     () => economy.train(town().id, { from: pick(PROFESSIONS) }, pick(PROFESSIONS)),
     () => economy.train(town().id, { ids: [someone(), someone()] }, pick(PROFESSIONS)),
     () => economy.assignOperator(building().id, { ids: [someone(), someone()] }),
@@ -62,11 +63,10 @@ export function playWild(seed: number, minutes: number): Simulation {
     () => economy.command(state.citizens.filter(() => rng() < 0.3).map(({ id }) => id), target()),
     () => economy.command([someone()], target()),
     () => { economy.setConversion(town().id, pick([0, 50, 100])); return economy.convertNow(town().id); },
-    () => rng() < 0.2 && sim.setNation(pick(['azurier', 'sylvaris', 'khitari'])),
     () => { tech.setResearchBudget(realm.id, pick([0, 40, 200])); return tech.research(realm.id, pick(Object.values(TECHNOLOGIES)).id); },
     found, found, found,
     () => { town().morale.crime = 100; return null; },
-    () => rng() < 0.3 && city.damage(building(), 200),
+    () => rng() < 0.3 && city.damage(building(), 200, 'crime'),
   ];
   unlock(sim, 'hunting', 'farming', 'law', 'luxury');
   state.fog.enabled = seed % 2 === 0;
